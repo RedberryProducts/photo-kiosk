@@ -11,9 +11,15 @@
         "ssr": "node bootstrap/ssr/app.js",
         "types:check": "tsc --noEmit",
         "check": "vp check",
-        "check:fix": "vp check --fix"
+        "check:fix": "vp check --fix",
+        "test": "vp test"
     },
     "dependencies": {
+        "@fontsource/anton": "^5.3.1",
+        "@fontsource/permanent-marker": "^5.3.1",
+        "@fontsource/rubik-dirt": "^5.3.1",
+        "@fontsource/sora": "^5.3.1",
+        "@fontsource/special-elite": "^5.3.1",
         "@inertiajs/react": "^3.8.0",
         "@inertiajs/vite": "^3.8.0",
         "@tailwindcss/vite": "^4.3.3",

@@ -1,14 +1,28 @@
 @import 'tailwindcss';
+@import '@fontsource/anton';
+@import '@fontsource/rubik-dirt';
+@import '@fontsource/permanent-marker';
+@import '@fontsource/special-elite';
+@import '@fontsource/sora/400.css';
+@import '@fontsource/sora/600.css';
+@import '@fontsource/sora/700.css';
 
 @source '../js';
 
 @source not '../../storage';
 
-@source inline("flex items-center justify-between gap-1 rounded-md border border-gray-200 border-gray-300 border-gray-900 bg-gray-900 hover:bg-gray-50 px-3 py-1.5 text-sm text-white text-gray-400 text-gray-700");
-
 @theme {
-    --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+    --font-sans: 'Sora', ui-sans-serif, system-ui, sans-serif;
+    --font-display: 'Anton', 'Impact', sans-serif;
+    --font-dirt: 'Rubik Dirt', 'Impact', sans-serif;
+    --font-marker: 'Permanent Marker', 'Comic Sans MS', cursive;
+    --font-type: 'Special Elite', 'Courier New', monospace;
+
+    --color-tape: #f8e655;
+    --color-ink: #111111;
+    --color-smash: #ff3c1f;
+    --color-paper: #ffffff;
+    --color-plate: #2a2a2a;
+    --color-heart: #ee7a7a;
+    --color-plate-text: #bdbdbd;
 }
