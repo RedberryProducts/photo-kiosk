@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="-8 6 248 248">
+  <!-- Hammy's hammer without face or arms, tilted so the striking face is the hotspot (4, 26). -->
+  <g transform="rotate(-30 124 136)" stroke="#111111" stroke-width="10" stroke-linejoin="round">
+    <path d="M116,122 H126 Q136,122 136,132 V222 Q136,232 126,232 H116 Q106,232 106,222 V132 Q106,122 116,122 Z" fill="#C98A4B"/>
+    <path d="M196,52 q32,4 24,46 q-8,-22 -24,-20 z" fill="#A9A9A2"/>
+    <path d="M42,40 H184 Q198,40 198,54 V112 Q198,126 184,126 H42 Q28,126 28,112 V54 Q28,40 42,40 Z" fill="#C4C4BD"/>
+    <path d="M42,40 H52 V126 H42 Q28,126 28,112 V54 Q28,40 42,40 Z" fill="#8F8F88" stroke="none"/>
+    <path d="M96,176 L146,176 L149,182 L144.8,188 L149,194 L96,194 L93,188 L97.2,182 Z" fill="#F8E655" stroke-width="5" transform="rotate(-8 121 185)"/>
+  </g>
+</svg>

@@ -27,6 +27,14 @@
     --color-plate-text: #bdbdbd;
 }
 
+/* Unlayered on purpose so it also beats Tailwind's cursor utilities on buttons. Hotspot is the striking face. */
+html,
+html * {
+    cursor:
+        url('../images/hammer-cursor.svg') 4 26,
+        auto;
+}
+
 /* motion: keyframes ported verbatim from design-source/Motion*.dc.html; steps() keep the stop-motion feel. */
 @keyframes k-boil {
     0% {
