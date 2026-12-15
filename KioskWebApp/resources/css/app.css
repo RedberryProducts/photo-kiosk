@@ -26,3 +26,610 @@
     --color-heart: #ee7a7a;
     --color-plate-text: #bdbdbd;
 }
+
+/* motion: keyframes ported verbatim from design-source/Motion*.dc.html; steps() keep the stop-motion feel. */
+@keyframes k-boil {
+    0% {
+        transform: translate(0, 0) rotate(0);
+    }
+    50% {
+        transform: translate(0.6px, -0.4px) rotate(-0.08deg);
+    }
+    100% {
+        transform: translate(0, 0) rotate(0);
+    }
+}
+@keyframes k-pop {
+    0% {
+        opacity: 0;
+        transform: scale(0.3) rotate(-8deg);
+    }
+    4% {
+        opacity: 1;
+        transform: scale(1.12) rotate(2deg);
+    }
+    6% {
+        opacity: 1;
+        transform: scale(1) rotate(0);
+    }
+    88% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    91%,
+    100% {
+        opacity: 0;
+        transform: scale(1);
+    }
+}
+@keyframes k-stampin {
+    0% {
+        opacity: 0;
+        transform: scale(3) rotate(10deg);
+    }
+    3% {
+        opacity: 1;
+        transform: scale(0.94) rotate(-1deg);
+    }
+    5% {
+        opacity: 1;
+        transform: scale(1) rotate(0);
+    }
+    88% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    91%,
+    100% {
+        opacity: 0;
+        transform: scale(1);
+    }
+}
+@keyframes k-slap {
+    0% {
+        opacity: 0;
+        transform: scale(2.4) rotate(-14deg);
+    }
+    3% {
+        opacity: 1;
+        transform: scale(0.92) rotate(2deg);
+    }
+    4% {
+        opacity: 1;
+        transform: scale(1) rotate(0);
+    }
+    88% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    90%,
+    100% {
+        opacity: 0;
+        transform: scale(1);
+    }
+}
+@keyframes k-draw {
+    0% {
+        stroke-dashoffset: 1;
+        opacity: 1;
+    }
+    6% {
+        stroke-dashoffset: 0;
+        opacity: 1;
+    }
+    88% {
+        stroke-dashoffset: 0;
+        opacity: 1;
+    }
+    91%,
+    100% {
+        stroke-dashoffset: 0;
+        opacity: 0;
+    }
+}
+@keyframes k-blink {
+    0% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.6;
+    }
+    100% {
+        opacity: 1;
+    }
+}
+@keyframes k-bounce {
+    0% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-26px);
+    }
+    100% {
+        transform: translateY(0);
+    }
+}
+@keyframes k-wobble {
+    0% {
+        transform: rotate(-7deg);
+    }
+    50% {
+        transform: rotate(7deg);
+    }
+    100% {
+        transform: rotate(-7deg);
+    }
+}
+@keyframes k-breathe {
+    0% {
+        transform: scale(1) translateY(0);
+    }
+    100% {
+        transform: scale(1.04) translateY(-8px);
+    }
+}
+
+/* Ambient loops. */
+.k-boil {
+    animation: k-boil 1.2s steps(1) infinite;
+}
+.k-blink {
+    animation: k-blink 1.6s steps(1) infinite;
+}
+.k-bounce {
+    animation: k-bounce 0.6s steps(2) infinite;
+}
+.k-wobble {
+    animation: k-wobble 0.8s steps(2) infinite;
+}
+.k-breathe {
+    animation: k-breathe 2.4s steps(4, end) infinite alternate;
+    transform-origin: 50% 100%;
+}
+
+/* Entrances. The design's keyframes fade out at 88% to loop; stopping half way through the cycle settles them visible. */
+.k-pop5 {
+    animation: k-pop 5s steps(3, end) 0.5 both;
+}
+.k-pop8 {
+    animation: k-pop 8s steps(3, end) 0.5 both;
+}
+.k-stamp5 {
+    animation: k-stampin 5s steps(3, end) 0.5 both;
+}
+.k-stamp8 {
+    animation: k-stampin 8s steps(3, end) 0.5 both;
+}
+.k-slap5 {
+    animation: k-slap 5s steps(3, end) 0.5 both;
+}
+.k-slap8 {
+    animation: k-slap 8s steps(3, end) 0.5 both;
+}
+.k-draw8 {
+    animation: k-draw 8s steps(6, end) 0.5 both;
+}
+/* Idle is the attract loop, so its entrances replay like the design. */
+.k-loop {
+    animation-iteration-count: infinite;
+}
+
+/* Idle attract (Motion1Idle). */
+@keyframes k-fly {
+    0% {
+        opacity: 0;
+        transform: translate(var(--fx), var(--fy)) rotate(var(--r));
+    }
+    5% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0);
+    }
+    90% {
+        opacity: 1;
+        transform: none;
+    }
+    93%,
+    100% {
+        opacity: 0;
+        transform: none;
+    }
+}
+@keyframes k-zz {
+    0% {
+        opacity: 0;
+        transform: translate(0, 0) rotate(0);
+    }
+    15% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(46px, -190px) rotate(25deg);
+    }
+}
+@keyframes k-crack {
+    0%,
+    59.9% {
+        opacity: 0;
+        clip-path: circle(0px at 640px 600px);
+    }
+    60% {
+        opacity: 1;
+        clip-path: circle(90px at 640px 600px);
+    }
+    61% {
+        opacity: 1;
+        clip-path: circle(300px at 640px 600px);
+    }
+    62% {
+        opacity: 1;
+        clip-path: circle(600px at 640px 600px);
+    }
+    63%,
+    92% {
+        opacity: 1;
+        clip-path: circle(1400px at 640px 600px);
+    }
+    93%,
+    100% {
+        opacity: 0;
+        clip-path: circle(1400px at 640px 600px);
+    }
+}
+.k-fly {
+    animation: k-fly 8s steps(4, end) infinite both;
+}
+.k-zz {
+    animation: k-zz 3s steps(8, end) infinite both;
+}
+.k-crack8 {
+    animation: k-crack 8s steps(1, end) infinite;
+}
+
+/* Idle → Preview tear (Motion2Tear). Starts at the design's 35% mark, where the tear begins, and stops off screen. */
+@keyframes k-tear-top {
+    0%,
+    35% {
+        transform: none;
+    }
+    38% {
+        transform: translate(-6px, -12px) rotate(-0.6deg);
+    }
+    41% {
+        transform: translate(-12px, -70px) rotate(-1.5deg);
+    }
+    44% {
+        transform: translate(-22px, -220px) rotate(-3deg);
+    }
+    48% {
+        transform: translate(-40px, -520px) rotate(-5deg);
+    }
+    52%,
+    92% {
+        transform: translate(-60px, -900px) rotate(-7deg);
+    }
+    93%,
+    100% {
+        transform: none;
+    }
+}
+@keyframes k-tear-bottom {
+    0%,
+    35% {
+        transform: none;
+    }
+    38% {
+        transform: translate(6px, 12px) rotate(0.5deg);
+    }
+    41% {
+        transform: translate(12px, 70px) rotate(1.2deg);
+    }
+    44% {
+        transform: translate(20px, 220px) rotate(2.5deg);
+    }
+    48% {
+        transform: translate(36px, 520px) rotate(4deg);
+    }
+    52%,
+    92% {
+        transform: translate(50px, 900px) rotate(6deg);
+    }
+    93%,
+    100% {
+        transform: none;
+    }
+}
+@keyframes k-rip {
+    0%,
+    36% {
+        opacity: 0;
+        transform: scale(0.5);
+    }
+    38% {
+        opacity: 1;
+        transform: scale(1.2) rotate(-6deg);
+    }
+    40%,
+    52% {
+        opacity: 1;
+        transform: scale(1) rotate(-6deg);
+    }
+    54%,
+    100% {
+        opacity: 0;
+    }
+}
+.k-tear-top {
+    animation: k-tear-top 4s steps(1, end) -1.4s 0.6 both;
+}
+.k-tear-bottom {
+    animation: k-tear-bottom 4s steps(1, end) -1.4s 0.6 both;
+}
+.k-rip {
+    animation: k-rip 4s steps(2, end) -1.4s both;
+}
+
+/* Challenge reveal (Motion3Challenge). */
+@keyframes k-unroll {
+    0%,
+    15% {
+        clip-path: inset(0 100% 0 0);
+        opacity: 1;
+    }
+    27% {
+        clip-path: inset(0 0 0 0);
+        opacity: 1;
+    }
+    90% {
+        clip-path: inset(0 0 0 0);
+        opacity: 1;
+    }
+    93%,
+    100% {
+        clip-path: inset(0 0 0 0);
+        opacity: 0;
+    }
+}
+.k-unroll5 {
+    animation: k-unroll 5s steps(7, end) 0.5 both;
+}
+
+/* Countdown (Motion4Countdown). Each number mounts at its own second, so it starts at its 25% slot of the 4 s loop. */
+@keyframes k-c3 {
+    0% {
+        opacity: 1;
+        transform: scale(1.3) rotate(4deg);
+    }
+    4% {
+        opacity: 1;
+        transform: scale(1) rotate(4deg);
+    }
+    24.9% {
+        opacity: 1;
+        transform: scale(1) rotate(4deg);
+    }
+    25%,
+    100% {
+        opacity: 0;
+    }
+}
+@keyframes k-c2 {
+    0%,
+    24.9% {
+        opacity: 0;
+    }
+    25% {
+        opacity: 1;
+        transform: scale(1.3) rotate(-4deg);
+    }
+    29% {
+        opacity: 1;
+        transform: scale(1) rotate(-4deg);
+    }
+    49.9% {
+        opacity: 1;
+        transform: scale(1) rotate(-4deg);
+    }
+    50%,
+    100% {
+        opacity: 0;
+    }
+}
+@keyframes k-c1 {
+    0%,
+    49.9% {
+        opacity: 0;
+    }
+    50% {
+        opacity: 1;
+        transform: scale(1.3) rotate(3deg);
+    }
+    54% {
+        opacity: 1;
+        transform: scale(1) rotate(3deg);
+    }
+    74.9% {
+        opacity: 1;
+        transform: scale(1) rotate(3deg);
+    }
+    75%,
+    100% {
+        opacity: 0;
+    }
+}
+@keyframes k-burst {
+    0% {
+        transform: rotate(0);
+    }
+    50% {
+        transform: rotate(5deg);
+    }
+    100% {
+        transform: rotate(0);
+    }
+}
+.k-c3 {
+    animation: k-c3 4s steps(2, end) 0.2 both;
+}
+.k-c2 {
+    animation: k-c2 4s steps(2, end) -1s 0.45 both;
+}
+.k-c1 {
+    animation: k-c1 4s steps(2, end) -2s 0.7 both;
+}
+.k-burst {
+    animation: k-burst 1s steps(1) infinite;
+    transform-origin: 640px 382px;
+}
+
+/* Capture moment: starts at the design's 75% mark, the instant the photo is taken. */
+@keyframes k-flash {
+    0%,
+    74.9% {
+        opacity: 0;
+    }
+    75% {
+        opacity: 1;
+    }
+    79% {
+        opacity: 0.7;
+    }
+    84%,
+    100% {
+        opacity: 0;
+    }
+}
+@keyframes k-smash {
+    0%,
+    76% {
+        opacity: 0;
+        transform: scale(3) rotate(10deg);
+    }
+    79% {
+        opacity: 1;
+        transform: scale(0.94) rotate(-6deg);
+    }
+    80%,
+    97% {
+        opacity: 1;
+        transform: scale(1) rotate(-6deg);
+    }
+    98%,
+    100% {
+        opacity: 0;
+    }
+}
+@keyframes k-crack4 {
+    0%,
+    76.9% {
+        opacity: 0;
+        clip-path: circle(0px at 640px 382px);
+    }
+    77% {
+        opacity: 1;
+        clip-path: circle(120px at 640px 382px);
+    }
+    78% {
+        opacity: 1;
+        clip-path: circle(350px at 640px 382px);
+    }
+    79%,
+    97% {
+        opacity: 1;
+        clip-path: circle(1400px at 640px 382px);
+    }
+    98%,
+    100% {
+        opacity: 0;
+        clip-path: circle(1400px at 640px 382px);
+    }
+}
+.k-flash {
+    animation: k-flash 4s steps(3, end) -3s both;
+}
+.k-smash {
+    animation: k-smash 4s steps(2, end) -3s both;
+}
+.k-crack4 {
+    animation: k-crack4 4s steps(1, end) -3s both;
+}
+
+/* Review drop (Motion5Review). */
+@keyframes k-drop {
+    0% {
+        transform: translate(160px, -1100px) rotate(-24deg);
+        opacity: 1;
+    }
+    6% {
+        transform: translate(60px, -320px) rotate(-10deg);
+        opacity: 1;
+    }
+    10% {
+        transform: translate(0, 24px) rotate(-1deg);
+        opacity: 1;
+    }
+    12% {
+        transform: translate(0, -8px);
+        opacity: 1;
+    }
+    14%,
+    90% {
+        transform: none;
+        opacity: 1;
+    }
+    93%,
+    100% {
+        transform: none;
+        opacity: 0;
+    }
+}
+.k-drop5 {
+    animation: k-drop 5s steps(1, end) 0.5 both;
+}
+
+/* Uploading → share (Motion6UploadShare). Share mounts at the design's 47% mark, where the QR slides in. */
+@keyframes k-shard {
+    0% {
+        transform: translate(-200px, 0) rotate(0);
+    }
+    100% {
+        transform: translate(1560px, -80px) rotate(720deg);
+    }
+}
+@keyframes k-slide-qr {
+    0%,
+    47% {
+        transform: translate(-760px, 40px) rotate(-22deg);
+    }
+    50% {
+        transform: translate(-140px, 0) rotate(-6deg);
+    }
+    52%,
+    100% {
+        transform: none;
+    }
+}
+.k-shard {
+    animation: k-shard 1.6s steps(12) infinite;
+}
+.k-slide-qr {
+    animation: k-slide-qr 8s steps(1, end) -3.76s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        animation: none !important;
+    }
+    .k-motion-only {
+        display: none;
+    }
+}
+
+/* The torn idle copy shows the settled screen. */
+.k-still,
+.k-still * {
+    animation: none !important;
+}
+.k-still .k-motion-only {
+    display: none;
+}

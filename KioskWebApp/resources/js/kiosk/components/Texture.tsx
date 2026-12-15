@@ -1,6 +1,6 @@
 import { useId, type CSSProperties } from 'react';
 
-const HALFTONE: CSSProperties = {
+export const HALFTONE: CSSProperties = {
     backgroundImage: 'radial-gradient(#111111 32%, transparent 35%)',
     backgroundSize: '14px 14px',
     WebkitMaskImage: 'radial-gradient(circle at 100% 100%, #000 0%, transparent 72%)',

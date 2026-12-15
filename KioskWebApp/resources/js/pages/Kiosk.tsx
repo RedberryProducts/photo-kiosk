@@ -4,13 +4,21 @@ import { CHALLENGES, nextChallengeIndex } from '@/kiosk/challenges';
 import { CameraPlate } from '@/kiosk/components/CameraPlate';
 import { CameraView } from '@/kiosk/components/CameraView';
 import { ErrorBoundary } from '@/kiosk/components/ErrorBoundary';
-import { BOOTH_TAG, PLATE_CHALLENGE, PLATE_COUNTDOWN, PLATE_PREVIEW } from '@/kiosk/components/shapes';
+import {
+    BOOTH_TAG,
+    PLATE_CHALLENGE,
+    PLATE_COUNTDOWN,
+    PLATE_PREVIEW,
+    TEAR_BOTTOM,
+    TEAR_RIP,
+    TEAR_TOP,
+} from '@/kiosk/components/shapes';
 import { Stage } from '@/kiosk/components/Stage';
-import { Texture } from '@/kiosk/components/Texture';
+import { HALFTONE, Texture } from '@/kiosk/components/Texture';
 import { TornLabel } from '@/kiosk/components/TornLabel';
 import { initialContext, reducer, type KioskState } from '@/kiosk/machine';
 import { Challenge } from '@/kiosk/screens/Challenge';
-import { Countdown } from '@/kiosk/screens/Countdown';
+import { CaptureSmash, Countdown } from '@/kiosk/screens/Countdown';
 import { Idle } from '@/kiosk/screens/Idle';
 import { Preview } from '@/kiosk/screens/Preview';
 import { Review } from '@/kiosk/screens/Review';
@@ -45,6 +53,20 @@ const PLATE_SHAPE: Partial<Record<KioskState, string>> = {
 const IDLE_STATES: readonly KioskState[] = ['preview', 'challenge', 'review'];
 const IDLE_MS = 45_000;
 const SHARE_SECONDS = 60;
+// The tear's paper and *RRRIP* are gone by 760 ms; taps are blocked until then (the cap is 1200 ms).
+const TEAR_MS = 800;
+// The capture flash, crack and SMASH! last the final second of Motion4's 4 s loop.
+const SMASH_MS = 1000;
+
+const boothTag = (
+    <TornLabel
+        tone="ink"
+        shape={BOOTH_TAG}
+        className="pointer-events-none absolute top-[22px] left-[30px] z-5 rotate-[-2deg] px-3 pt-[6px] pb-[3px] font-display text-[16px] tracking-[0.04em]"
+    >
+        REDBERRY · BIG BREAK BOOTH
+    </TornLabel>
+);
 
 function Frame({ state, children }: { state: KioskState; children: ReactNode }) {
     return (
@@ -54,17 +76,53 @@ function Frame({ state, children }: { state: KioskState; children: ReactNode }) 
                 onContextMenu={(event) => event.preventDefault()}
             >
                 <Texture seed={GRAIN_SEED[state]} />
-                <TornLabel
-                    tone="ink"
-                    shape={BOOTH_TAG}
-                    className="pointer-events-none absolute top-[22px] left-[30px] z-5 rotate-[-2deg] px-3 pt-[6px] pb-[3px] font-display text-[16px] tracking-[0.04em]"
-                >
-                    REDBERRY · BIG BREAK BOOTH
-                </TornLabel>
+                {boothTag}
                 {children}
             </div>
         </Stage>
     );
+}
+
+// Motion2Tear: the idle screen rips in two over the fresh preview. The full-stage box swallows taps meanwhile.
+function Tear({ tagline }: { tagline: string }) {
+    return (
+        <div aria-hidden="true" className="k-motion-only absolute inset-0 z-4">
+            {[
+                { motion: 'k-tear-top', shape: TEAR_TOP, filter: 'drop-shadow(0 6px 0 #FFFFFF)' },
+                { motion: 'k-tear-bottom', shape: TEAR_BOTTOM, filter: undefined },
+            ].map(({ motion, shape, filter }) => (
+                <div key={motion} className={`${motion} absolute inset-0`} style={{ clipPath: shape, filter }}>
+                    <div inert className="k-still absolute inset-0 bg-tape shadow-[inset_0_0_140px_rgba(60,40,0,0.35)]">
+                        <div className="absolute right-0 bottom-0 h-[420px] w-[520px]" style={HALFTONE} />
+                        {boothTag}
+                        <Idle tagline={tagline} onStart={() => {}} />
+                    </div>
+                </div>
+            ))}
+            <div className="k-rip absolute top-[440px] left-[470px] z-5">
+                <span className="bg-paper px-[22px] py-[6px] font-marker text-[72px]" style={{ clipPath: TEAR_RIP }}>
+                    *RRRIP*
+                </span>
+            </div>
+        </div>
+    );
+}
+
+// A flag that switches itself off after `ms`, for overlays that outlive the state that started them.
+function usePulse(ms: number): [boolean, () => void] {
+    const [on, setOn] = useState(false);
+
+    useEffect(() => {
+        if (!on) {
+            return;
+        }
+
+        const timer = setTimeout(() => setOn(false), ms);
+
+        return () => clearTimeout(timer);
+    }, [on, ms]);
+
+    return [on, useCallback(() => setOn(true), [])];
 }
 
 function useObjectUrl(blob: Blob | null): string | null {
@@ -97,6 +155,8 @@ function Flow({ party }: { party: Party }) {
     const [count, setCount] = useState<3 | 2 | 1>(3);
     const [progress, setProgress] = useState(0);
     const [secondsLeft, setSecondsLeft] = useState(SHARE_SECONDS);
+    const [tearing, tear] = usePulse(TEAR_MS);
+    const [smashing, smash] = usePulse(SMASH_MS);
 
     const timeout = useCallback(() => dispatch({ type: 'TIMEOUT' }), []);
     useIdleReset(IDLE_STATES.includes(state), IDLE_MS, timeout);
@@ -111,6 +171,7 @@ function Flow({ party }: { party: Party }) {
             setTimeout(() => setCount(2), 1000),
             setTimeout(() => setCount(1), 2000),
             setTimeout(() => {
+                smash();
                 void capture().then((photo) => {
                     if (current) {
                         dispatch({ type: 'CAPTURED', photo });
@@ -124,7 +185,7 @@ function Flow({ party }: { party: Party }) {
             timers.forEach(clearTimeout);
             setCount(3);
         };
-    }, [state, capture]);
+    }, [state, capture, smash]);
 
     useEffect(() => {
         if (state !== 'uploading' || !ctx.photo) {
@@ -173,7 +234,15 @@ function Flow({ party }: { party: Party }) {
                     <CameraView videoRef={camera.videoRef} status={camera.status} />
                 </CameraPlate>
             )}
-            {state === 'idle' && <Idle tagline={party.tagline} onStart={() => dispatch({ type: 'START' })} />}
+            {state === 'idle' && (
+                <Idle
+                    tagline={party.tagline}
+                    onStart={() => {
+                        dispatch({ type: 'START' });
+                        tear();
+                    }}
+                />
+            )}
             {state === 'preview' && <Preview onReady={() => dispatch({ type: 'READY' })} />}
             {state === 'challenge' && (
                 <Challenge
@@ -196,6 +265,8 @@ function Flow({ party }: { party: Party }) {
             )}
             {state === 'uploading' && <Uploading progress={progress} />}
             {state === 'share' && <Share secondsLeft={secondsLeft} onDone={() => dispatch({ type: 'DONE' })} />}
+            {tearing && <Tear tagline={party.tagline} />}
+            {smashing && <CaptureSmash />}
         </Frame>
     );
 }

@@ -1,6 +1,6 @@
 import { Mascot } from '@/kiosk/components/Mascot';
-import { COUNTDOWN_SPEECH } from '@/kiosk/components/shapes';
-import { SPEECH, TornLabel } from '@/kiosk/components/TornLabel';
+import { COUNTDOWN_SPEECH, SMASH_CRACK, SMASH_HEADLINE } from '@/kiosk/components/shapes';
+import { SPEECH, TornLabel, TornLetters } from '@/kiosk/components/TornLabel';
 
 const RAYS = [
     'M870,382 L930,382',
@@ -17,6 +17,9 @@ const RAYS = [
     'M834,259 L885,227',
 ];
 
+const POP = { 3: 'k-c3', 2: 'k-c2', 1: 'k-c1' } as const;
+const TILT = { 3: 4, 2: -4, 1: 3 } as const;
+
 export function Countdown({ count }: { count: 3 | 2 | 1 }) {
     return (
         <>
@@ -25,7 +28,7 @@ export function Countdown({ count }: { count: 3 | 2 | 1 }) {
                 width="1280"
                 height="1024"
                 viewBox="0 0 1280 1024"
-                className="pointer-events-none absolute top-0 left-0 z-4 overflow-visible"
+                className="k-burst pointer-events-none absolute top-0 left-0 z-4 overflow-visible"
             >
                 <g fill="none" stroke="#F8E655" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round">
                     {RAYS.map((d) => (
@@ -33,7 +36,12 @@ export function Countdown({ count }: { count: 3 | 2 | 1 }) {
                     ))}
                 </g>
             </svg>
-            <div className="absolute top-[192px] left-[480px] z-3 flex h-[380px] w-[320px] rotate-[4deg] items-center justify-center">
+            {/* Remounted per number so each one pops in; the tilt is a transform because the pop keyframes carry it too. */}
+            <div
+                key={count}
+                className={`absolute top-[192px] left-[480px] z-3 flex h-[380px] w-[320px] items-center justify-center ${POP[count]}`}
+                style={{ transform: `rotate(${TILT[count]}deg)` }}
+            >
                 <span
                     role="timer"
                     aria-live="assertive"
@@ -49,7 +57,7 @@ export function Countdown({ count }: { count: 3 | 2 | 1 }) {
             <div className="absolute bottom-[16px] left-[30px] z-2">
                 <Mascot mood="focus" size={260} />
             </div>
-            <div className="absolute bottom-[150px] left-[320px] z-3">
+            <div className="k-boil absolute bottom-[150px] left-[320px] z-3">
                 <TornLabel
                     tone="ink"
                     shape={COUNTDOWN_SPEECH}
@@ -58,7 +66,7 @@ export function Countdown({ count }: { count: 3 | 2 | 1 }) {
                     3… 2… SMASH!
                 </TornLabel>
             </div>
-            <span className="absolute right-[56px] bottom-[150px] z-3 rotate-[-4deg] font-marker text-[40px]">
+            <span className="k-blink absolute right-[56px] bottom-[150px] z-3 rotate-[-4deg] font-marker text-[40px]">
                 HOLD THAT FACE!!
             </span>
             <svg
@@ -78,5 +86,32 @@ export function Countdown({ count }: { count: 3 | 2 | 1 }) {
                 />
             </svg>
         </>
+    );
+}
+
+// The capture moment from Motion4Countdown. It outlives the countdown screen, so the page renders it over Review.
+export function CaptureSmash() {
+    return (
+        <div aria-hidden="true" className="k-motion-only pointer-events-none">
+            <svg width="1280" height="1024" viewBox="0 0 1280 1024" className="k-crack4 absolute inset-0 z-5">
+                <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+                    {SMASH_CRACK.map((d) => (
+                        <path key={d} d={d} stroke="#111111" strokeWidth="10" />
+                    ))}
+                    {SMASH_CRACK.map((d) => (
+                        <path key={`${d}w`} d={d} stroke="#FFFFFF" strokeWidth="4" />
+                    ))}
+                </g>
+            </svg>
+            <div className="k-flash absolute inset-0 z-8 bg-paper" />
+            <div className="k-smash absolute top-[560px] right-0 left-0 z-9 flex justify-center">
+                <TornLetters
+                    words={SMASH_HEADLINE}
+                    label="SMASH!"
+                    padding="7px 11px 2px"
+                    className="gap-x-[35px] gap-y-[13px]"
+                />
+            </div>
+        </div>
     );
 }
