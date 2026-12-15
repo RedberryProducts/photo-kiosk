@@ -21,3 +21,22 @@ export function nextChallengeIndex(current: number, count: number, random: () =>
 
     return pick >= current ? pick + 1 : pick;
 }
+
+// The design sets the prompt on two lines; break at the word gap that makes the longer line shortest.
+export function splitInTwoLines(prompt: string): string[] {
+    const words = prompt.split(' ');
+    let best: string[] = [prompt];
+    let bestLength = Infinity;
+
+    for (let i = 1; i < words.length; i++) {
+        const lines = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
+        const longest = Math.max(lines[0].length, lines[1].length);
+
+        if (longest < bestLength) {
+            best = lines;
+            bestLength = longest;
+        }
+    }
+
+    return best;
+}

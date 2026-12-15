@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { CHALLENGES, nextChallengeIndex } from './challenges';
+import { CHALLENGES, nextChallengeIndex, splitInTwoLines } from './challenges';
 import { initialContext, MOOD_BY_STATE, reducer, type KioskContext, type KioskEvent, type KioskState } from './machine';
 
 const STATES: KioskState[] = ['idle', 'preview', 'challenge', 'countdown', 'review', 'uploading', 'share'];
@@ -110,5 +110,10 @@ describe('challenges', () => {
 
     it('returns 0 when there is only one prompt', () => {
         expect(nextChallengeIndex(0, 1, () => 0.7)).toBe(0);
+    });
+
+    it('splits a prompt into two lines as the design does', () => {
+        expect(splitInTwoLines('SHOW ME YOUR BEST SHOCKED FACE!')).toEqual(['SHOW ME YOUR BEST', 'SHOCKED FACE!']);
+        expect(splitInTwoLines('GO!')).toEqual(['GO!']);
     });
 });
