@@ -5,6 +5,7 @@ import (
 	"time"
 	"uuid"
 
+	"go.laravel.com/date"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -17,7 +18,7 @@ type StorePhoto struct {
 	CapturedAt    time.Time   `json:"captured_at"`
 }
 
-func (f *StorePhoto) Rules() validation.Rules {
+func (f *StorePhoto) Rules(r *web.Request) (validation.Rules, error) {
 	return validation.For(f,
 		rule.Field(&f.Photo, rule.Required, rule.Max(10*1024), rule.Mimes("image/jpeg", "image/png")),
 		rule.Field(&f.ClientPhotoID, rule.Required, rule.Func(func(_ context.Context, field validation.Field) error {
@@ -27,6 +28,6 @@ func (f *StorePhoto) Rules() validation.Rules {
 			return nil
 		})),
 		rule.Field(&f.EventID, rule.Required, rule.Min(1)),
-		rule.Field(&f.CapturedAt, rule.Required, rule.BeforeOrEqual(time.Now().Add(time.Minute))), // allow a 1 minute clock skew
-	)
+		rule.Field(&f.CapturedAt, rule.Required, rule.BeforeOrEqual(date.Now(r).Add(time.Minute))), // allow a 1 minute clock skew
+	), nil
 }
