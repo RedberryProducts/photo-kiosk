@@ -57,7 +57,13 @@ func StorePhoto(ctx context.Context, input StorePhotoInput) (*models.Photo, erro
 	if err := model.Create(ctx, &photo); err != nil {
 		// if we failed to save the photo record, delete the uploaded file to avoid orphaned files
 		// return joined error with both the original error and the deletion error
-		deleteErr := storage.Delete(ctx, photoPath)
+		cleanupCtx, cancel := context.WithTimeout(
+			context.WithoutCancel(ctx),
+			5*time.Second,
+		)
+		defer cancel()
+
+		deleteErr := storage.Delete(cleanupCtx, photoPath)
 		return nil, errors.Join(err, deleteErr)
 	}
 
