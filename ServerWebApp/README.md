@@ -1,4 +1,28 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+<p ><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+
+## Local development
+
+Run these commands from `ServerWebApp` with Docker Compose, Go, Node.js, and the Laravel for Go CLI installed. On a fresh checkout, copy `.env.example` to `.env` and run `npm ci`.
+
+Set `DATABASE_URL` to match the PostgreSQL credentials and published port. This value matches the Compose defaults.
+
+```dotenv
+DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/laravel?sslmode=disable
+```
+
+The `.env` template sets the local Redis port to `6379`. `REDIS_URL` follows `FORWARD_REDIS_PORT`, and `AWS_ENDPOINT` follows `FORWARD_RUSTFS_PORT`.
+
+Run `laravel key:generate` once if `APP_KEY` is empty. Then start PostgreSQL, Redis, and RustFS, apply migrations, and run the app.
+
+```sh
+docker compose up -d --wait
+laravel migrate
+laravel dev
+```
+
+If you're switching from an older checkout that ran the app, queue, and scheduler in Docker, add `--remove-orphans` to the `docker compose up` command to retire those containers.
+
+Open [http://localhost:8000](http://localhost:8000). `laravel dev` starts the Go server, queue worker, and Vite. Air restarts the server after Go changes, and Vite hot-reloads React and CSS. Run `laravel schedule:work` in a separate terminal when you need to exercise scheduled tasks locally.
 
 ## About Laravel
 

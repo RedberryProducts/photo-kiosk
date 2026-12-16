@@ -1,40 +1,4 @@
-x-app: &app
-    build: .
-    image: photokiosk-server
-    env_file: .env
-    environment:
-        SERVER_HOST: 0.0.0.0
-        DATABASE_URL: postgres://${DB_USERNAME:-postgres}:${DB_PASSWORD:-postgres}@postgres:5432/${DB_DATABASE:-laravel}?sslmode=disable
-        AWS_ENDPOINT: ${AWS_COMPOSE_ENDPOINT:-http://rustfs:9000}
-    volumes:
-        - storage:/app/storage/app
-    depends_on:
-        postgres:
-            condition: service_healthy
-        redis:
-            condition: service_healthy
-        rustfs:
-            condition: service_healthy
-    restart: unless-stopped
-
 services:
-    app:
-        <<: *app
-        ports:
-            - '${APP_PORT:-8000}:8000'
-
-    queue:
-        <<: *app
-        command: ['./app', 'queue:work']
-        healthcheck:
-            test: ['NONE']
-
-    scheduler:
-        <<: *app
-        command: ['./app', 'schedule:work']
-        healthcheck:
-            test: ['NONE']
-
     postgres:
         image: postgres:18-alpine
         environment:
@@ -91,4 +55,3 @@ volumes:
     postgres:
     redis:
     rustfs:
-    storage:
