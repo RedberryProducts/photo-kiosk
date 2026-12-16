@@ -49,10 +49,13 @@ html * {
 }
 @keyframes k-pop {
     0% {
+        /* Delayed buttons must not take taps or focus while they are still invisible. */
+        visibility: hidden;
         opacity: 0;
         transform: scale(0.3) rotate(-8deg);
     }
     4% {
+        visibility: visible;
         opacity: 1;
         transform: scale(1.12) rotate(2deg);
     }

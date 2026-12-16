@@ -8,14 +8,15 @@ function toJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
 }
 
 // Mirrored so the saved photo matches the mirrored preview the guest posed in front of.
-export function frameToBlob(video: HTMLVideoElement): Promise<Blob> {
+// Async so a synchronous canvas or drawImage error becomes a rejection the caller's fallback can catch.
+export async function frameToBlob(video: HTMLVideoElement): Promise<Blob> {
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const ctx = canvas.getContext('2d');
 
     if (!ctx) {
-        return Promise.reject(new Error('No 2D canvas context'));
+        throw new Error('No 2D canvas context');
     }
 
     ctx.translate(canvas.width, 0);

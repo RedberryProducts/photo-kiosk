@@ -19,7 +19,7 @@ export function CameraView({ videoRef, status }: Props) {
                 muted
                 autoPlay
             />
-            {!live && <span>Live camera</span>}
+            {!live && <span>{status === 'unavailable' ? 'Camera unavailable' : 'Starting camera…'}</span>}
         </div>
     );
 }
