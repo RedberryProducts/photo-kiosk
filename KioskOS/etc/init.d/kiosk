@@ -1,0 +1,28 @@
+#!/sbin/openrc-run
+
+name="Vehicle Dashboard"
+description="Fullscreen vehicle dashboard"
+
+supervisor=supervise-daemon
+
+command="/usr/local/bin/start-kiosk"
+command_user="kiosk:kiosk"
+
+respawn_delay=2
+respawn_max=0
+
+output_log="/tmp/kiosk.log"
+error_log="/tmp/kiosk-error.log"
+
+depend() {
+    need localmount seatd
+    after dbus bootsplash
+}
+
+start_pre() {
+    chvt 1
+
+    if plymouth --ping; then
+        plymouth quit --retain-splash
+    fi
+}
