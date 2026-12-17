@@ -1,0 +1,19 @@
+package feature_test
+
+import (
+	"testing"
+
+	"app/tests"
+)
+
+func TestTheKioskScreenRenders(t *testing.T) {
+	client := tests.New(t)
+
+	client.Get("/").AssertOK().AssertInertia("Kiosk")
+}
+
+func TestTheKioskFlowPreviewRenders(t *testing.T) {
+	client := tests.New(t)
+
+	client.Get("/flow").AssertOK().AssertInertia("KioskFlow")
+}
