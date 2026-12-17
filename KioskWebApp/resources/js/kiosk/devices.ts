@@ -47,6 +47,8 @@ export function simulatedDevices(sim: Simulation): Devices {
         async deliver(_delivery, signal) {
             await wait(1200, signal);
             if (sim.galleryFails) await new Promise<never>(() => {});
+            // Placeholder link: nothing serves /gallery yet. Waiting on ServerWebApp's photo upload and
+            // gallery, which will return the real URL for the QR code.
             return `${location.origin}/gallery/demo-${Math.random().toString(36).slice(2, 10)}`;
         },
         print() {
