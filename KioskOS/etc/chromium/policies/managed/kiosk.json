@@ -1,0 +1,17 @@
+{
+  "DeveloperToolsAvailability": 2,
+  "IncognitoModeAvailability": 1,
+  "BrowserGuestModeEnabled": false,
+  "BrowserAddPersonEnabled": false,
+  "BrowserSignin": 0,
+  "DownloadRestrictions": 3,
+  "PrintingEnabled": false,
+  "PasswordManagerEnabled": false,
+  "AutofillAddressEnabled": false,
+  "AutofillCreditCardEnabled": false,
+  "SyncDisabled": true,
+  "DefaultPopupsSetting": 2,
+  "ExtensionInstallBlocklist": ["*"],
+  "URLBlocklist": ["*"],
+  "URLAllowlist": ["file:///opt/dashboard/"]
+}

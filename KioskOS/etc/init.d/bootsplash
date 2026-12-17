@@ -1,0 +1,18 @@
+#!/sbin/openrc-run
+
+description="Graphical boot splash"
+
+depend() {
+    need devfs
+    after udev udev-trigger mdev
+    before networking kiosk
+}
+
+start() {
+    plymouthd --mode=boot --tty=/dev/tty1
+    plymouth show-splash
+}
+
+stop() {
+    plymouth quit
+}
