@@ -19,7 +19,7 @@ type adminAccount struct {
 func (f *adminAccount) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(255)),
-		rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(255), model.Unique[models.User]()),
+		rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(255), model.Unique[models.User]().IgnoreCase()),
 		rule.Field(&f.Password, rule.Required, rule.Min(15), hash.Password, rule.Confirmed),
 	)
 }
