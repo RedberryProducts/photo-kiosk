@@ -21,10 +21,26 @@ export async function createDetector(): Promise<Detector> {
     const worker = startModuleWorker(workerUrl);
     const pending = new Map<number, { resolve: (boxes: FaceBox[]) => void; reject: (error: Error) => void }>();
     let next = 0;
-    const send = (request: YuNetRequest, transfer: Transferable[] = []) => worker.postMessage(request, transfer);
+    let failure: Error | null = null;
+    const send = (request: YuNetRequest, transfer: Transferable[] = []) => {
+        if (failure) {
+            if (request.type === 'detect') {
+                request.frame.close();
+                pending.delete(request.id);
+            }
+            throw failure;
+        }
+        worker.postMessage(request, transfer);
+    };
 
     const ready = new Promise<void>((resolve, reject) => {
-        worker.addEventListener('error', (event) => reject(new Error(event.message || 'YuNet worker failed to start')));
+        worker.addEventListener('error', (event) => {
+            failure = new Error(event.message || 'YuNet worker failed');
+            reject(failure);
+            for (const call of pending.values()) call.reject(failure);
+            pending.clear();
+            worker.terminate();
+        });
         worker.addEventListener('message', ({ data }: MessageEvent<YuNetReply>) => {
             if (data.type === 'ready') resolve();
             else if (data.type === 'failed') reject(new Error(data.message));
