@@ -69,6 +69,10 @@ export function useKioskEngine({ simulation, tracking, liveCamera: live = false,
                 reduced: prefersReducedMotion(),
                 sim: simulation,
             });
+            stopCamera = () => {
+                engine.reset();
+                camera.stop();
+            };
             setBooth({ engine, assets });
             setStatus('ready');
             const loop = (now: number) => {
