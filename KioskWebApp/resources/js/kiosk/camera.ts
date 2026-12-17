@@ -44,7 +44,12 @@ export async function liveCamera(): Promise<Camera> {
     video.muted = true;
     video.playsInline = true;
     video.srcObject = stream;
-    await video.play();
+    try {
+        await video.play();
+    } catch (error) {
+        stream.getTracks().forEach((track) => track.stop());
+        throw error;
+    }
 
     return {
         live: true,
