@@ -45,6 +45,31 @@ func TestAnAdministratorCanSignInAndSignOut(t *testing.T) {
 	client.Get("/admin").AssertRedirect("/admin/login")
 }
 
+func TestAdministratorWithMixedCaseStoredEmailCanSignIn(t *testing.T) {
+	for _, email := range []string{"admin@example.com", "Admin@example.com", "ADMIN@example.com"} {
+		t.Run(email, func(t *testing.T) {
+			client := tests.New(t)
+			password := "an admin test passphrase"
+			hashed, err := hash.Make(client.Context(), password)
+			if err != nil {
+				t.Fatal(err)
+			}
+			admin := client.Create(factories.User, func(user *models.User) {
+				user.Email = "Admin@example.com"
+				user.Password = hashed
+				user.IsAdmin = true
+			})
+
+			client.From("/admin/login").Post("/admin/login", url.Values{
+				"email":    {email},
+				"password": {password},
+			}).AssertRedirect("/admin").AssertOK().AssertInertia("Admin/Dashboard")
+			client.Get("/admin").AssertOK().AssertInertia("Admin/Dashboard")
+			client.AssertDatabaseHas("users", db.Values{"id": admin.ID, "email": "Admin@example.com"})
+		})
+	}
+}
+
 func TestAdminCreationEnforcesMinimumPasswordLength(t *testing.T) {
 	for _, test := range []struct {
 		name     string
@@ -83,12 +108,12 @@ func TestInvalidAdminCredentialsReturnTheSameError(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin := client.Create(factories.User, func(user *models.User) {
-		user.Email = "admin@example.com"
+		user.Email = "Admin@example.com"
 		user.Password = hashed
 		user.IsAdmin = true
 	})
 	member := client.Create(factories.User, func(user *models.User) {
-		user.Email = "member@example.com"
+		user.Email = "Member@example.com"
 		user.Password = hashed
 	})
 

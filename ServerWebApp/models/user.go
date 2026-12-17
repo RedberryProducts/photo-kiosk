@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/model"
 )
 
 type User struct {
@@ -34,6 +35,16 @@ func (u User) AuthRememberToken() string {
 	}
 
 	return *u.RememberToken
+}
+
+type Users struct {
+	auth.ModelUsers[User]
+}
+
+func (Users) FindForLogin(ctx context.Context, email string) (*User, error) {
+	user, err := model.Query[User]().WhereRaw("lower(email) = lower(?)", email).First(ctx)
+
+	return auth.Found(&user, err)
 }
 
 func CurrentUser(ctx context.Context) *User {
