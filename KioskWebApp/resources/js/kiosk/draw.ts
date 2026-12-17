@@ -196,9 +196,14 @@ export function ball(ctx: Ctx, img: HTMLImageElement, x: number, y: number, w: n
     ctx.restore();
 }
 
+let cachedQr: { url: string; modules: ReturnType<typeof QRCode.create>['modules'] } | null = null;
+
 export function qr(ctx: Ctx, url: string) {
     const [x, y, w] = LAYOUT.qr;
-    const { modules } = QRCode.create(url, { errorCorrectionLevel: 'M' });
+    const code =
+        cachedQr?.url === url ? cachedQr : { url, modules: QRCode.create(url, { errorCorrectionLevel: 'M' }).modules };
+    cachedQr = code;
+    const { modules } = code;
     const quiet = 3;
     const cell = w / (modules.size + quiet * 2);
     ctx.fillStyle = '#fff';
