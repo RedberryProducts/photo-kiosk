@@ -17,8 +17,6 @@ export function startHeadTracker(video: HTMLVideoElement): HeadTracker {
     let busy = false;
     let detector: Detector | null = null;
     let stopped = false;
-    const frame = document.createElement('canvas');
-    const ctx = frame.getContext('2d', { willReadFrequently: true });
 
     createDetector()
         .then((ready) => {
@@ -28,18 +26,17 @@ export function startHeadTracker(video: HTMLVideoElement): HeadTracker {
         .catch((error: unknown) => console.warn('Face detection unavailable', error));
 
     const sample = async () => {
-        if (busy || !active || !detector || !ctx || video.readyState < 2 || !video.videoWidth) return;
+        if (busy || !active || !detector || video.readyState < 2 || !video.videoWidth) return;
         const scale = detector.size / Math.max(video.videoWidth, video.videoHeight);
-        const width = Math.round(video.videoWidth * scale);
-        const height = Math.round(video.videoHeight * scale);
-        if (frame.width !== width || frame.height !== height) {
-            frame.width = width;
-            frame.height = height;
-        }
-        ctx.drawImage(video, 0, 0, width, height);
+        const frame = { width: Math.round(video.videoWidth * scale), height: Math.round(video.videoHeight * scale) };
         busy = true;
         try {
-            const boxes = await detector.detect(frame, ctx);
+            const bitmap = await createImageBitmap(video, {
+                resizeWidth: frame.width,
+                resizeHeight: frame.height,
+                resizeQuality: 'low',
+            });
+            const boxes = await detector.detect(bitmap);
             if (active) seen = holdHeads(seen, toStageHeads(boxes, frame, true), performance.now());
         } catch (error) {
             console.warn('Face detection failed', error);

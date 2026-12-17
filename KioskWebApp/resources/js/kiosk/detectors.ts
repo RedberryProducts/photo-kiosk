@@ -1,37 +1,67 @@
-import * as ort from 'onnxruntime-web/wasm';
 import ortLoaderPath from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
 import ortBinaryPath from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 
 import type { FaceBox } from './heads';
-import { decodeYuNet, toYuNetInput, YUNET } from './yunet';
+import { startModuleWorker } from './worker';
+import { YUNET } from './yunet';
+import type { YuNetReply, YuNetRequest } from './yunet.worker';
+import workerUrl from './yunet.worker.ts?worker&url';
 
 export interface Detector {
     size: number;
-    detect(frame: HTMLCanvasElement, ctx: CanvasRenderingContext2D): Promise<FaceBox[]>;
+    detect(frame: ImageBitmap): Promise<FaceBox[]>;
     close(): void;
 }
 
 const MODEL = '/wb/models/face_detection_yunet_2023mar.onnx';
 
+const absolute = (path: string) => new URL(path, location.href).href;
+
 export async function createDetector(): Promise<Detector> {
-    ort.env.wasm.wasmPaths = { mjs: ortLoaderPath, wasm: ortBinaryPath };
-    const session = await ort.InferenceSession.create(MODEL, { executionProviders: ['wasm'] });
-    const name = session.inputNames[0];
+    const worker = startModuleWorker(workerUrl);
+    const pending = new Map<number, { resolve: (boxes: FaceBox[]) => void; reject: (error: Error) => void }>();
+    let next = 0;
+    const send = (request: YuNetRequest, transfer: Transferable[] = []) => worker.postMessage(request, transfer);
+
+    const ready = new Promise<void>((resolve, reject) => {
+        worker.addEventListener('error', (event) => reject(new Error(event.message || 'YuNet worker failed to start')));
+        worker.addEventListener('message', ({ data }: MessageEvent<YuNetReply>) => {
+            if (data.type === 'ready') resolve();
+            else if (data.type === 'failed') reject(new Error(data.message));
+            else {
+                const call = pending.get(data.id);
+                pending.delete(data.id);
+                if (data.type === 'boxes') call?.resolve(data.boxes);
+                else call?.reject(new Error(data.message));
+            }
+        });
+    });
+
+    send({
+        type: 'init',
+        model: absolute(MODEL),
+        wasm: { mjs: absolute(ortLoaderPath), wasm: absolute(ortBinaryPath) },
+    });
+    try {
+        await ready;
+    } catch (error) {
+        worker.terminate();
+        throw error;
+    }
+
     return {
         size: YUNET.size,
-        async detect(frame, ctx) {
-            const { data } = ctx.getImageData(0, 0, frame.width, frame.height);
-            const input = new ort.Tensor('float32', toYuNetInput(data, frame.width, frame.height), [
-                1,
-                3,
-                YUNET.size,
-                YUNET.size,
-            ]);
-            const results = await session.run({ [name]: input });
-            return decodeYuNet(
-                Object.fromEntries(Object.entries(results).map(([key, tensor]) => [key, tensor.data as Float32Array])),
-            );
+        detect(frame) {
+            const id = next++;
+            return new Promise((resolve, reject) => {
+                pending.set(id, { resolve, reject });
+                send({ type: 'detect', id, frame }, [frame]);
+            });
         },
-        close: () => void session.release(),
+        close() {
+            worker.terminate();
+            for (const call of pending.values()) call.reject(new Error('YuNet closed'));
+            pending.clear();
+        },
     };
 }
