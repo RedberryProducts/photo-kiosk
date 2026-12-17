@@ -13,7 +13,7 @@ export function useKioskKeys(engine: Kiosk | null) {
     useEffect(() => {
         if (!engine) return;
         const onKey = (event: KeyboardEvent) => {
-            if (cameFromButton(event)) return;
+            if (cameFromButton(event) && TAP_KEYS.has(event.key)) return;
             if (SENSOR_KEY.test(event.key)) engine.trigger(Number(event.key));
             else if (TAP_KEYS.has(event.key)) {
                 event.preventDefault();
