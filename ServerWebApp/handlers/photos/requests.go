@@ -14,7 +14,6 @@ import (
 type StorePhoto struct {
 	Photo         *web.Upload `json:"photo"`
 	ClientPhotoID uuid.UUID   `json:"client_photo_id"`
-	EventID       int64       `json:"event_id"`
 	CapturedAt    time.Time   `json:"captured_at"`
 }
 
@@ -27,7 +26,6 @@ func (f *StorePhoto) Rules(r *web.Request) (validation.Rules, error) {
 			}
 			return nil
 		})),
-		rule.Field(&f.EventID, rule.Required, rule.Min(1)),
 		rule.Field(&f.CapturedAt, rule.Required, rule.BeforeOrEqual(date.Now(r).Add(time.Minute))), // allow a 1 minute clock skew
 	), nil
 }

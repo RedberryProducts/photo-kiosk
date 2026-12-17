@@ -15,7 +15,6 @@ func Store(r *web.Request) *web.Response {
 	inputPhoto := actions.StorePhotoInput{
 		Photo:         form.Photo,
 		KioskID:       1, // for now
-		EventID:       form.EventID,
 		ClientPhotoID: form.ClientPhotoID,
 		CapturedAt:    form.CapturedAt,
 	}

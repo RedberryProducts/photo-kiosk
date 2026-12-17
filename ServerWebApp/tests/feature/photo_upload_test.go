@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/jpeg"
 	"net/url"
+	"strconv"
 	"testing"
 	"time"
 	"uuid"
@@ -23,7 +24,6 @@ const photoUploadPath = "/api/v1/photos"
 
 func photoUploadFields(client *laraveltest.Client) url.Values {
 	return url.Values{
-		"event_id":        {"7"},
 		"client_photo_id": {uuid.NewV4().String()},
 		"captured_at":     {client.Now().UTC().Add(-time.Hour).Format(time.RFC3339)},
 	}
@@ -31,14 +31,22 @@ func photoUploadFields(client *laraveltest.Client) url.Values {
 
 func TestPhotoCanBeUploaded(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
+	client.Seed("events")
 	file := webtest.FakeImage("photo", "photo.png", 800, 600)
 	fields := photoUploadFields(client)
+
+	event, err := model.Query[models.Event]().
+		WhereEq("slug", "global").
+		First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	response := client.Upload(photoUploadPath, fields, file)
 
 	response.AssertOK().
 		AssertJSONPath("data.client_photo_id", fields.Get("client_photo_id")).
-		AssertJSONPath("data.event_id", 7).
+		AssertJSONPath("data.event_id", event.ID).
 		AssertJSONPath("data.captured_at", fields.Get("captured_at")).
 		AssertJSONPath("data.mime_type", "image/png").
 		AssertJSONPath("data.size_bytes", len(file.Content)).
@@ -54,6 +62,7 @@ func TestPhotoCanBeUploaded(t *testing.T) {
 
 func TestPhotoIsStoredOnDisk(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
+	client.Seed("events")
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, image.NewGray(image.Rect(0, 0, 64, 48)), nil); err != nil {
 		t.Fatal(err)
@@ -69,6 +78,7 @@ func TestPhotoIsStoredOnDisk(t *testing.T) {
 
 func TestDuplicatePhotoUploadReturnsExistingPhoto(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
+	client.Seed("events")
 	fields := photoUploadFields(client)
 	file := webtest.FakeImage("photo", "photo.png", 64, 48)
 	client.Upload(photoUploadPath, fields, file).AssertOK()
@@ -86,17 +96,18 @@ func TestDuplicatePhotoUploadReturnsExistingPhoto(t *testing.T) {
 
 func TestPhotoIsDeletedWhenDatabaseInsertFails(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
+	client.Seed("events")
 	original := webtest.FakeImage("photo", "original.png", 64, 48)
 	client.Upload(photoUploadPath, photoUploadFields(client), original).AssertOK()
 	stored := onlyPhoto(t, client)
 
 	// Reject the second INSERT inside this test's transaction, after the file is stored.
-	_, err := db.Exec(client.Context(), "ALTER TABLE photos ADD CONSTRAINT reject_test_event CHECK (event_id <> 8)")
+	_, err := db.Exec(client.Context(),
+		"ALTER TABLE photos ADD CONSTRAINT reject_new_photos CHECK (false) NOT VALID")
 	if err != nil {
 		t.Fatal(err)
 	}
 	fields := photoUploadFields(client)
-	fields.Set("event_id", "8")
 	file := webtest.FakeImage("photo", "new.png", 32, 32)
 
 	response := client.Upload(photoUploadPath, fields, file)
@@ -133,5 +144,42 @@ func assertOnlyPhotoFile(t *testing.T, client *laraveltest.Client, path string, 
 		if name != path {
 			t.Errorf("unexpected extra file %q", name)
 		}
+	}
+}
+
+func TestPhotoUploadIgnoresClientProvidedEventID(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+
+	otherEvent := models.Event{
+		Name: "Birthday Party",
+		Slug: "birthday-party",
+	}
+
+	if err := model.Create(client.Context(), &otherEvent); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Seed("events")
+	original := webtest.FakeImage("photo", "original.png", 64, 48)
+
+	fields := photoUploadFields(client)
+	fields.Set("event_id", strconv.FormatInt(otherEvent.ID, 10))
+
+	response := client.Upload(photoUploadPath, fields, original)
+
+	event, err := model.Query[models.Event]().
+		WhereEq("slug", "global").
+		First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	response.AssertOK().
+		AssertJSONPath("data.event_id", event.ID)
+
+	photo := onlyPhoto(t, client)
+
+	if photo.EventID != event.ID {
+		t.Fatalf("expected event_id %d, got %d", event.ID, photo.EventID)
 	}
 }

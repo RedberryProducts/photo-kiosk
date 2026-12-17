@@ -14,6 +14,7 @@ import (
 
 func TestOfflinePhotoKeepsOriginalCaptureTime(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
+	client.Seed("events")
 	client.FreezeSecond()
 	capturedAt := client.Now().Add(-24 * time.Hour)
 	fields := photoUploadFields(client)
@@ -46,7 +47,7 @@ func TestPhotoUploadValidation(t *testing.T) {
 	png := webtest.FakeImage("photo", "photo.png", 64, 48)
 
 	client.Upload(photoUploadPath, nil).
-		AssertUnprocessable().AssertInvalid("photo", "client_photo_id", "event_id", "captured_at")
+		AssertUnprocessable().AssertInvalid("photo", "client_photo_id", "captured_at")
 
 	client.Upload(photoUploadPath, fields, webtest.FakeFile("photo", "fake.jpg", 1)).
 		AssertUnprocessable().AssertInvalid("photo")
@@ -58,9 +59,8 @@ func TestPhotoUploadValidation(t *testing.T) {
 
 	client.Upload(photoUploadPath, url.Values{
 		"client_photo_id": {"invalid"},
-		"event_id":        {"0"},
 		"captured_at":     {"yesterday"},
-	}, png).AssertUnprocessable().AssertInvalid("client_photo_id", "event_id", "captured_at")
+	}, png).AssertUnprocessable().AssertInvalid("client_photo_id", "captured_at")
 
 	fields.Set("client_photo_id", "00000000-0000-0000-0000-000000000000")
 	client.Upload(photoUploadPath, fields, png).

@@ -1,12 +1,13 @@
 package actions
 
 import (
-	"app/models"
 	"context"
 	"crypto/rand"
 	"errors"
 	"time"
 	"uuid"
+
+	"app/models"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -17,7 +18,6 @@ import (
 type StorePhotoInput struct {
 	Photo         *web.Upload
 	KioskID       int64
-	EventID       int64
 	ClientPhotoID uuid.UUID
 	CapturedAt    time.Time
 }
@@ -36,16 +36,22 @@ func StorePhoto(ctx context.Context, input StorePhotoInput) (*models.Photo, erro
 		return nil, err
 	}
 
+	event, err := model.Query[models.Event]().
+		WhereEq("slug", "global").
+		First(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	// save photo to storage
 	photoPath, err := input.Photo.Store(ctx, storage.From(ctx), "photos")
-
 	if err != nil {
 		return nil, err
 	}
 
 	photo := models.Photo{
 		KioskID:       input.KioskID,
-		EventID:       input.EventID,
+		EventID:       event.ID,
 		ClientPhotoID: input.ClientPhotoID,
 		CapturedAt:    input.CapturedAt,
 		ShareToken:    rand.Text(),
