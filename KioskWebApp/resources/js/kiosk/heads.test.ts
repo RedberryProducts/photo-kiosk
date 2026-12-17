@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import type { FaceBox, Head } from './heads';
-import { holdHeads, HEADS, pickRandom, reaim, toStageHeads } from './heads';
+import { holdHeads, HEADS, pickRandom, toStageHeads } from './heads';
 
 const box = (x: number, width = 100, y = 300): FaceBox => ({ x, y, width, height: width });
 const stage = { width: 1200, height: 800 };
@@ -37,34 +37,25 @@ describe('toStageHeads', () => {
     });
 });
 
-describe('reaim', () => {
-    it('follows the nearest head', () => {
-        const heads: Head[] = [
-            [300, 200],
-            [640, 230],
-        ];
-        expect(reaim([600, 200], heads, false)).toEqual({ aim: [640, 230], reassigned: false });
-    });
-
-    it('re-picks once when the guest left', () => {
-        expect(reaim([600, 200], [[100, 200]], false)).toEqual({ aim: [100, 200], reassigned: true });
-        expect(reaim([600, 200], [[100, 200]], true)).toEqual({ aim: null, reassigned: true });
-    });
-
-    it('picks someone who walked in after the start', () => {
-        expect(reaim(null, [[620, 220]], false)).toEqual({ aim: [620, 220], reassigned: true });
-    });
-
-    it('stays a group hit when nobody walked in', () => {
-        expect(reaim(null, [], false)).toEqual({ aim: null, reassigned: false });
-    });
-
-    it('turns into a group hit when nobody is left', () => {
-        expect(reaim([600, 200], [], false).aim).toBeNull();
-    });
-});
-
 describe('pickRandom', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('gives every head in frame the same chance', () => {
+        const heads: Head[] = [
+            [100, 200],
+            [400, 200],
+            [700, 200],
+            [1000, 200],
+        ];
+        const picks = [0, 0.24, 0.25, 0.49, 0.5, 0.74, 0.75, 0.99].map((roll) => {
+            vi.spyOn(Math, 'random').mockReturnValue(roll);
+            return pickRandom(heads)?.[0];
+        });
+        expect(picks).toEqual([100, 100, 400, 400, 700, 700, 1000, 1000]);
+    });
+
     it('picks nobody from an empty frame', () => {
         expect(pickRandom([])).toBeNull();
     });

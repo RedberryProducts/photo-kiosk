@@ -5,7 +5,7 @@ import type { RoastPacket } from './content';
 import { BUDGET, COPY, FALLBACKS, LAYOUT, STAGE, TIMING } from './content';
 import type { Devices, Simulation } from './devices';
 import type { Head } from './heads';
-import { pickRandom, reaim } from './heads';
+import { pickRandom } from './heads';
 import type { FlowEvent, FlowState, Screen } from './flow';
 import { flow, initialFlow, sessionOf } from './flow';
 import type { Painter } from './draw';
@@ -39,7 +39,6 @@ interface Session {
     prev: number;
     aim: Head | null;
     side: 1 | -1;
-    reassigned: boolean;
     packet: RoastPacket;
     paint: Painter | null;
     photos: { a?: Photo; b?: Photo };
@@ -141,7 +140,6 @@ export class Kiosk {
     trigger(band: number | null) {
         if (this.screen !== 'idle') return;
         const now = performance.now();
-        const aim = pickRandom(this.camera.crowns());
         const id = ++this.sessions;
         this.session = {
             id,
@@ -150,9 +148,8 @@ export class Kiosk {
             pausedAt: null,
             pausedTotal: 0,
             prev: -1,
-            aim,
-            side: aim && aim[0] > 740 ? -1 : 1,
-            reassigned: false,
+            aim: null,
+            side: Math.random() < 0.5 ? -1 : 1,
             packet: this.nextPacket(),
             paint: null,
             photos: {},
@@ -237,7 +234,7 @@ export class Kiosk {
         for (const [v, sound] of SOUNDS) if (crossed(v)) this.assets.play(sound);
 
         if (crossed(TIMING.lockPacket)) this.lockPacket(s);
-        if (crossed(TIMING.apex)) this.confirmTarget(s);
+        if (crossed(TIMING.apex)) this.pickTarget(s);
         if (crossed(TIMING.candid)) void this.shoot(s, 'a');
         if (crossed(TIMING.portrait)) void this.shoot(s, 'b');
         if (t >= TIMING.release && !s.released && s.photos.a && s.photos.b) void this.release(s);
@@ -256,8 +253,8 @@ export class Kiosk {
         }
     }
 
-    private confirmTarget(s: Session) {
-        Object.assign(s, reaim(s.aim, this.camera.crowns(), s.reassigned));
+    private pickTarget(s: Session) {
+        s.aim = pickRandom(this.camera.crowns());
     }
 
     private async shoot(s: Session, slot: 'a' | 'b') {
