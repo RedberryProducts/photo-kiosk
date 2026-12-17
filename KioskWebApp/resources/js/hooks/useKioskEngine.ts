@@ -20,6 +20,7 @@ interface Options {
     simulation: Simulation;
     tracking?: { current: boolean };
     liveCamera?: boolean;
+    developer?: boolean;
     fitTo: 'window' | 'container';
 }
 
@@ -34,7 +35,7 @@ function prefersReducedMotion() {
     return matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-export function useKioskEngine({ simulation, tracking, liveCamera: live = false, fitTo }: Options) {
+export function useKioskEngine({ simulation, tracking, liveCamera: live = false, developer = false, fitTo }: Options) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const [booth, setBooth] = useState<Booth | null>(null);
@@ -68,6 +69,7 @@ export function useKioskEngine({ simulation, tracking, liveCamera: live = false,
             const engine = new Kiosk(ctx, assets, camera, simulatedDevices(simulation), {
                 reduced: prefersReducedMotion(),
                 sim: simulation,
+                developer,
             });
             setBooth({ engine, assets });
             setStatus('ready');
@@ -90,7 +92,7 @@ export function useKioskEngine({ simulation, tracking, liveCamera: live = false,
             removeEventListener('resize', fit);
             stopCamera();
         };
-    }, [simulation, tracking, live, fitTo]);
+    }, [simulation, tracking, live, developer, fitTo]);
 
     return { canvasRef, containerRef, engine: booth?.engine ?? null, assets: booth?.assets ?? null, status };
 }

@@ -4,6 +4,8 @@ import { capture, drawCover } from './camera';
 import type { RoastPacket } from './content';
 import { BUDGET, COPY, FALLBACKS, LAYOUT, STAGE, TIMING } from './content';
 import type { Devices, Simulation } from './devices';
+import type { Head } from './heads';
+import { pickRandom, reaim } from './heads';
 import type { FlowEvent, FlowState, Screen } from './flow';
 import { flow, initialFlow, sessionOf } from './flow';
 import type { Painter } from './draw';
@@ -28,8 +30,6 @@ import {
 
 export type { Screen } from './flow';
 
-type Crown = [number, number];
-
 interface Session {
     id: number;
     band: number | null;
@@ -37,8 +37,8 @@ interface Session {
     pausedAt: number | null;
     pausedTotal: number;
     prev: number;
-    crowns: Crown[];
-    target: number | null;
+    aim: Head | null;
+    side: 1 | -1;
     reassigned: boolean;
     packet: RoastPacket;
     paint: Painter | null;
@@ -99,6 +99,7 @@ const HOLD: Partial<Record<Screen, number>> = {
 export interface KioskOptions {
     reduced: boolean;
     sim: Simulation;
+    developer: boolean;
 }
 
 export class Kiosk {
@@ -139,8 +140,8 @@ export class Kiosk {
 
     trigger(band: number | null) {
         if (this.screen !== 'idle') return;
-        const crowns = this.camera.crowns();
         const now = performance.now();
+        const aim = pickRandom(this.camera.crowns());
         const id = ++this.sessions;
         this.session = {
             id,
@@ -149,8 +150,8 @@ export class Kiosk {
             pausedAt: null,
             pausedTotal: 0,
             prev: -1,
-            crowns,
-            target: crowns.length ? Math.floor(Math.random() * crowns.length) : null,
+            aim,
+            side: aim && aim[0] > 740 ? -1 : 1,
             reassigned: false,
             packet: this.nextPacket(),
             paint: null,
@@ -256,12 +257,7 @@ export class Kiosk {
     }
 
     private confirmTarget(s: Session) {
-        const crowns = this.camera.crowns();
-        if (s.target !== null && s.target >= crowns.length) {
-            s.target = crowns.length && !s.reassigned ? Math.floor(Math.random() * crowns.length) : null;
-            s.reassigned = true;
-        }
-        if (crowns.length) s.crowns = crowns;
+        Object.assign(s, reaim(s.aim, this.camera.crowns(), s.reassigned));
     }
 
     private async shoot(s: Session, slot: 'a' | 'b') {
@@ -315,6 +311,7 @@ export class Kiosk {
         const elapsed = now - this.since;
         const s = this.session;
         if (s && (this.screen === 'run' || this.screen === 'prep')) this.advance(s, this.clock(s, now));
+        this.camera.track(this.screen === 'idle' || (this.screen === 'run' && !!s && this.clock(s, now) < TIMING.apex));
         const hold = HOLD[this.screen];
         if (hold !== undefined && elapsed > hold) this.dispatch({ type: 'timeout' });
         this.render(now);
@@ -370,6 +367,20 @@ export class Kiosk {
                 this.drawCamera('pose');
                 tape(ctx, COPY.retry, 600, 648, 58, -3);
                 break;
+        }
+        if (this.options.developer) this.drawHeads();
+        ctx.restore();
+    }
+
+    private drawHeads() {
+        const { ctx } = this;
+        ctx.save();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = YELLOW;
+        for (const [x, y] of this.camera.crowns()) {
+            ctx.beginPath();
+            ctx.arc(x, y, 40, 0, Math.PI * 2);
+            ctx.stroke();
         }
         ctx.restore();
     }
@@ -489,16 +500,15 @@ export class Kiosk {
         }
     }
 
-    private crown(s: Session): Crown {
-        if (s.target !== null && s.crowns[s.target]) return s.crowns[s.target];
-        return s.crowns[Math.floor(s.crowns.length / 2)] ?? [600, 200];
+    private crown(s: Session): Head {
+        return s.aim ?? [600, 200];
     }
 
     private side(s: Session) {
-        return this.crown(s)[0] > 740 ? -1 : 1;
+        return s.side;
     }
 
-    private contact(s: Session): Crown {
+    private contact(s: Session): Head {
         const [x, y] = this.crown(s);
         return [x + this.side(s) * 72, y + 90];
     }
@@ -525,7 +535,7 @@ export class Kiosk {
         } else if (t < TIMING.clear) {
             this.burst(s, t - TIMING.hit);
             if (t < TIMING.youUntil) {
-                const group = s.target === null;
+                const group = s.aim === null;
                 const pulse = less ? 370 : 374 + 45 * Math.sin(clamp((t - TIMING.hit) / 0.3) * Math.PI);
                 const text = group ? COPY.group : COPY.you;
                 strip(
