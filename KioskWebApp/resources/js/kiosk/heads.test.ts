@@ -51,6 +51,14 @@ describe('reaim', () => {
         expect(reaim([600, 200], [[100, 200]], true)).toEqual({ aim: null, reassigned: true });
     });
 
+    it('picks someone who walked in after the start', () => {
+        expect(reaim(null, [[620, 220]], false)).toEqual({ aim: [620, 220], reassigned: true });
+    });
+
+    it('stays a group hit when nobody walked in', () => {
+        expect(reaim(null, [], false)).toEqual({ aim: null, reassigned: false });
+    });
+
     it('turns into a group hit when nobody is left', () => {
         expect(reaim([600, 200], [], false).aim).toBeNull();
     });

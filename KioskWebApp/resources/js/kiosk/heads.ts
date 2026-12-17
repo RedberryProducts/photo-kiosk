@@ -42,7 +42,8 @@ export function pickRandom(heads: Head[]): Head | null {
 }
 
 export function reaim(aim: Head | null, heads: Head[], reassigned: boolean): { aim: Head | null; reassigned: boolean } {
-    if (aim === null) return { aim, reassigned };
+    if (aim === null)
+        return !reassigned && heads.length ? { aim: pickRandom(heads), reassigned: true } : { aim, reassigned };
     const distance = ([x, y]: Head) => Math.hypot(x - aim[0], y - aim[1]);
     const nearest = heads.reduce<Head | null>(
         (best, head) => (!best || distance(head) < distance(best) ? head : best),
