@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"testing"
@@ -166,4 +167,115 @@ func TestAdminLoginThrottlesRepeatedAttemptsAcrossAddresses(t *testing.T) {
 		"password": {"incorrect password"},
 	}).AssertRedirectBackWithErrors("credentials").AssertInertia("Admin/Login").
 		AssertProp("errors.credentials", "The email address or password is incorrect.")
+}
+
+func TestSuccessfulAdminLoginClearsTheEmailRateLimit(t *testing.T) {
+	client := tests.New(t).Freeze()
+	password := "an admin test passphrase"
+	hashed, err := hash.Make(client.Context(), password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Create(factories.User, func(user *models.User) {
+		user.Email = "Admin@example.com"
+		user.Password = hashed
+		user.IsAdmin = true
+	})
+
+	for range 4 {
+		client.From("/admin/login").Post("/admin/login", url.Values{
+			"email":    {"admin@example.com"},
+			"password": {"incorrect password"},
+		}).AssertRedirectBackWithErrors("credentials")
+	}
+	client.From("/admin/login").Post("/admin/login", url.Values{
+		"email":    {"ADMIN@example.com"},
+		"password": {password},
+	}).AssertRedirect("/admin").AssertInertia("Admin/Dashboard")
+	client.Post("/admin/logout", nil).AssertRedirect("/admin/login")
+
+	otherAddress := client.WithIP("203.0.113.7").From("/admin/login")
+	for range 5 {
+		otherAddress.Post("/admin/login", url.Values{
+			"email":    {"admin@example.com"},
+			"password": {"incorrect password"},
+		}).AssertRedirectBackWithErrors("credentials").AssertInertia("Admin/Login").
+			AssertProp("errors.credentials", "The email address or password is incorrect.")
+	}
+	otherAddress.Post("/admin/login", url.Values{
+		"email":    {"admin@example.com"},
+		"password": {"incorrect password"},
+	}).AssertRedirectBackWithErrors("credentials").AssertInertia("Admin/Login").
+		AssertProp("errors.credentials", "Too many sign-in attempts. Try again in 12 seconds.")
+}
+
+func TestSuccessfulAdminLoginPreservesTheIPRateLimit(t *testing.T) {
+	client := tests.New(t).Freeze()
+	password := "an admin test passphrase"
+	hashed, err := hash.Make(client.Context(), password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Create(factories.User, func(user *models.User) {
+		user.Email = "admin@example.com"
+		user.Password = hashed
+		user.IsAdmin = true
+	})
+
+	for attempt := range 29 {
+		client.From("/admin/login").Post("/admin/login", url.Values{
+			"email":    {fmt.Sprintf("unknown-%d@example.com", attempt)},
+			"password": {"incorrect password"},
+		}).AssertRedirectBackWithErrors("credentials")
+	}
+	client.From("/admin/login").Post("/admin/login", url.Values{
+		"email":    {"admin@example.com"},
+		"password": {password},
+	}).AssertRedirect("/admin").AssertInertia("Admin/Dashboard")
+	client.Post("/admin/logout", nil).AssertRedirect("/admin/login")
+
+	client.From("/admin/login").Post("/admin/login", url.Values{
+		"email":    {"admin@example.com"},
+		"password": {password},
+	}).AssertRedirectBackWithErrors("credentials").AssertInertia("Admin/Login").
+		AssertProp("errors.credentials", "Too many sign-in attempts. Try again in 2 seconds.")
+	client.Get("/admin").AssertRedirect("/admin/login")
+}
+
+func TestRejectedAdminLoginPreservesTheEmailRateLimit(t *testing.T) {
+	for _, attempt := range []struct {
+		name     string
+		isAdmin  bool
+		password string
+	}{
+		{name: "wrong password", isAdmin: true, password: "incorrect password"},
+		{name: "regular account", password: "an admin test passphrase"},
+	} {
+		t.Run(attempt.name, func(t *testing.T) {
+			client := tests.New(t).Freeze()
+			hashed, err := hash.Make(client.Context(), "an admin test passphrase")
+			if err != nil {
+				t.Fatal(err)
+			}
+			client.Create(factories.User, func(user *models.User) {
+				user.Email = "Admin@example.com"
+				user.Password = hashed
+				user.IsAdmin = attempt.isAdmin
+			})
+
+			for range 5 {
+				client.From("/admin/login").Post("/admin/login", url.Values{
+					"email":    {"ADMIN@example.com"},
+					"password": {attempt.password},
+				}).AssertRedirectBackWithErrors("credentials").AssertInertia("Admin/Login").
+					AssertProp("errors.credentials", "The email address or password is incorrect.")
+			}
+			client.WithIP("203.0.113.7").From("/admin/login").Post("/admin/login", url.Values{
+				"email":    {"admin@example.com"},
+				"password": {attempt.password},
+			}).AssertRedirectBackWithErrors("credentials").AssertInertia("Admin/Login").
+				AssertProp("errors.credentials", "Too many sign-in attempts. Try again in 12 seconds.")
+			client.Get("/admin").AssertRedirect("/admin/login")
+		})
+	}
 }

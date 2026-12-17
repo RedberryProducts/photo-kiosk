@@ -25,12 +25,13 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	emailRateKey := "admin-login:email:" + form.Email
 	for _, attempt := range []struct {
 		key   string
 		limit rate.Limit
 	}{
 		{"admin-login:ip:" + r.IP(), rate.PerMinute(30)},
-		{"admin-login:email:" + form.Email, rate.PerMinute(5)},
+		{emailRateKey, rate.PerMinute(5)},
 	} {
 		if _, err := rate.Attempt(r, attempt.key, attempt.limit); err != nil {
 			if throttled, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
@@ -50,6 +51,9 @@ func Store(r *web.Request) *web.Response {
 	}
 	if err := auth.Login(r, user, false); err != nil {
 		return web.Fail(err)
+	}
+	if err := rate.Clear(r, emailRateKey); err != nil {
+		r.Report(err)
 	}
 
 	return web.RedirectRoute("dashboard")
