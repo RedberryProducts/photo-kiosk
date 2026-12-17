@@ -12,17 +12,26 @@ DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/laravel?sslmode=disable
 
 The `.env` template sets the local Redis port to `6379`. `REDIS_URL` follows `FORWARD_REDIS_PORT`, and `AWS_ENDPOINT` follows `FORWARD_RUSTFS_PORT`.
 
-Run `laravel key:generate` once if `APP_KEY` is empty. Then start PostgreSQL, Redis, and RustFS, apply migrations, and run the app.
+Run `laravel key:generate` once if `APP_KEY` is empty. Then start PostgreSQL, Redis, and RustFS, apply migrations, seed the global event, and run the app.
+
+**Upgrading a database with existing photos?** Before applying the foreign key migration, make sure each `photos.event_id` has a matching `events.id`. The migration fails if any references are missing. The events seeder does not reassign existing photos.
 
 ```sh
 docker compose up -d --wait
 laravel migrate
+laravel db:seed events
 laravel dev
 ```
 
 If you're switching from an older checkout that ran the app, queue, and scheduler in Docker, add `--remove-orphans` to the `docker compose up` command to retire those containers.
 
 Open [http://localhost:8000](http://localhost:8000). `laravel dev` starts the Go server, queue worker, and Vite. Air restarts the server after Go changes, and Vite hot-reloads React and CSS. Run `laravel schedule:work` in a separate terminal when you need to exercise scheduled tasks locally.
+
+## Photo uploads
+
+Send `photo`, `client_photo_id`, and `captured_at` as `multipart/form-data` to `POST /api/v1/photos`. The server assigns new photos to the event with slug `global` and ignores any `event_id` sent by the kiosk.
+
+Each environment needs the global event before it can accept new photos. Run `laravel db:seed events` after migrations. You can safely repeat this command because it creates the event only if the slug is missing.
 
 ## About Laravel
 
