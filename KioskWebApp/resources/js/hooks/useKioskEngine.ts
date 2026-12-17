@@ -62,6 +62,7 @@ export function useKioskEngine({ simulation, tracking, liveCamera: live = false,
 
         const start = async () => {
             const assets = await loadAssets();
+            if (stopped) return;
             const camera = await openCamera(assets, live, tracking);
             stopCamera = () => camera.stop();
             if (stopped) return stopCamera();
