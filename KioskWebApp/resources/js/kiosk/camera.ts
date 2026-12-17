@@ -1,5 +1,6 @@
 import type { Assets } from './assets';
 import { LAYOUT, STAGE } from './content';
+import { startHeadTracker } from './headTracker';
 
 export type Moment = 'blow' | 'look' | 'reaction' | 'pose';
 
@@ -7,6 +8,7 @@ export interface Camera {
     readonly live: boolean;
     source(moment: Moment): CanvasImageSource | null;
     crowns(): [number, number][];
+    track(on: boolean): void;
     stop(): void;
 }
 
@@ -27,6 +29,7 @@ export function demoCamera(assets: Assets): Camera {
         live: false,
         source: (moment) => assets.image(DEMO[moment]),
         crowns: () => LAYOUT.crowns.map(([x, y]) => [x, y]),
+        track() {},
         stop() {},
     };
 }
@@ -50,12 +53,17 @@ export async function liveCamera(): Promise<Camera> {
         stream.getTracks().forEach((track) => track.stop());
         throw error;
     }
+    const heads = startHeadTracker(video);
 
     return {
         live: true,
         source: () => (video.readyState >= 2 ? video : null),
-        crowns: () => [],
-        stop: () => stream.getTracks().forEach((track) => track.stop()),
+        crowns: () => heads.heads(),
+        track: (on) => heads.track(on),
+        stop() {
+            heads.stop();
+            stream.getTracks().forEach((track) => track.stop());
+        },
     };
 }
 
