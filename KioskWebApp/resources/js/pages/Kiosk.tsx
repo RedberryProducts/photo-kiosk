@@ -25,6 +25,7 @@ export default function Kiosk() {
         simulation: controls.simulation,
         tracking: controls.tracking,
         liveCamera: query.liveCamera,
+        developer: query.developer,
         fitTo: 'window',
     });
     const { screen } = useKioskMoment(engine);
