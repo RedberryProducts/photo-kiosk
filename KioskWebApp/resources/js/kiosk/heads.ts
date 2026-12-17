@@ -16,6 +16,8 @@ export interface SeenHead {
     at: number;
 }
 
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
 export function toStageHeads(boxes: FaceBox[], frame: { width: number; height: number }, mirrored: boolean): Head[] {
     const scale = Math.max(STAGE.width / frame.width, STAGE.height / frame.height);
     const cropX = (frame.width - STAGE.width / scale) / 2;
@@ -24,13 +26,15 @@ export function toStageHeads(boxes: FaceBox[], frame: { width: number; height: n
     return boxes
         .map((box) => {
             const x = (box.x + box.width / 2 - cropX) * scale;
-            const y = (box.y - box.height / 4 - cropY) * scale;
-            return { head: [mirrored ? STAGE.width - x : x, y] as Head, width: box.width * scale };
+            const centreY = (box.y + box.height / 2 - cropY) * scale;
+            const crown = (box.y - box.height / 4 - cropY) * scale;
+            return { x: mirrored ? STAGE.width - x : x, centreY, crown, width: box.width * scale };
         })
         .filter(
-            ({ head: [x, y], width }) =>
-                width >= HEADS.minWidth && x >= 0 && x <= STAGE.width && y >= 0 && y <= STAGE.height,
+            ({ x, centreY, width }) =>
+                width >= HEADS.minWidth && x >= 0 && x <= STAGE.width && centreY >= 0 && centreY <= STAGE.height,
         )
+        .map(({ x, crown, width }) => ({ head: [x, clamp(crown, 0, STAGE.height)] as Head, width }))
         .sort((a, b) => b.width - a.width)
         .slice(0, HEADS.max)
         .map(({ head }) => head)

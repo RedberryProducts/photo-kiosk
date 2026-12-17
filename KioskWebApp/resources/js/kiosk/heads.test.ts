@@ -21,6 +21,10 @@ describe('toStageHeads', () => {
         expect(toStageHeads([box(750)], wide, false)).toEqual([[600, 275]]);
     });
 
+    it('keeps a visible face near the top and aims at the stage edge', () => {
+        expect(toStageHeads([{ x: 520, y: 20, width: 160, height: 160 }], stage, false)).toEqual([[600, 0]]);
+    });
+
     it('ignores small background faces', () => {
         expect(toStageHeads([box(550, 40)], stage, false)).toEqual([]);
     });
