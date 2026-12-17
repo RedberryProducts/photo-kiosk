@@ -25,7 +25,7 @@ interface Options {
 }
 
 async function openCamera(assets: Assets, live: boolean, tracking?: { current: boolean }): Promise<Camera> {
-    const camera = live ? await liveCamera().catch(() => demoCamera(assets)) : demoCamera(assets);
+    const camera = live ? await liveCamera() : demoCamera(assets);
     if (!tracking) return camera;
     const crowns = camera.crowns.bind(camera);
     return { ...camera, crowns: () => (tracking.current ? crowns() : []) };
@@ -63,6 +63,7 @@ export function useKioskEngine({ simulation, tracking, liveCamera: live = false,
 
         const start = async () => {
             const assets = await loadAssets();
+            if (stopped) return;
             const camera = await openCamera(assets, live, tracking);
             stopCamera = () => camera.stop();
             if (stopped) return stopCamera();
@@ -71,6 +72,10 @@ export function useKioskEngine({ simulation, tracking, liveCamera: live = false,
                 sim: simulation,
                 developer,
             });
+            stopCamera = () => {
+                engine.reset();
+                camera.stop();
+            };
             setBooth({ engine, assets });
             setStatus('ready');
             const loop = (now: number) => {

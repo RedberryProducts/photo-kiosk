@@ -1,0 +1,20 @@
+#!/bin/sh
+
+export HOME=/home/kiosk
+export XDG_RUNTIME_DIR=/tmp/kiosk-runtime
+export XDG_SESSION_TYPE=wayland
+export LIBSEAT_BACKEND=seatd
+
+mkdir -p "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR"
+
+unset DBUS_SESSION_BUS_ADDRESS
+
+exec dbus-run-session -- cage -- chromium \
+    --ozone-platform=wayland \
+    --kiosk \
+    --no-first-run \
+    --noerrdialogs \
+    --disable-session-crashed-bubble \
+    --user-data-dir=/tmp/chromium \
+    file:///opt/dashboard/index.html

@@ -305,12 +305,11 @@ export class Kiosk {
     }
 
     frame(now: number) {
-        const elapsed = now - this.since;
         const s = this.session;
         if (s && (this.screen === 'run' || this.screen === 'prep')) this.advance(s, this.clock(s, now));
         this.camera.track(this.screen === 'idle' || (this.screen === 'run' && !!s && this.clock(s, now) < TIMING.apex));
         const hold = HOLD[this.screen];
-        if (hold !== undefined && elapsed > hold) this.dispatch({ type: 'timeout' });
+        if (hold !== undefined && now - this.since > hold) this.dispatch({ type: 'timeout' });
         this.render(now);
     }
 
