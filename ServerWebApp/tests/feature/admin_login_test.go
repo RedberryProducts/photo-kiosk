@@ -45,6 +45,36 @@ func TestAnAdministratorCanSignInAndSignOut(t *testing.T) {
 	client.Get("/admin").AssertRedirect("/admin/login")
 }
 
+func TestAdminCreationEnforcesMinimumPasswordLength(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		password string
+		valid    bool
+	}{
+		{name: "14 characters", password: "12345678901234"},
+		{name: "15 characters", password: "123456789012345", valid: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := tests.New(t)
+
+			result := client.Command("admin:create",
+				laraveltest.Answer("Admin name", "PhotoKiosk Admin"),
+				laraveltest.Answer("Admin email address", "admin@example.com"),
+				laraveltest.Answer("Admin password (at least 15 characters)", test.password),
+				laraveltest.Answer("Confirm admin password", test.password),
+			)
+			if test.valid {
+				result.AssertSuccessful()
+				client.AssertDatabaseHas("users", db.Values{"email": "admin@example.com", "is_admin": true})
+				return
+			}
+
+			result.AssertFailed().AssertErrorOutputContains("at least 15 characters")
+			client.AssertDatabaseMissing("users", db.Values{"email": "admin@example.com"})
+		})
+	}
+}
+
 func TestInvalidAdminCredentialsReturnTheSameError(t *testing.T) {
 	client := tests.New(t)
 	password := "a valid test passphrase"
