@@ -24,6 +24,8 @@ If you're switching from an older checkout that ran the app, queue, and schedule
 
 Open [http://localhost:8000](http://localhost:8000). `laravel dev` starts the Go server, queue worker, and Vite. Air restarts the server after Go changes, and Vite hot-reloads React and CSS. Run `laravel schedule:work` in a separate terminal when you need to exercise scheduled tasks locally.
 
+After applying migrations, run `laravel admin:create` and follow the prompts to create an administrator. Sign in at [http://localhost:8000/admin/login](http://localhost:8000/admin/login).
+
 ## About Laravel
 
 Laravel for Go is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:

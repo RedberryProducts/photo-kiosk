@@ -13,6 +13,7 @@ type User struct {
 	Name            string     `json:"name"`
 	Email           string     `json:"email"`
 	EmailVerifiedAt *time.Time `json:"email_verified_at"`
+	IsAdmin         bool       `json:"-" db:",default"`
 	Password        string     `json:"-"`
 	RememberToken   *string    `json:"-"`
 	CreatedAt       time.Time  `json:"created_at"`
@@ -37,4 +38,8 @@ func (u User) AuthRememberToken() string {
 
 func CurrentUser(ctx context.Context) *User {
 	return auth.User[User](ctx)
+}
+
+func AccessAdmin(_ context.Context, user *User) error {
+	return auth.Allow(user.IsAdmin)
 }
