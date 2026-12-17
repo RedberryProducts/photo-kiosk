@@ -24,7 +24,7 @@ interface Options {
 }
 
 async function openCamera(assets: Assets, live: boolean, tracking?: { current: boolean }): Promise<Camera> {
-    const camera = live ? await liveCamera().catch(() => demoCamera(assets)) : demoCamera(assets);
+    const camera = live ? await liveCamera() : demoCamera(assets);
     if (!tracking) return camera;
     const crowns = camera.crowns.bind(camera);
     return { ...camera, crowns: () => (tracking.current ? crowns() : []) };
