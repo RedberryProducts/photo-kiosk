@@ -200,13 +200,27 @@ func Similarity(a, b []float32) float64 {
 // ThumbnailSize is the width and height of a guest's thumbnail.
 const ThumbnailSize = 200
 
+// Portraits crops the thumbnails of a photo's guests. It brightens the photo
+// once, on the first thumbnail, rather than once for every guest.
+type Portraits struct {
+	photo  image.Image
+	bright *image.RGBA
+}
+
+// NewPortraits prepares the thumbnails of a photo's guests.
+func NewPortraits(photo image.Image) *Portraits {
+	return &Portraits{photo: photo}
+}
+
 // Thumbnail returns a square portrait of the face with its hair and a bit
 // of the neck, which people recognize far better than the tight crop the
 // model sees.
-func Thumbnail(img image.Image, face Face) image.Image {
+func (p *Portraits) Thumbnail(face Face) image.Image {
+	if p.bright == nil {
+		p.bright, _ = brighten(toRGBA(p.photo))
+	}
 	thumb := image.NewRGBA(image.Rect(0, 0, ThumbnailSize, ThumbnailSize))
-	bright, _ := brighten(toRGBA(img))
-	draw.CatmullRom.Scale(thumb, thumb.Bounds(), bright, portrait(img.Bounds(), face.Box), draw.Src, nil)
+	draw.CatmullRom.Scale(thumb, thumb.Bounds(), p.bright, portrait(p.photo.Bounds(), face.Box), draw.Src, nil)
 
 	return thumb
 }

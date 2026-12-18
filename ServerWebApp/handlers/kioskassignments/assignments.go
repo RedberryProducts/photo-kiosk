@@ -1,0 +1,67 @@
+package kioskassignments
+
+import (
+	"context"
+
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+	"go.laravel.com/web"
+
+	"app/actions"
+	"app/models"
+)
+
+type newAssignments struct {
+	KioskIDs []int64 `json:"kiosk_ids"`
+}
+
+func (f *newAssignments) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.KioskIDs, rule.Required, rule.Max(100)))
+}
+
+func Store(r *web.Request) *web.Response {
+	form, err := r.Validate[newAssignments]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	err = db.Transaction(r, func(ctx context.Context) error {
+		event, err := models.Events().LockForUpdate().FromRoute(r.WithContext(ctx), "event")
+		if err != nil {
+			return err
+		}
+
+		return actions.AssignKiosks(ctx, event, form.KioskIDs)
+	})
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.RedirectRoute("admin.events.show", "event", r.PathValue("event"))
+}
+
+func Destroy(r *web.Request) *web.Response {
+	assignmentID, err := r.PathInt("assignment")
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	err = db.Transaction(r, func(ctx context.Context) error {
+		event, err := models.Events().LockForUpdate().FromRoute(r.WithContext(ctx), "event")
+		if err != nil {
+			return err
+		}
+
+		now := date.Now(ctx).UTC()
+		_, err = models.CurrentKioskAssignments(now).WhereEq("event_id", event.ID).
+			WhereEq("id", assignmentID).Update(ctx, db.Values{"detached_at": now})
+		return err
+	})
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.RedirectRoute("admin.events.show", "event", r.PathValue("event"))
+}

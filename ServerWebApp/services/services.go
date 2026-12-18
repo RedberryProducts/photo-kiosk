@@ -14,7 +14,8 @@ import (
 type Services struct {
 	// Faces loads the face models the first time it is called, since they
 	// take a second and a few hundred megabytes; it returns the same
-	// recognizer after that.
+	// recognizer after that. A load that fails is tried again on the next
+	// call, so a worker that started before the models were there recovers.
 	Faces func() (faces.Finder, error)
 
 	// FaceFiles says where the face models and ONNX Runtime live.
@@ -30,7 +31,7 @@ func New(env *config.Env, app *laravel.App) Services {
 	}
 
 	return Services{
-		Faces:     sync.OnceValues(func() (faces.Finder, error) { return faces.New(files.Library, files.Models) }),
+		Faces:     loadOnce(func() (faces.Finder, error) { return faces.New(files.Library, files.Models) }),
 		FaceFiles: files,
 		Roasts: roast.NewWriter(roast.Config{
 			Provider:  env.Value("AI_PROVIDER", roast.Google, roast.ParseProvider),
@@ -38,6 +39,28 @@ func New(env *config.Env, app *laravel.App) Services {
 			Model:     env.String("AI_MODEL", ""),
 			Reasoning: env.String("AI_REASONING", ""),
 		}),
+	}
+}
+
+// loadOnce is sync.OnceValues that doesn't keep an error.
+func loadOnce[T any](load func() (T, error)) func() (T, error) {
+	var mu sync.Mutex
+	var loaded T
+	var done bool
+
+	return func() (T, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if done {
+			return loaded, nil
+		}
+		value, err := load()
+		if err != nil {
+			return value, err
+		}
+		loaded, done = value, true
+
+		return loaded, nil
 	}
 }
 

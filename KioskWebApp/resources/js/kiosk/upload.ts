@@ -5,7 +5,7 @@ import type { Delivery, Leader, Leaderboard, LeaderboardPage } from './devices';
  * counts: the posed photo, taken after the countdown. Returns null when the kiosk has no server configured, so the
  * booth can still run on its own; throws when the server didn't take the photos.
  */
-export async function uploadTurn(delivery: Delivery, signal: AbortSignal): Promise<string[] | null> {
+export async function uploadTurn(delivery: Delivery): Promise<string[] | null> {
     const ids = [crypto.randomUUID(), crypto.randomUUID()];
     const form = new FormData();
     form.append('a', delivery.a, 'a.jpg');
@@ -18,7 +18,6 @@ export async function uploadTurn(delivery: Delivery, signal: AbortSignal): Promi
         method: 'POST',
         headers: { Accept: 'application/json' },
         body: form,
-        signal,
     });
     if (response.status === 503) return null;
     if (!response.ok) throw new Error(`The photos weren't uploaded: ${response.status}`);

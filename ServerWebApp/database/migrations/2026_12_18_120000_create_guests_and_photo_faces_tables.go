@@ -31,5 +31,8 @@ func createGuestsAndPhotoFacesTables(ctx context.Context) error {
 		table.Timestamps()
 
 		table.Index("event_id", "guest_id")
+		// Recognition looks faces up by photo and by guest while it holds the event's lock.
+		table.Index("photo_id")
+		table.Index("guest_id")
 	})
 }

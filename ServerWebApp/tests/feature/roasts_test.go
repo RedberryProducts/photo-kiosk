@@ -60,6 +60,16 @@ func TestASeedMustNameAKnownTheme(t *testing.T) {
 		AssertStatus(http.StatusUnprocessableEntity)
 }
 
+func TestRoastRequestsAreLimitedToTenPerMinute(t *testing.T) {
+	client := kiosk(t, &roasttest.Fake{Answer: meeting})
+	client.FreezeSecond()
+
+	for range 10 {
+		client.PostJSON("/api/v1/roasts", seed).AssertOK()
+	}
+	client.PostJSON("/api/v1/roasts", seed).AssertTooManyRequests()
+}
+
 func TestAProviderOutageLetsTheKioskFallBack(t *testing.T) {
 	client := kiosk(t, &roasttest.Fake{Err: errors.New("gemini is down")})
 

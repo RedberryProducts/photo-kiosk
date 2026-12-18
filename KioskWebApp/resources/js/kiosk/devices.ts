@@ -89,7 +89,8 @@ export function simulatedDevices(sim: Simulation): Devices {
         },
         async deliver(delivery, signal) {
             if (sim.galleryFails) await new Promise<never>(() => {});
-            const photos = sim.uploads ? uploadTurn(delivery, signal).catch(() => null) : Promise.resolve(null);
+            // The upload outlives the turn: a guest who walks off early still gets their photos on the server...
+            const photos = sim.uploads ? uploadTurn(delivery).catch(() => null) : Promise.resolve(null);
             await wait(1200, signal);
             // Placeholder link: nothing serves /gallery yet. Waiting on ServerWebApp's gallery (#48),
             // which will return the real URL for the QR code.

@@ -38,9 +38,9 @@ laravel faces:install
 
 They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `FACES_MODELS` in `.env` to keep them somewhere else. The Docker image downloads them at build time into `/opt/faces`; it is built with cgo on Debian, because ONNX Runtime needs glibc.
 
-Each photo a kiosk uploads queues `RecognizeFaces`, which credits every face to a guest of the photo's event, so keep a queue worker running. Each photo counts once for every guest in it. A photo uploaded with `leaderboard=false` isn't recognized; the kiosk marks a turn's candid photo that way, so only the posed photo after the countdown counts and a turn adds one. Anyone can see an event's leaderboard at `/events/{event}/leaderboard`; kiosks read pages of it from `/api/v1/events/{event}/leaderboard?offset=&limit=&photos=`, where `photos` lists the kiosk's IDs of a turn's photos to get the places of the guests in them.
+Each photo a kiosk uploads queues `RecognizeFaces`, which credits every face to a guest of the photo's event, so keep a queue worker running. Each photo counts once for every guest in it. A photo uploaded with `leaderboard=false` isn't recognized; the kiosk marks a turn's candid photo that way, so only the posed photo after the countdown counts and a turn adds one. Anyone can see an event's leaderboard at `/events/{event}/leaderboard`. A kiosk reads pages of its own event's leaderboard from `/api/v1/events/{event}/leaderboard?offset=&limit=&photos=`, where `photos` lists the kiosk's IDs of a turn's photos to get the places of the guests in them and how many of them are still waiting to be recognized.
 
-To try it with a kiosk, run this app on another port (`SERVER_PORT=8001`, `APP_URL=http://localhost:8001`) and set `SERVER_URL`, `KIOSK_TOKEN` and `KIOSK_EVENT_ID` in KioskWebApp's `.env`.
+To try it with a kiosk, run this app on another port (`SERVER_PORT=8001`, `APP_URL=http://localhost:8001`), create the kiosk and an event that is on now in the admin panel, assign the kiosk to it, and set `SERVER_URL` and `KIOSK_TOKEN` in KioskWebApp's `.env`. The kiosk asks the server which event it is at, so its photos and leaderboard follow the assignment.
 
 Tests that need the models are skipped unless you point them at test photos: `FACES_LFW` (the extracted [LFW](https://vis-www.cs.umass.edu/lfw/) folder) for `TestThresholdSafety`, and `FACES_EVAL` (any folder of photos) for `TestEvalFolder`.
 
@@ -75,6 +75,14 @@ npm run check
 npm run types:check
 npm run build
 ```
+
+## Kiosk photo uploads
+
+Register a kiosk under **Admin → Kiosks** and copy its one-time token into the device’s private configuration. Under **Events**, assign the kiosk less than 72 hours before the event starts or while the event is ongoing. An assignment reserves the kiosk immediately. Uploads open when the event starts and close when the kiosk is detached, 72 hours after assignment, or when the event ends, whichever comes first. Detach the affected kiosks before moving the event start to or past their assignment expiry. The event keeps the assignment history.
+
+Send one JPEG or PNG up to 10 MiB per request to `POST /api/v1/photos` over HTTPS. Include the kiosk token in the `Authorization: Bearer <token>` header and set `Accept: application/json`. The multipart fields are `photo`, `event_id`, `client_photo_id` (a UUID generated once per photo), and `captured_at` (an RFC 3339 timestamp). The server verifies that `event_id` matches the kiosk’s active assignment and stores the photo on the configured `FILESYSTEM_DISK`.
+
+A successful upload or retry returns HTTP 200 with the photo record in `data`. Missing or invalid tokens return 401. A kiosk without an active assignment for the requested event receives 403. Reusing a photo UUID from a different event returns 409.
 
 ## About Laravel
 

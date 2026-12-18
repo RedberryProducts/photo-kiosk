@@ -41,7 +41,7 @@ func New(env *config.Env, app *laravel.App) Services {
 
 	return Services{
 		Server: server,
-		Cloud:  cloud.NewClient(server.URL, server.Token, int64(env.Int("KIOSK_EVENT_ID", 0))),
+		Cloud:  cloud.NewClient(server.URL, server.Token),
 	}
 }
 

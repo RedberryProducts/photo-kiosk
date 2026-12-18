@@ -20,7 +20,7 @@ describe('uploadTurn', () => {
         const fetch = vi.fn(async () => new Response(null, { status: 204 }));
         vi.stubGlobal('fetch', fetch);
 
-        const ids = await uploadTurn(delivery, new AbortController().signal);
+        const ids = await uploadTurn(delivery);
 
         const [path, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
         const form = init.body as FormData;
@@ -34,13 +34,13 @@ describe('uploadTurn', () => {
     it('says so when the kiosk has no server', async () => {
         vi.stubGlobal('fetch', answer(503));
 
-        await expect(uploadTurn(delivery, new AbortController().signal)).resolves.toBeNull();
+        await expect(uploadTurn(delivery)).resolves.toBeNull();
     });
 
     it('fails when the server refuses the photos', async () => {
         vi.stubGlobal('fetch', answer(502));
 
-        await expect(uploadTurn(delivery, new AbortController().signal)).rejects.toThrow('502');
+        await expect(uploadTurn(delivery)).rejects.toThrow('502');
     });
 });
 

@@ -20,8 +20,8 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	board, err := services.From(r).Cloud.Leaderboard(r, page)
-	if errors.Is(err, cloud.ErrNotConfigured) {
-		return web.JSON(map[string]string{"message": "This kiosk has no server."}).WithStatus(http.StatusServiceUnavailable)
+	if errors.Is(err, cloud.ErrNotConfigured) || errors.Is(err, cloud.ErrNoEvent) {
+		return web.JSON(map[string]string{"message": "This kiosk has no server, or no event on now."}).WithStatus(http.StatusServiceUnavailable)
 	}
 	if err != nil {
 		slog.WarnContext(r, "The booth couldn't fetch the leaderboard.", "error", err)

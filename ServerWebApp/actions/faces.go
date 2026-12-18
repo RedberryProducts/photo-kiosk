@@ -20,9 +20,11 @@ import (
 	"app/services"
 )
 
-// maxPixels is the largest photo faces are looked for in: 50 megapixels,
-// well above any camera the booth uses.
-const maxPixels = 50_000_000
+// maxPixels is the largest photo faces are looked for in: 16 megapixels,
+// above any camera the booth uses. A photo is held a few times over as it is
+// decoded, brightened and smoothed, so this keeps a recognition to a few
+// hundred megabytes.
+const maxPixels = 16_000_000
 
 // RecognizeFaces finds the faces in a stored photo and credits each to a
 // guest of the photo's event, creating guests for clear faces nobody
@@ -64,6 +66,8 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 	if err != nil {
 		return err
 	}
+
+	portraits := faces.NewPortraits(img)
 
 	return db.Transaction(ctx, func(ctx context.Context) error {
 		// Two photos of one event placed at once could each make the same new guest...
@@ -109,7 +113,7 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 					}
 				}
 			case faces.NewGuest:
-				guest, err := newGuest(ctx, photo.EventID, img, face)
+				guest, err := newGuest(ctx, photo.EventID, portraits, face)
 				if err != nil {
 					return err
 				}
@@ -134,7 +138,7 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 		if err := placePending(ctx, photo.EventID); err != nil {
 			return err
 		}
-		paired, err := pairWaiting(ctx, photo, img, waiting)
+		paired, err := pairWaiting(ctx, photo, portraits, waiting)
 		if err != nil {
 			return err
 		}
@@ -231,8 +235,12 @@ func idStrings(ids []uuid.UUID) []string {
 	return out
 }
 
+// eventGuests returns an event's guests with their fingerprints, but not
+// their thumbnails, which recognition never needs.
 func eventGuests(ctx context.Context, eventID int64) ([]models.Guest, error) {
-	return model.Query[models.Guest]().WhereEq("event_id", eventID).OrderBy("id").Get(ctx)
+	return db.Select[models.Guest](ctx, `
+		select id, event_id, embeddings, created_at, updated_at
+		from guests where event_id = ? order by id`, eventID)
 }
 
 func gallery(guests []models.Guest) []faces.Guest {
@@ -244,9 +252,9 @@ func gallery(guests []models.Guest) []faces.Guest {
 	return out
 }
 
-func newGuest(ctx context.Context, eventID int64, img image.Image, face faces.Face, more ...[]float32) (models.Guest, error) {
+func newGuest(ctx context.Context, eventID int64, portraits *faces.Portraits, face faces.Face, more ...[]float32) (models.Guest, error) {
 	var thumbnail bytes.Buffer
-	if err := jpeg.Encode(&thumbnail, faces.Thumbnail(img, face), &jpeg.Options{Quality: 85}); err != nil {
+	if err := jpeg.Encode(&thumbnail, portraits.Thumbnail(face), &jpeg.Options{Quality: 85}); err != nil {
 		return models.Guest{}, err
 	}
 
@@ -268,7 +276,7 @@ type waitingFace struct {
 // another photo that clearly agree, when neither resembles any guest: two
 // poor photos of one person are as good as a clear one, and a guest seen
 // only turned or blurred would otherwise never be counted.
-func pairWaiting(ctx context.Context, photo models.Photo, img image.Image, waiting []waitingFace) ([]int64, error) {
+func pairWaiting(ctx context.Context, photo models.Photo, portraits *faces.Portraits, waiting []waitingFace) ([]int64, error) {
 	var made []int64
 	for _, w := range waiting {
 		row, err := model.Find[models.PhotoFace](ctx, w.row.ID)
@@ -307,7 +315,7 @@ func pairWaiting(ctx context.Context, photo models.Photo, img image.Image, waiti
 			continue
 		}
 
-		guest, err := newGuest(ctx, photo.EventID, img, w.face, match.Embedding.V)
+		guest, err := newGuest(ctx, photo.EventID, portraits, w.face, match.Embedding.V)
 		if err != nil {
 			return nil, err
 		}
@@ -354,20 +362,27 @@ func placePending(ctx context.Context, eventID int64) error {
 	if err != nil {
 		return err
 	}
+	photoIDs := make([]int64, len(waiting))
+	for i, face := range waiting {
+		photoIDs[i] = face.PhotoID
+	}
+	placed, err := model.Query[models.PhotoFace]().
+		WhereIn("photo_id", photoIDs).
+		WhereNotNull("guest_id").
+		Get(ctx)
+	if err != nil {
+		return err
+	}
+	inPhoto := map[int64][]int64{}
+	for _, face := range placed {
+		inPhoto[face.PhotoID] = append(inPhoto[face.PhotoID], *face.GuestID)
+	}
 
 	for _, face := range waiting {
-		inPhoto, err := model.Query[models.PhotoFace]().
-			WhereEq("photo_id", face.PhotoID).
-			WhereNotNull("guest_id").
-			Pluck[int64](ctx, "guest_id")
-		if err != nil {
-			return err
-		}
-
 		var best *models.Guest
 		bestSimilarity := faces.SameGuest
 		for i, guest := range guests {
-			if slices.Contains(inPhoto, guest.ID) {
+			if slices.Contains(inPhoto[face.PhotoID], guest.ID) {
 				continue
 			}
 			if s := faces.ClosestPair([][]float32{face.Embedding.V}, guest.Embeddings.V); s >= bestSimilarity {
@@ -385,6 +400,8 @@ func placePending(ctx context.Context, eventID int64) error {
 		}); err != nil {
 			return err
 		}
+		// ...so another waiting face of the same photo can't join them too.
+		inPhoto[face.PhotoID] = append(inPhoto[face.PhotoID], best.ID)
 	}
 
 	return nil
@@ -394,6 +411,9 @@ func placePending(ctx context.Context, eventID int64) error {
 // prove them the same person, unless the two were ever in one photo. The
 // older guest stays and is checked again, until no duplicates are left.
 func mergeGuests(ctx context.Context, eventID int64, touched []int64) error {
+	// A merged gallery keeps every fingerprint until the merging is done: the
+	// one that links a third duplicate mustn't make way for the second's.
+	var grown []int64
 	for len(touched) > 0 {
 		id := touched[0]
 		touched = touched[1:]
@@ -431,7 +451,7 @@ func mergeGuests(ctx context.Context, eventID int64, touched []int64) error {
 				return err
 			}
 			if err := model.Update(ctx, &keep, db.Values{
-				"embeddings": db.JSON[[][]float32]{V: faces.Keep(keep.Embeddings.V, drop.Embeddings.V...)},
+				"embeddings": db.JSON[[][]float32]{V: append(keep.Embeddings.V, drop.Embeddings.V...)},
 			}); err != nil {
 				return err
 			}
@@ -441,8 +461,32 @@ func mergeGuests(ctx context.Context, eventID int64, touched []int64) error {
 
 			// The guest who stays has a bigger gallery now, which may prove another duplicate...
 			touched = append(touched, keep.ID)
+			grown = append(grown, keep.ID)
 
 			break
+		}
+	}
+
+	return trimGalleries(ctx, grown)
+}
+
+// trimGalleries keeps the merged guests' galleries to their usual size.
+func trimGalleries(ctx context.Context, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	guests, err := model.Query[models.Guest]().WhereIn("id", ids).Get(ctx)
+	if err != nil {
+		return err
+	}
+	for _, guest := range guests {
+		if len(guest.Embeddings.V) <= faces.MaxEmbeddings {
+			continue
+		}
+		if err := model.Update(ctx, &guest, db.Values{
+			"embeddings": db.JSON[[][]float32]{V: faces.Keep(guest.Embeddings.V)},
+		}); err != nil {
+			return err
 		}
 	}
 

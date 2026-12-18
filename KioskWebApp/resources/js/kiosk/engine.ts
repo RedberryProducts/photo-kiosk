@@ -277,12 +277,21 @@ export class Kiosk {
         await this.loadPage(s, board, page, nav);
     }
 
-    private async loadPage(s: Session, board: Board, page: number, nav: number) {
+    private async loadPage(s: Session, board: Board, page: number, nav: number): Promise<void> {
         const next = await this.devices
             .leaderboard(board.photos, { offset: page * PAGE_ROWS, limit: PAGE_ROWS }, s.abort.signal)
             .catch(() => null);
         const current = () => this.session === s && board.nav === nav;
-        if (!next?.guests.length || !current()) return;
+        if (!next || !current()) return;
+        if (!next.guests.length) {
+            // The page is gone, as guests who proved to be one person were merged: the last page left shows instead...
+            board.total = next.total;
+            const last = this.pageCount(board) - 1;
+            board.wanted = last >= 0 && last < page ? last : null;
+            if (board.wanted !== null) return this.loadPage(s, board, board.wanted, nav);
+            board.page = null;
+            return;
+        }
         await loadFaces(board.faces, next.guests).catch(() => undefined);
         if (!current()) return;
         board.pages.set(page, next.guests);
@@ -463,9 +472,12 @@ export class Kiosk {
             s.offeredAt = performance.now();
             return;
         }
-        // Places may have moved, so pages read before this update are stale; the one on screen is read again...
+        // Places may have moved, so pages read before this update are stale; the one on screen is read again, and
+        // stays until then, so a failed read never leaves it blank...
         Object.assign(s.board, { top: next.top, inPhotos: next.inPhotos, total: next.total });
+        const shown = s.board.page === null ? undefined : s.board.pages.get(s.board.page);
         s.board.pages.clear();
+        if (shown && s.board.page !== null) s.board.pages.set(s.board.page, shown);
         const nav = ++s.board.nav;
         if (s.board.wanted !== null) void this.loadPage(s, s.board, s.board.wanted, nav);
     }

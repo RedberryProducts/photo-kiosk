@@ -32,12 +32,13 @@ func Store(r *web.Request) *web.Response {
 		return web.Abortf(http.StatusUnprocessableEntity, "Send both photos with their IDs.")
 	}
 
-	// Only the posed photo, taken after the countdown, counts on the leaderboard, so a turn counts once...
+	// Only the posed photo, taken after the countdown, counts on the leaderboard, so a turn counts once; it goes
+	// first, so a server that fails halfway still has the photo that matters...
 	for _, shot := range []struct {
 		upload      *web.Upload
 		id          string
 		leaderboard bool
-	}{{form.A, form.AID, false}, {form.B, form.BID, true}} {
+	}{{form.B, form.BID, true}, {form.A, form.AID, false}} {
 		data, err := read(shot.upload)
 		if err != nil {
 			return web.Fail(err)
@@ -50,8 +51,8 @@ func Store(r *web.Request) *web.Response {
 			CapturedAt:  form.CapturedAt,
 			Leaderboard: shot.leaderboard,
 		})
-		if errors.Is(err, cloud.ErrNotConfigured) {
-			return web.JSON(map[string]string{"message": "This kiosk has no server."}).WithStatus(http.StatusServiceUnavailable)
+		if errors.Is(err, cloud.ErrNotConfigured) || errors.Is(err, cloud.ErrNoEvent) {
+			return web.JSON(map[string]string{"message": "This kiosk has no server, or no event on now."}).WithStatus(http.StatusServiceUnavailable)
 		}
 		if err != nil {
 			slog.WarnContext(r, "The booth couldn't upload a photo.", "error", err)
