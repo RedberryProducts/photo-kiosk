@@ -10,11 +10,13 @@ import (
 
 	"app/handlers/admindashboard"
 	"app/handlers/adminsessions"
+	"app/handlers/leaderboards"
 	"app/handlers/welcome"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", welcome.Show)
+	route.Get("/events/{event}/leaderboard", leaderboards.Show).Name("events.leaderboard.show")
 	route.Get("/admin/login", adminsessions.Create).Name("login")
 	route.Post("/admin/login", adminsessions.Store).Name("admin.login.store")
 	route.Get("/admin", admindashboard.Show).Middleware(auth.Authenticate{}).Name("dashboard")

@@ -27,6 +27,17 @@ export const COPY = {
     pickup: ['PICK UP', 'THE PIECES.'],
     scan: 'SCAN FOR THE EVIDENCE',
     both: 'Both photos. All the damage.',
+    seeBoard: 'SEE THE LEADERBOARD',
+    board: 'WALL OF FAME',
+    boardLine: 'Who can’t stay out of the photos.',
+    thisRound: 'THIS ROUND',
+    boardYou: 'YOU',
+    seeAll: 'SEE ALL',
+    back: 'BACK',
+    prev: 'PREV',
+    next: 'NEXT',
+    photo: 'PHOTO',
+    photos: 'PHOTOS',
     tap: 'TAP TO START',
     retry: 'One more take.',
     wait: 'Getting your photos ready…',
@@ -68,6 +79,11 @@ export const BUDGET = {
     printerAckMs: 5000,
     pickupMs: 3000,
     qrMs: 20000,
+    boardMs: 15000,
+    /** How long the pickup offers the leaderboard before the turn ends. */
+    boardOfferMs: 7000,
+    /** How long the booth keeps asking for the leaderboard while the server recognizes the turn's photos. */
+    boardWaitMs: 15000,
     referenceMs: 20000,
     messageMs: 2000,
     retryMs: 2000,
@@ -96,6 +112,10 @@ export const LAYOUT = {
     ],
     qr: [442, 249, 316, 316],
     button: [1093, 55],
+    boardButton: [1000, 730, 340, 76],
+    seeAll: [600, 735, 320, 66],
+    prev: [260, 735, 240, 66],
+    next: [940, 735, 240, 66],
 } as const;
 
 export interface RoastPacket {

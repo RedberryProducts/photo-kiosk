@@ -19,6 +19,16 @@ describe('flow', () => {
         expect(screens).toEqual(['run', 'prep', 'print', 'pickup', 'idle']);
     });
 
+    it('shows the leaderboard after the pickup until it times out or the guest is done', () => {
+        const pickup = play([start, { type: 'printAccepted', session: 1 }, { type: 'printDelivered', session: 1 }]);
+        const board = flow(pickup, { type: 'showBoard', session: 1 });
+        expect(board.screen).toBe('board');
+        expect(flow(board, { type: 'timeout' }).screen).toBe('idle');
+        expect(flow(board, { type: 'done' }).screen).toBe('idle');
+        expect(flow(pickup, { type: 'showBoard', session: 2 })).toBe(pickup);
+        expect(flow(play([start]), { type: 'showBoard', session: 1 }).screen).toBe('run');
+    });
+
     it('only starts from idle', () => {
         const printing = play([start, { type: 'printAccepted', session: 1 }]);
         expect(flow(printing, { type: 'start', session: 2 })).toBe(printing);

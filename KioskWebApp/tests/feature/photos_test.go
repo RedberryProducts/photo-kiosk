@@ -1,0 +1,126 @@
+package feature_test
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"go.laravel.com/httpclienttest"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
+
+	"app/tests"
+)
+
+var serverEnv = laraveltest.Env(map[string]string{
+	"SERVER_URL":     "https://server.test",
+	"KIOSK_TOKEN":    "kiosk-secret",
+	"KIOSK_EVENT_ID": "7",
+})
+
+func turnFields() url.Values {
+	return url.Values{
+		"a_id":        {"7f9c1c3e-0a5b-4d43-9a39-3a5c4c1f0a01"},
+		"b_id":        {"7f9c1c3e-0a5b-4d43-9a39-3a5c4c1f0a02"},
+		"captured_at": {"2026-12-18T12:00:00Z"},
+	}
+}
+
+func turnPhotos() []webtest.File {
+	return []webtest.File{
+		webtest.FakeImage("a", "a.png", 64, 48),
+		webtest.FakeImage("b", "b.png", 64, 48),
+	}
+}
+
+func TestATurnsPhotosGoToTheServer(t *testing.T) {
+	client := tests.New(t, serverEnv)
+	server := httpclienttest.New(client)
+
+	client.Upload("/api/photos", turnFields(), turnPhotos()...).AssertNoContent()
+
+	server.AssertSentCount(2)
+	for _, photo := range []struct{ field, id, leaderboard string }{
+		{"a.png", turnFields().Get("a_id"), "false"},
+		{"b.png", turnFields().Get("b_id"), "true"},
+	} {
+		server.AssertSent(func(req *httpclienttest.Request) bool {
+			return req.Method == http.MethodPost &&
+				req.HasHeader("Authorization", "Bearer kiosk-secret") &&
+				req.HasFile("photo", photo.field) &&
+				req.Data()["client_photo_id"] == photo.id &&
+				req.Data()["event_id"] == "7" &&
+				req.Data()["leaderboard"] == photo.leaderboard
+		})
+	}
+}
+
+func TestAKioskWithoutAServerSaysSo(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{"SERVER_URL": ""}))
+	server := httpclienttest.New(client)
+
+	client.Upload("/api/photos", turnFields(), turnPhotos()...).AssertStatus(http.StatusServiceUnavailable)
+
+	server.AssertNothingSent()
+}
+
+func TestAServerThatRefusesThePhotoIsABadGateway(t *testing.T) {
+	client := tests.New(t, serverEnv)
+	httpclienttest.New(client).Respond("server.test/*", httpclienttest.Status(http.StatusUnauthorized))
+
+	client.Upload("/api/photos", turnFields(), turnPhotos()...).AssertStatus(http.StatusBadGateway)
+}
+
+func TestATurnNeedsBothPhotos(t *testing.T) {
+	client := tests.New(t, serverEnv)
+	server := httpclienttest.New(client)
+
+	client.Upload("/api/photos", turnFields(), turnPhotos()[0]).AssertStatus(http.StatusUnprocessableEntity)
+
+	server.AssertNothingSent()
+}
+
+func TestATurnsPhotosNeedTheirIDs(t *testing.T) {
+	client := tests.New(t, serverEnv)
+	server := httpclienttest.New(client)
+	fields := turnFields()
+	fields.Set("b_id", "not-a-uuid")
+
+	client.Upload("/api/photos", fields, turnPhotos()...).AssertStatus(http.StatusUnprocessableEntity)
+
+	server.AssertNothingSent()
+}
+
+func TestTheBoothShowsTheServersLeaderboard(t *testing.T) {
+	client := tests.New(t, serverEnv)
+	top := []map[string]any{{"guest_id": 3, "rank": 1, "photos": 4, "thumbnail": "data:image/png;base64,AA=="}}
+	mine := []map[string]any{{"guest_id": 8, "rank": 9, "photos": 1, "thumbnail": "data:image/png;base64,AA=="}}
+	server := httpclienttest.New(client).
+		Respond("server.test/api/v1/events/7/leaderboard*", httpclienttest.JSON(map[string]any{"data": top, "total": 1, "in_photos": mine, "waiting": 1}))
+
+	client.GetJSON("/api/leaderboard?photos=a-id,b-id&offset=10&limit=10").AssertOK().
+		AssertJSON(map[string]any{"data": top, "total": 1, "in_photos": mine, "waiting": 1})
+
+	server.AssertSent(func(req *httpclienttest.Request) bool {
+		return req.Method == http.MethodGet &&
+			req.HasHeader("Authorization", "Bearer kiosk-secret") &&
+			strings.HasSuffix(req.URL, "/api/v1/events/7/leaderboard?limit=10&offset=10&photos=a-id%2Cb-id")
+	})
+}
+
+func TestTheLeaderboardOfAKioskWithoutAServer(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{"SERVER_URL": ""}))
+	server := httpclienttest.New(client)
+
+	client.GetJSON("/api/leaderboard").AssertStatus(http.StatusServiceUnavailable)
+
+	server.AssertNothingSent()
+}
+
+func TestAnUnreachableLeaderboardIsABadGateway(t *testing.T) {
+	client := tests.New(t, serverEnv)
+	httpclienttest.New(client).Respond("server.test/*", httpclienttest.Status(http.StatusInternalServerError))
+
+	client.GetJSON("/api/leaderboard").AssertStatus(http.StatusBadGateway)
+}

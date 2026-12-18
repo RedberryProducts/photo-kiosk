@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"app/handlers/leaderboards"
 	"app/handlers/photos"
 
 	laravel "go.laravel.com"
@@ -14,6 +15,7 @@ func API(route *routing.Router, cfg *config.Config) {
 
 	route.Prefix("v1").Group(func(route *routing.Router) {
 		route.Post("/photos", photos.Store).Name("photos.store")
+		route.Get("/events/{event}/leaderboard", leaderboards.Show).Name("api.events.leaderboard.show")
 	})
 }
 
