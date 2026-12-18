@@ -2,10 +2,11 @@ import type { Assets, Sound } from './assets';
 import type { Camera, Moment, Photo } from './camera';
 import { capture, drawCover } from './camera';
 import type { RoastPacket } from './content';
-import { BUDGET, COPY, FALLBACKS, LAYOUT, STAGE, TIMING } from './content';
+import { BUDGET, COPY, LAYOUT, STAGE, TIMING } from './content';
 import type { Devices, Simulation } from './devices';
 import type { Head } from './heads';
 import { pickRandom } from './heads';
+import { AVOID_LIMIT, fallbackFor, seedFor } from './roast';
 import type { FlowEvent, FlowState, Screen } from './flow';
 import { flow, initialFlow, sessionOf } from './flow';
 import type { Painter } from './draw';
@@ -39,7 +40,10 @@ interface Session {
     prev: number;
     aim: Head | null;
     side: 1 | -1;
+    turn: number;
     packet: RoastPacket;
+    written: RoastPacket | null;
+    roast: AbortController;
     paint: Painter | null;
     photos: { a?: Photo; b?: Photo };
     failed: 'a' | 'b' | null;
@@ -107,6 +111,7 @@ export class Kiosk {
     private session: Session | null = null;
     private sessions = 0;
     private theme = 0;
+    private recent: string[] = [];
     onChange?: (screen: Screen) => void;
 
     constructor(
@@ -141,6 +146,7 @@ export class Kiosk {
         if (this.screen !== 'idle') return;
         const now = performance.now();
         const id = ++this.sessions;
+        const turn = this.nextTurn();
         this.session = {
             id,
             band,
@@ -150,7 +156,10 @@ export class Kiosk {
             prev: -1,
             aim: null,
             side: Math.random() < 0.5 ? -1 : 1,
-            packet: this.nextPacket(),
+            turn,
+            packet: fallbackFor(turn),
+            written: null,
+            roast: new AbortController(),
             paint: null,
             photos: {},
             failed: null,
@@ -160,6 +169,7 @@ export class Kiosk {
                 'WB-' +
                 Array.from({ length: 4 }, () => 'ACDEFGHJKMNPQRTUVWXY2346789'[Math.floor(Math.random() * 27)]).join(''),
         };
+        void this.writeRoast(this.session);
         this.dispatch({ type: 'start', session: id });
     }
 
@@ -210,16 +220,24 @@ export class Kiosk {
 
     private purge() {
         this.session?.abort.abort('cleared');
+        this.session?.roast.abort('cleared');
         this.session?.photos.a?.bitmap.close();
         this.session?.photos.b?.bitmap.close();
         this.session = null;
     }
 
-    private nextPacket(): RoastPacket {
-        const index = readStoredNumber(THEME_KEY) ?? this.theme;
-        this.theme = index + 1;
+    private nextTurn() {
+        const turn = readStoredNumber(THEME_KEY) ?? this.theme;
+        this.theme = turn + 1;
         storeNumber(THEME_KEY, this.theme);
-        return FALLBACKS[index % FALLBACKS.length];
+        return turn;
+    }
+
+    private async writeRoast(s: Session) {
+        const seed = seedFor(s.turn, this.recent);
+        const packet = await this.devices.roast(seed, s.roast.signal).catch(() => null);
+        if (!packet || this.session !== s || s.roast.signal.aborted) return;
+        s.written = packet;
     }
 
     private advance(s: Session, t: number) {
@@ -242,12 +260,15 @@ export class Kiosk {
     }
 
     private lockPacket(s: Session) {
-        const candidates = [s.packet, ...FALLBACKS];
+        s.roast.abort('locked');
+        const candidates = [s.written, fallbackFor(s.turn)];
         for (const packet of candidates) {
-            const paint = validRoast(packet) ? prepareRoast(this.ctx, packet) : null;
+            if (!packet) continue;
+            const paint = packet === s.written || validRoast(packet) ? prepareRoast(this.ctx, packet) : null;
             if (paint) {
                 s.packet = packet;
                 s.paint = paint;
+                this.recent = [...this.recent, packet.setup].slice(-AVOID_LIMIT);
                 return;
             }
         }

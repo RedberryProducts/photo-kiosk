@@ -5,12 +5,18 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+
+	"app/cloud"
 )
 
-type Services struct{}
+type Services struct {
+	Cloud *cloud.Client
+}
 
 func New(env *config.Env, app *laravel.App) Services {
-	return Services{}
+	return Services{
+		Cloud: cloud.NewClient(env.String("SERVER_URL", ""), env.String("KIOSK_TOKEN", "")),
+	}
 }
 
 func From(ctx context.Context) *Services {
