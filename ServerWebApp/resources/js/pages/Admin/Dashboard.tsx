@@ -1,4 +1,4 @@
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, Link } from '@inertiajs/react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 
@@ -14,7 +14,10 @@ export default function Dashboard() {
                         <h1 className="text-2xl font-semibold tracking-tight">Admin dashboard</h1>
                     </CardHeader>
 
-                    <CardContent className="px-0">
+                    <CardContent className="grid gap-3 px-0">
+                        <Button asChild className="h-12 w-full rounded-xl">
+                            <Link href="/admin/kiosks">Kiosks</Link>
+                        </Button>
                         <Form action="/admin/logout" method="post">
                             {({ processing }) => (
                                 <Button
