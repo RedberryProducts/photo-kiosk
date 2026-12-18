@@ -1,6 +1,7 @@
 package feature
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -66,7 +67,11 @@ func TestEventGalleryShowsOnlyEventPhotos(t *testing.T) {
 		AssertJSONMissing(map[string]any{
 			"id":       otherPhoto.ID,
 			"event_id": otherEvent.ID,
-		})
+		}).AssertJSONPathWhere("photos.0.url", func(url string) bool {
+		return url != ""
+	}).
+		AssertJSONMissingPath("photos.0.storage_path").
+		AssertJSONMissingPath("photos.0.share_token")
 }
 
 func TestEventGalleryOrdersPhotosByCaptureTime(t *testing.T) {
@@ -98,4 +103,53 @@ func TestEventGalleryLimitsPhotosToTwenty(t *testing.T) {
 	link := client.TemporarySignedRoute("events.show", time.Hour, "slug", event.Slug)
 
 	client.Get(link).AssertOK().AssertJSONCount("photos", 20)
+}
+
+func TestEventGalleryRejectsLinkWithLessThanOneSecondRemaining(t *testing.T) {
+	client := tests.New(t)
+	client.FreezeSecond()
+
+	event := client.Create(factories.Event)
+	link := client.TemporarySignedRoute("events.show", 10*time.Second, "slug", event.Slug)
+
+	client.Travel(9500 * time.Millisecond)
+
+	client.Get(link).AssertForbidden()
+}
+
+func TestEventGalleryLimitsPhotoURLLifetime(t *testing.T) {
+	client := tests.New(t)
+	client.FreezeSecond()
+
+	event := client.Create(factories.Event)
+	client.Create(factories.Photo.For("event", event))
+	link := client.TemporarySignedRoute("events.show", time.Hour, "slug", event.Slug)
+
+	client.Get(link).AssertOK().
+		AssertJSONPathWhere("photos.0.url", func(photoURL string) bool {
+			parsedURL, err := url.Parse(photoURL)
+			if err != nil {
+				return false
+			}
+
+			return parsedURL.Query().Get("X-Amz-Expires") == "900"
+		})
+}
+
+func TestEventGalleryPhotoURLDoesNotOutliveGallery(t *testing.T) {
+	client := tests.New(t)
+	client.FreezeSecond()
+
+	event := client.Create(factories.Event)
+	client.Create(factories.Photo.For("event", event))
+	link := client.TemporarySignedRoute("events.show", 5*time.Minute, "slug", event.Slug)
+
+	client.Get(link).AssertOK().
+		AssertJSONPathWhere("photos.0.url", func(photoURL string) bool {
+			parsedURL, err := url.Parse(photoURL)
+			if err != nil {
+				return false
+			}
+			return parsedURL.Query().Get("X-Amz-Expires") == "300"
+		})
 }
