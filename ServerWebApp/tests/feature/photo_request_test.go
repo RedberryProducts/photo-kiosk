@@ -14,6 +14,7 @@ import (
 
 func TestOfflinePhotoKeepsOriginalCaptureTime(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
+	client = attachedKiosk(t, client, 7)
 	client.FreezeSecond()
 	capturedAt := client.Now().Add(-24 * time.Hour)
 	fields := photoUploadFields(client)
@@ -30,6 +31,7 @@ func TestOfflinePhotoKeepsOriginalCaptureTime(t *testing.T) {
 
 func TestPhotoUploadRejectsFutureCaptureTime(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
+	client = attachedKiosk(t, client, 7)
 	fields := photoUploadFields(client)
 	fields.Set("captured_at", client.Now().Add(2*time.Minute).Format(time.RFC3339))
 	file := webtest.FakeImage("photo", "future.png", 64, 48)
@@ -42,6 +44,7 @@ func TestPhotoUploadRejectsFutureCaptureTime(t *testing.T) {
 
 func TestPhotoUploadValidation(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
+	client = attachedKiosk(t, client, 7)
 	fields := photoUploadFields(client)
 	png := webtest.FakeImage("photo", "photo.png", 64, 48)
 

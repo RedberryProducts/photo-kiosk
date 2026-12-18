@@ -31,6 +31,7 @@ func photoUploadFields(client *laraveltest.Client) url.Values {
 
 func TestPhotoCanBeUploaded(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
+	client = attachedKiosk(t, client, 7)
 	file := webtest.FakeImage("photo", "photo.png", 800, 600)
 	fields := photoUploadFields(client)
 
@@ -54,6 +55,7 @@ func TestPhotoCanBeUploaded(t *testing.T) {
 
 func TestPhotoIsStoredOnDisk(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
+	client = attachedKiosk(t, client, 7)
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, image.NewGray(image.Rect(0, 0, 64, 48)), nil); err != nil {
 		t.Fatal(err)
@@ -69,6 +71,7 @@ func TestPhotoIsStoredOnDisk(t *testing.T) {
 
 func TestDuplicatePhotoUploadReturnsExistingPhoto(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
+	client = attachedKiosk(t, client, 7)
 	fields := photoUploadFields(client)
 	file := webtest.FakeImage("photo", "photo.png", 64, 48)
 	client.Upload(photoUploadPath, fields, file).AssertOK()
@@ -86,6 +89,7 @@ func TestDuplicatePhotoUploadReturnsExistingPhoto(t *testing.T) {
 
 func TestPhotoIsDeletedWhenDatabaseInsertFails(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
+	client = attachedKiosk(t, client, 7)
 	original := webtest.FakeImage("photo", "original.png", 64, 48)
 	client.Upload(photoUploadPath, photoUploadFields(client), original).AssertOK()
 	stored := onlyPhoto(t, client)
@@ -93,6 +97,9 @@ func TestPhotoIsDeletedWhenDatabaseInsertFails(t *testing.T) {
 	// Reject the second INSERT inside this test's transaction, after the file is stored.
 	_, err := db.Exec(client.Context(), "ALTER TABLE photos ADD CONSTRAINT reject_test_event CHECK (event_id <> 8)")
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Table("kiosks").Update(client.Context(), db.Values{"event_id": 8}); err != nil {
 		t.Fatal(err)
 	}
 	fields := photoUploadFields(client)
@@ -106,6 +113,66 @@ func TestPhotoIsDeletedWhenDatabaseInsertFails(t *testing.T) {
 		t.Fatalf("expected the database constraint error, got %v", response.Cause)
 	}
 	assertOnlyPhotoFile(t, client, stored.StoragePath, original.Content)
+}
+
+func TestPhotoUploadNeedsAKioskToken(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	attachedKiosk(t, client, 7)
+	file := webtest.FakeImage("photo", "photo.png", 64, 48)
+
+	client.Upload(photoUploadPath, photoUploadFields(client), file).AssertUnauthorized()
+	client.WithToken("someone-elses-guess").Upload(photoUploadPath, photoUploadFields(client), file).AssertUnauthorized()
+
+	client.AssertDatabaseEmpty("photos")
+}
+
+func TestAKioskWithoutAnEventCannotUploadPhotos(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	createKiosk(t, client, "Entrance", kioskToken)
+	file := webtest.FakeImage("photo", "photo.png", 64, 48)
+
+	client.WithToken(kioskToken).Upload(photoUploadPath, photoUploadFields(client), file).AssertForbidden()
+
+	client.AssertDatabaseEmpty("photos")
+}
+
+func TestAKioskCannotUploadPhotosToAnotherEvent(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	client = attachedKiosk(t, client, 7)
+	fields := photoUploadFields(client)
+	fields.Set("event_id", "8")
+	file := webtest.FakeImage("photo", "photo.png", 64, 48)
+
+	client.Upload(photoUploadPath, fields, file).AssertForbidden()
+
+	client.AssertDatabaseEmpty("photos")
+}
+
+func TestAnUploadedPhotoBelongsToTheKioskThatSentIt(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	client = attachedKiosk(t, client, 7)
+	file := webtest.FakeImage("photo", "photo.png", 64, 48)
+
+	client.Upload(photoUploadPath, photoUploadFields(client), file).AssertOK()
+
+	kiosk, err := model.Query[models.Kiosk]().Sole(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if photo := onlyPhoto(t, client); photo.KioskID != kiosk.ID {
+		t.Errorf("expected the photo to belong to kiosk %d, got %d", kiosk.ID, photo.KioskID)
+	}
+}
+
+func attachedKiosk(t *testing.T, client *laraveltest.Client, eventID int64) *laraveltest.Client {
+	t.Helper()
+
+	kiosk := createKiosk(t, client, "Entrance", kioskToken)
+	if err := model.Update(client.Context(), &kiosk, db.Values{"event_id": eventID}); err != nil {
+		t.Fatal(err)
+	}
+
+	return client.WithToken(kioskToken)
 }
 
 func onlyPhoto(t *testing.T, client *laraveltest.Client) models.Photo {
