@@ -165,3 +165,10 @@
         color-scheme: dark;
     }
 }
+
+@font-face {
+    font-family: Sora;
+    src: url('/gallery/Sora.woff2') format('woff2');
+    font-weight: 100 800;
+    font-display: swap;
+}
