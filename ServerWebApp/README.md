@@ -36,13 +36,45 @@ The `faces` package finds the faces in a photo and turns each into a fingerprint
 laravel faces:install
 ```
 
-They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `FACES_MODELS` in `.env` to keep them somewhere else. The Docker image downloads them at build time into `/opt/faces`; it is built with cgo on Debian, because ONNX Runtime needs glibc. The models are licensed for non-commercial research only.
+They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `FACES_MODELS` in `.env` to keep them somewhere else. The Docker image downloads them at build time into `/opt/faces`; it is built with cgo on Debian, because ONNX Runtime needs glibc.
 
 Each photo a kiosk uploads queues `RecognizeFaces`, which credits every face to a guest of the photo's event, so keep a queue worker running. Each photo counts once for every guest in it. A photo uploaded with `leaderboard=false` isn't recognized; the kiosk marks a turn's candid photo that way, so only the posed photo after the countdown counts and a turn adds one. Anyone can see an event's leaderboard at `/events/{event}/leaderboard`; kiosks read pages of it from `/api/v1/events/{event}/leaderboard?offset=&limit=&photos=`, where `photos` lists the kiosk's IDs of a turn's photos to get the places of the guests in them.
 
 To try it with a kiosk, run this app on another port (`SERVER_PORT=8001`, `APP_URL=http://localhost:8001`) and set `SERVER_URL`, `KIOSK_TOKEN` and `KIOSK_EVENT_ID` in KioskWebApp's `.env`.
 
 Tests that need the models are skipped unless you point them at test photos: `FACES_LFW` (the extracted [LFW](https://vis-www.cs.umass.edu/lfw/) folder) for `TestThresholdSafety`, and `FACES_EVAL` (any folder of photos) for `TestEvalFolder`.
+
+## Server QA
+
+[Server QA](../.github/workflows/server-qa.yml) runs three reusable jobs on pull requests and pushes to `main`. To run the same checks locally, start in `ServerWebApp` with the Go version from `go.mod` and Node.js 26.
+
+**Tests** run the full suite in one job. CI uses a disposable PostgreSQL 18 service. Locally, point `DATABASE_URL` at a development PostgreSQL server with a role that can create databases. Laravel creates separate test databases automatically.
+
+```sh
+APP_ENV=testing FILESYSTEM_DISK=local go test ./...
+```
+
+**Go checks** fail if any tracked Go file needs formatting.
+
+```bash
+set -eo pipefail
+files=$(git ls-files -z -- '*.go' | xargs -0 -r gofmt -l)
+if [ -n "$files" ]; then
+  echo "$files"
+  exit 1
+fi
+go vet ./...
+go build ./...
+```
+
+**Frontend checks** use the committed npm lockfile.
+
+```sh
+npm ci
+npm run check
+npm run types:check
+npm run build
+```
 
 ## About Laravel
 
