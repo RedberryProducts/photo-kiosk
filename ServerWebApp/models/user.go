@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/model"
 )
 
 type User struct {
@@ -13,6 +14,7 @@ type User struct {
 	Name            string     `json:"name"`
 	Email           string     `json:"email"`
 	EmailVerifiedAt *time.Time `json:"email_verified_at"`
+	IsAdmin         bool       `json:"-" db:",default"`
 	Password        string     `json:"-"`
 	RememberToken   *string    `json:"-"`
 	CreatedAt       time.Time  `json:"created_at"`
@@ -35,6 +37,20 @@ func (u User) AuthRememberToken() string {
 	return *u.RememberToken
 }
 
+type Users struct {
+	auth.ModelUsers[User]
+}
+
+func (Users) FindForLogin(ctx context.Context, email string) (*User, error) {
+	user, err := model.Query[User]().WhereRaw("lower(email) = lower(?)", email).First(ctx)
+
+	return auth.Found(&user, err)
+}
+
 func CurrentUser(ctx context.Context) *User {
 	return auth.User[User](ctx)
+}
+
+func AccessAdmin(_ context.Context, user *User) error {
+	return auth.Allow(user.IsAdmin)
 }

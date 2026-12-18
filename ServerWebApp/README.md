@@ -32,6 +32,9 @@ Open [http://localhost:8000](http://localhost:8000). `laravel dev` starts the Go
 Send `photo`, `client_photo_id`, and `captured_at` as `multipart/form-data` to `POST /api/v1/photos`. The server assigns new photos to the event with slug `global` and ignores any `event_id` sent by the kiosk.
 
 Each environment needs the global event before it can accept new photos. Run `laravel db:seed events` after migrations. You can safely repeat this command because it creates the event only if the slug is missing.
+After applying migrations, run `laravel admin:create` and follow the prompts to create an administrator. Sign in at [http://localhost:8000/admin/login](http://localhost:8000/admin/login).
+
+User email addresses must be unique regardless of case. The migration checks existing rows and stops with the conflicting email and user IDs if it finds duplicates; resolve those accounts before rerunning migrations. It blocks writes to `users` during the check and index creation, and preserves existing email casing.
 
 ## About Laravel
 
