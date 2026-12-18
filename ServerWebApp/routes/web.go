@@ -5,6 +5,7 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -12,6 +13,7 @@ import (
 	"app/handlers/adminevents"
 	"app/handlers/adminpanel"
 	"app/handlers/adminsessions"
+	"app/handlers/events"
 	"app/handlers/kioskassignments"
 	"app/handlers/kiosks"
 	"app/handlers/welcome"
@@ -36,6 +38,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Delete("/events/{event}/assignments/{assignment}", kioskassignments.Destroy).Where("event", routing.Number).Where("assignment", routing.Number)
 	})
 	route.Post("/admin/logout", adminsessions.Destroy).Middleware(auth.Authenticate{}).Name("admin.logout")
+	route.Get("/events/{slug}", events.Show).
+		Name("events.show").
+		Middleware(middleware.ValidateSignature{})
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
