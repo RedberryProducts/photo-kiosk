@@ -12,11 +12,10 @@ import (
 func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
 
-	route.Prefix("v1").Group(func(route *routing.Router) {
-		route.Post("/photos", photos.Store).Name("photos.store").
-			Middleware(web.MiddlewareFunc(photos.AuthenticateKiosk)).
-			Limits(web.Limits{Files: 1, Uploads: 11 << 20})
-	})
+	route.Prefix("v1").Middleware(web.MiddlewareFunc(photos.AuthenticateKiosk)).
+		Group(func(route *routing.Router) {
+			route.Post("/photos", photos.Store).Name("photos.store").Limits(web.Limits{Files: 1, Uploads: 11 << 20})
+		})
 }
 
 func version(*web.Request) *web.Response {
