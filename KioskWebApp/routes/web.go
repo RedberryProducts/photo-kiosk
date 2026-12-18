@@ -9,11 +9,13 @@ import (
 
 	"app/handlers/kiosk"
 	"app/handlers/kioskflow"
+	"app/handlers/receipt"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", kiosk.Show)
 	route.Get("/flow", kioskflow.Show)
+	route.Get("/receipt", receipt.Show)
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

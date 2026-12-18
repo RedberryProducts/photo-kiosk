@@ -11,6 +11,19 @@
     font-display: block;
 }
 
+@font-face {
+    font-family: Soulcraft;
+    src: url('/wb/fonts/Soulcraft.woff') format('woff');
+    font-display: block;
+}
+
+@font-face {
+    font-family: 'Soulcraft Tight';
+    src: url('/wb/fonts/Soulcraft.woff') format('woff');
+    font-stretch: 0%;
+    font-display: block;
+}
+
 @theme {
     --font-sans: Sora, ui-sans-serif, system-ui, sans-serif;
 }
