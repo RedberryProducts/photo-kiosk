@@ -1,9 +1,6 @@
 package routes
 
 import (
-	"app/handlers/photos"
-	"app/handlers/roasts"
-
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/middleware"
@@ -12,13 +9,16 @@ import (
 
 	"app/handlers/kiosk"
 	"app/handlers/kiosk/subscription"
+	"app/handlers/photos"
+	"app/handlers/roasts"
 )
 
 func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
 
 	route.Prefix("v1").Middleware(kiosk.Authenticate{}).Group(func(route *routing.Router) {
-		route.Post("/photos", photos.Store).Name("photos.store")
+		route.Post("/photos", photos.Store).Name("photos.store").
+			Limits(web.Limits{Files: 1, Uploads: 11 << 20})
 		route.Post("/roasts", roasts.Store).
 			Name("roasts.store").
 			Middleware(middleware.ThrottlePerMinute(10).WithBucket("roasts"))

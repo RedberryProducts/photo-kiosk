@@ -1,145 +1,151 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Form, usePage } from '@inertiajs/react';
+import { Copy, Monitor, Plus, Terminal } from 'lucide-react';
 import { useState } from 'react';
+import {
+    EmptyState,
+    FieldError,
+    PageHeading,
+    Panel,
+    PanelLink,
+    fieldClass,
+    primaryClass,
+    rowClass,
+} from '@/components/admin/panel';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import AdminLayout from '@/layouts/AdminLayout';
 import { Session } from '@/terminal/Session';
+import { type Assignment, type Kiosk, displayDate } from '@/types/admin';
 
-interface Kiosk {
-    id: number;
-    name: string;
-    created_at: string;
-}
+function KioskToken({ token }: { token: string }) {
+    const [copyStatus, setCopyStatus] = useState('');
 
-interface Created {
-    id: number;
-    name: string;
-    token: string;
-}
-
-const isCreated = (value: unknown): value is Created =>
-    typeof value === 'object' && value !== null && 'token' in value && 'id' in value && 'name' in value;
-
-export default function Kiosks({ kiosks }: { kiosks: Kiosk[] }) {
-    const { created } = usePage().flash;
-    const form = useForm({ name: '' });
-    const [terminal, setTerminal] = useState<Kiosk | null>(null);
+    async function copyToken() {
+        try {
+            await navigator.clipboard.writeText(token);
+            setCopyStatus('Token copied.');
+        } catch {
+            setCopyStatus('Select the token to copy it manually.');
+        }
+    }
 
     return (
-        <>
-            <Head title="Kiosks" />
+        <section className="grid gap-3 rounded-2xl border border-[var(--admin-accent-border)] bg-[var(--admin-accent-soft)] p-5 sm:p-6">
+            <h2 className="font-bold">Kiosk token</h2>
+            <p className="text-sm text-[var(--admin-muted)]">
+                Copy this token into the kiosk configuration. It is displayed once.
+            </p>
+            <div className="flex flex-wrap gap-2">
+                <Input
+                    aria-label="Generated kiosk token"
+                    className={`${fieldClass} min-w-0 flex-1 font-mono`}
+                    onFocus={(event) => event.currentTarget.select()}
+                    readOnly
+                    value={token}
+                />
+                <Button className="h-10 cursor-pointer rounded-xl" onClick={copyToken} type="button" variant="outline">
+                    <Copy aria-hidden="true" /> Copy token
+                </Button>
+            </div>
+            <p aria-live="polite" className="text-sm text-[var(--admin-muted)]">
+                {copyStatus}
+            </p>
+        </section>
+    );
+}
 
-            {/* Room below the list, so the open drawer never covers the last kiosks. */}
-            <main
-                className={
-                    'min-h-dvh bg-[#f8f5f2] px-4 py-10 text-stone-950 dark:bg-[#161210] dark:text-stone-100 ' +
-                    (terminal ? 'pb-[65vh]' : '')
-                }
-            >
-                <div className="mx-auto max-w-3xl">
-                    <header className="flex items-center gap-3">
-                        <img alt="PhotoKiosk" height={40} src="/logo.svg" width={40} />
-                        <h1 className="text-2xl font-semibold tracking-tight">Kiosks</h1>
-                        <Button asChild className="ml-auto" variant="outline">
-                            <Link href="/admin">Dashboard</Link>
-                        </Button>
-                    </header>
+export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null; assignments: Assignment[] | null }) {
+    const { flash } = usePage();
+    const [terminalKiosk, setTerminalKiosk] = useState<Kiosk | null>(null);
+    const token = flash.kiosk_token;
+    const byKiosk = new Map(assignments?.map((assignment) => [assignment.kiosk_id, assignment]));
 
-                    {isCreated(created) && (
-                        <div
-                            role="status"
-                            className="mt-6 rounded-xl border border-emerald-300 bg-emerald-50 p-4 dark:border-emerald-800 dark:bg-emerald-950/40"
-                        >
-                            <p className="font-medium">
-                                Kiosk {created.id} ({created.name}) created.
-                            </p>
-                            <p className="mt-1 text-sm text-stone-700 dark:text-stone-300">
-                                Put this line in the kiosk&apos;s <code>.env</code> file. The token is shown only now.
-                            </p>
-                            <pre className="mt-3 overflow-x-auto rounded-lg bg-stone-950 p-3 font-mono text-sm text-stone-100 select-all">
-                                KIOSK_TOKEN={created.token}
-                            </pre>
-                        </div>
-                    )}
-
-                    <Card className="mt-6 gap-0 rounded-2xl border border-stone-200 bg-white p-6 ring-0 dark:border-stone-700 dark:bg-[#211b18]">
-                        <form
-                            className="flex items-start gap-3"
-                            onSubmit={(event) => {
-                                event.preventDefault();
-                                form.post('/admin/kiosks', { onSuccess: () => form.reset() });
-                            }}
-                        >
-                            <div className="flex-1">
-                                <Label htmlFor="name" className="sr-only">
-                                    Kiosk name
-                                </Label>
+    return (
+        <AdminLayout title="Kiosks">
+            <PageHeading description="Register kiosks and see which events they’re assigned to." title="Kiosks" />
+            {typeof token === 'string' && <KioskToken key={token} token={token} />}
+            <Panel title="Add kiosk">
+                <Form
+                    action="/admin/kiosks"
+                    className="grid gap-3 border-t border-[var(--admin-border)] p-5 sm:p-6"
+                    method="post"
+                    resetOnSuccess
+                >
+                    {({ errors, processing }) => (
+                        <>
+                            <Label htmlFor="kiosk-name">Kiosk name</Label>
+                            <div className="flex flex-wrap gap-3">
                                 <Input
-                                    id="name"
-                                    type="text"
+                                    aria-invalid={Boolean(errors.name)}
+                                    className={`${fieldClass} max-w-md`}
+                                    id="kiosk-name"
+                                    maxLength={120}
+                                    name="name"
                                     required
-                                    maxLength={100}
-                                    placeholder="Kiosk name, for example Entrance"
-                                    className="h-10"
-                                    aria-invalid={form.errors.name ? true : undefined}
-                                    value={form.data.name}
-                                    onChange={(event) => form.setData('name', event.target.value)}
                                 />
-                                {form.errors.name && (
-                                    <p className="mt-1 text-sm text-red-700 dark:text-red-300">{form.errors.name}</p>
-                                )}
+                                <Button className={`${primaryClass} h-10`} disabled={processing} type="submit">
+                                    <Plus aria-hidden="true" /> Add kiosk
+                                </Button>
                             </div>
-                            <Button type="submit" className="h-10 px-4" disabled={form.processing}>
-                                Add kiosk
-                            </Button>
-                        </form>
-
-                        {kiosks.length === 0 ? (
-                            <p className="mt-6 text-sm text-stone-500 dark:text-stone-400">
-                                No kiosks yet. Add the first one above.
-                            </p>
-                        ) : (
-                            <table className="mt-6 w-full text-left text-sm">
-                                <thead className="text-stone-500 dark:text-stone-400">
-                                    <tr>
-                                        <th className="py-2 font-medium">ID</th>
-                                        <th className="py-2 font-medium">Name</th>
-                                        <th className="py-2 font-medium">Created</th>
-                                        <th className="py-2" />
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {kiosks.map((kiosk) => (
-                                        <tr key={kiosk.id} className="border-t border-stone-200 dark:border-stone-700">
-                                            <td className="py-3 font-mono">{kiosk.id}</td>
-                                            <td className="py-3">{kiosk.name}</td>
-                                            <td className="py-3 text-stone-500 dark:text-stone-400">
-                                                {new Date(kiosk.created_at).toLocaleDateString()}
-                                            </td>
-                                            <td className="py-3 text-right">
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    className="font-mono"
-                                                    aria-expanded={terminal?.id === kiosk.id}
-                                                    onClick={() =>
-                                                        setTerminal((open) => (open?.id === kiosk.id ? null : kiosk))
-                                                    }
-                                                >
-                                                    {'>_ Terminal'}
-                                                </Button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        )}
-                    </Card>
+                            <FieldError>{errors.name}</FieldError>
+                        </>
+                    )}
+                </Form>
+            </Panel>
+            <Panel title="Registered kiosks">
+                {kiosks?.length ? (
+                    <ul>
+                        {kiosks.map((kiosk) => {
+                            const assignment = byKiosk.get(kiosk.id);
+                            return (
+                                <li className={rowClass} key={kiosk.id}>
+                                    <div className="flex items-center gap-3 font-semibold">
+                                        <Monitor
+                                            aria-hidden="true"
+                                            className="size-5 shrink-0 text-[var(--admin-accent)]"
+                                        />
+                                        {kiosk.name}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-4">
+                                        <span className="grid gap-1 text-sm text-[var(--admin-muted)] sm:text-right">
+                                            {assignment?.event ? (
+                                                <>
+                                                    <PanelLink href={`/admin/events/${assignment.event_id}`}>
+                                                        {assignment.event.name}
+                                                    </PanelLink>
+                                                    <span>Expires {displayDate(assignment.expires_at)}</span>
+                                                </>
+                                            ) : (
+                                                'Unassigned'
+                                            )}
+                                        </span>
+                                        <Button
+                                            aria-expanded={terminalKiosk?.id === kiosk.id}
+                                            aria-label={`Terminal for ${kiosk.name}`}
+                                            onClick={() =>
+                                                setTerminalKiosk((open) => (open?.id === kiosk.id ? null : kiosk))
+                                            }
+                                            size="sm"
+                                            type="button"
+                                            variant="outline"
+                                        >
+                                            <Terminal aria-hidden="true" /> Terminal
+                                        </Button>
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                ) : (
+                    <EmptyState>No kiosks have been registered.</EmptyState>
+                )}
+            </Panel>
+            {terminalKiosk && (
+                <div className="pb-[60vh]">
+                    <Session key={terminalKiosk.id} kiosk={terminalKiosk} onClose={() => setTerminalKiosk(null)} />
                 </div>
-            </main>
-
-            {terminal && <Session key={terminal.id} kiosk={terminal} onClose={() => setTerminal(null)} />}
-        </>
+            )}
+        </AdminLayout>
     );
 }

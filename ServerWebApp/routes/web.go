@@ -9,7 +9,10 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/admindashboard"
+	"app/handlers/adminevents"
+	"app/handlers/adminpanel"
 	"app/handlers/adminsessions"
+	"app/handlers/kioskassignments"
 	"app/handlers/kiosks"
 	"app/handlers/welcome"
 )
@@ -18,11 +21,21 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", welcome.Show)
 	route.Get("/admin/login", adminsessions.Create).Name("login")
 	route.Post("/admin/login", adminsessions.Store).Name("admin.login.store")
-	route.Get("/admin", admindashboard.Show).Middleware(auth.Authenticate{}).Name("dashboard")
+	route.Prefix("/admin").Middleware(auth.Authenticate{}, web.MiddlewareFunc(adminpanel.Protect)).Group(func(route *routing.Router) {
+		route.Get("/", admindashboard.Show).Name("dashboard")
+		route.Get("/kiosks", kiosks.Index).Name("admin.kiosks.index")
+		route.Post("/kiosks", kiosks.Store).Name("admin.kiosks.store")
+		route.Get("/events", adminevents.Index).Name("admin.events.index")
+		route.Get("/events/create", adminevents.Create)
+		route.Post("/events", adminevents.Store)
+		route.Get("/events/{event}", adminevents.Show).Name("admin.events.show").Where("event", routing.Number)
+		route.Get("/events/{event}/edit", adminevents.Edit).Where("event", routing.Number)
+		route.Put("/events/{event}", adminevents.Update).Where("event", routing.Number)
+		route.Delete("/events/{event}", adminevents.Destroy).Where("event", routing.Number)
+		route.Post("/events/{event}/assignments", kioskassignments.Store).Where("event", routing.Number)
+		route.Delete("/events/{event}/assignments/{assignment}", kioskassignments.Destroy).Where("event", routing.Number).Where("assignment", routing.Number)
+	})
 	route.Post("/admin/logout", adminsessions.Destroy).Middleware(auth.Authenticate{}).Name("admin.logout")
-
-	route.Get("/admin/kiosks", kiosks.Index).Middleware(auth.Authenticate{}).Name("admin.kiosks")
-	route.Post("/admin/kiosks", kiosks.Store).Middleware(auth.Authenticate{}).Name("admin.kiosks.store")
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

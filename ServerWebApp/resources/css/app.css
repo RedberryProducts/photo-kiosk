@@ -139,3 +139,29 @@
         @apply font-sans;
     }
 }
+
+.admin-shell {
+    --admin-surface: #fff;
+    --admin-border: #e9ded7;
+    --admin-muted: #6f6159;
+    --admin-accent: #a33524;
+    --admin-accent-soft: #fff0ea;
+    --admin-accent-border: #f3d6cb;
+    background: #f8f5f2;
+    color: #241a15;
+    color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+    .admin-shell {
+        --admin-surface: #211b18;
+        --admin-border: #473832;
+        --admin-muted: #c5b4aa;
+        --admin-accent: #ffab97;
+        --admin-accent-soft: #38241e;
+        --admin-accent-border: #674136;
+        background: #161210;
+        color: #f5eeea;
+        color-scheme: dark;
+    }
+}

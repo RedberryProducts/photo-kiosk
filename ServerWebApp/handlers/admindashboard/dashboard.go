@@ -1,19 +1,33 @@
 package admindashboard
 
 import (
-	"go.laravel.com/auth"
+	"go.laravel.com/date"
 	"go.laravel.com/inertia"
+	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/models"
 )
 
 func Show(r *web.Request) *web.Response {
-	if err := auth.Authorize(r, models.AccessAdmin); err != nil {
+	now := date.Now(r).UTC()
+	kiosks, err := model.Query[models.Kiosk]().Count(r)
+	if err != nil {
 		return web.Fail(err)
 	}
 
-	inertia.EncryptHistory(r)
+	assignments, err := models.CurrentKioskAssignments(now).Count(r)
+	if err != nil {
+		return web.Fail(err)
+	}
 
-	return inertia.Render("Admin/Dashboard")
+	events, err := models.Events().Where("ends_at", ">", now).
+		OrderBy("starts_at").OrderBy("id").Limit(5).Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Admin/Dashboard", inertia.Props{
+		"kiosk_count": kiosks, "assignment_count": assignments, "events": events, "now": now,
+	})
 }
