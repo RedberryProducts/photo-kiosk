@@ -5,23 +5,10 @@ import (
 	"testing"
 
 	"go.laravel.com/httpclienttest"
-	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
 
 	"app/tests"
 )
-
-func kioskEnv(extra map[string]string) laraveltest.Option {
-	env := map[string]string{
-		"SERVER_URL":  "https://server.test",
-		"KIOSK_TOKEN": "kiosk-token",
-	}
-	for key, value := range extra {
-		env[key] = value
-	}
-
-	return laraveltest.Env(env)
-}
 
 func assertSetup(res *webtest.Response, status string, kioskID any) {
 	res.AssertOK().AssertInertia("Kiosk").AssertInertiaMatches(func(props *webtest.JSON) {
