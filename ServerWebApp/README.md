@@ -68,6 +68,14 @@ Send one JPEG or PNG up to 10 MiB per request to `POST /api/v1/photos` over HTTP
 
 A successful upload or retry returns HTTP 200 with the photo record in `data`. Missing or invalid tokens return 401. A kiosk without an active assignment for the requested event receives 403. Reusing a photo UUID from a different event returns 409.
 
+## Public event gallery
+
+`GET /events/{event}` takes a numeric event ID and returns JSON. Anyone with the ID can view the event's photos. The gallery URL has no signature or expiry. A missing event returns 404.
+
+The response contains `id`, `name`, `photos` and `next_page_url`. Each photo contains `id`, `captured_at` and a temporary `url` valid for 15 minutes. Reload the relevant page to obtain fresh URLs.
+
+Each page contains up to 20 photos, newest capture first. Higher IDs come first when capture times match. For Load More, follow `next_page_url` as returned and append the results. An empty string marks the last page.
+
 ## About Laravel
 
 Laravel for Go is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
