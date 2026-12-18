@@ -39,6 +39,17 @@ export const COPY = {
     reference: 'YOUR CODE',
 } as const;
 
+export const BLOCKED = {
+    title: 'Needs configuration, please contact owner.',
+    reason: {
+        unregistered: 'This kiosk has no valid token.',
+        unconfigured: 'This kiosk is not attached to an event yet.',
+        offline: 'Can’t reach the server. Trying again…',
+    },
+} as const;
+
+export const SETUP_RETRY_MS = 15_000;
+
 export const TIMING = {
     ballAway: 0.52,
     sensorLine: 0.45,
