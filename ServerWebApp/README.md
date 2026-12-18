@@ -28,6 +28,38 @@ After applying migrations, run `laravel admin:create` and follow the prompts to 
 
 User email addresses must be unique regardless of case. The migration checks existing rows and stops with the conflicting email and user IDs if it finds duplicates; resolve those accounts before rerunning migrations. It blocks writes to `users` during the check and index creation, and preserves existing email casing.
 
+## Server QA
+
+[Server QA](../.github/workflows/server-qa.yml) runs three reusable jobs on pull requests and pushes to `main`. To run the same checks locally, start in `ServerWebApp` with the Go version from `go.mod` and Node.js 26.
+
+**Tests** run the full suite in one job. CI uses a disposable PostgreSQL 18 service. Locally, point `DATABASE_URL` at a development PostgreSQL server with a role that can create databases. Laravel creates separate test databases automatically.
+
+```sh
+APP_ENV=testing FILESYSTEM_DISK=local go test ./...
+```
+
+**Go checks** fail if any tracked Go file needs formatting.
+
+```bash
+set -eo pipefail
+files=$(git ls-files -z -- '*.go' | xargs -0 -r gofmt -l)
+if [ -n "$files" ]; then
+  echo "$files"
+  exit 1
+fi
+go vet ./...
+go build ./...
+```
+
+**Frontend checks** use the committed npm lockfile.
+
+```sh
+npm ci
+npm run check
+npm run types:check
+npm run build
+```
+
 ## About Laravel
 
 Laravel for Go is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
