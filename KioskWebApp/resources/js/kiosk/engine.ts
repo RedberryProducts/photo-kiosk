@@ -25,7 +25,6 @@ import {
     strip,
     stripSize,
     tape,
-    validRoast,
     YELLOW,
 } from './draw';
 
@@ -261,17 +260,10 @@ export class Kiosk {
 
     private lockPacket(s: Session) {
         s.roast.abort('locked');
-        const candidates = [s.written, fallbackFor(s.turn)];
-        for (const packet of candidates) {
-            if (!packet) continue;
-            const paint = packet === s.written || validRoast(packet) ? prepareRoast(this.ctx, packet) : null;
-            if (paint) {
-                s.packet = packet;
-                s.paint = paint;
-                this.recent = [...this.recent, packet.setup].slice(-AVOID_LIMIT);
-                return;
-            }
-        }
+        const packet = s.written ?? fallbackFor(s.turn);
+        s.packet = packet;
+        s.paint = prepareRoast(this.ctx, packet);
+        this.recent = [...this.recent, packet.setup].slice(-AVOID_LIMIT);
     }
 
     private pickTarget(s: Session) {
