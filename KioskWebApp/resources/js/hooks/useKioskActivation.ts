@@ -17,22 +17,15 @@ export function useKioskActivation({ status, kiosk_id: kioskId }: KioskSetup) {
             return;
         }
 
-        const name = `kiosk.${kioskId}`;
-        let joined = false;
-        echo()
-            .private(name)
-            .subscribed(() => {
-                if (joined) recheck();
-                joined = true;
-            })
-            .listen('.kiosk.assigned', recheck);
+        const name = `kiosk.${kioskId}.activation`;
+        echo().private(name).subscribed(recheck).listen('.kiosk.assigned', recheck);
 
         return () => echo().leave(name);
     }, [kioskId]);
 
     useEffect(() => {
         if (status !== 'offline') return;
-        const retry = setTimeout(recheck, SETUP_RETRY_MS);
-        return () => clearTimeout(retry);
+        const retry = setInterval(recheck, SETUP_RETRY_MS);
+        return () => clearInterval(retry);
     }, [status]);
 }

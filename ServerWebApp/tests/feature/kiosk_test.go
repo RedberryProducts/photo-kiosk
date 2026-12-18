@@ -70,6 +70,28 @@ func TestAKioskCanOnlySubscribeToItsOwnChannel(t *testing.T) {
 	subscribe(other).AssertForbidden()
 }
 
+func TestAKioskCanJoinItsActivationChannelButNotAnothers(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"BROADCAST_CONNECTION": "reverb",
+		"REVERB_APP_ID":        "test",
+		"REVERB_APP_KEY":       "test-key",
+		"REVERB_APP_SECRET":    "test-secret",
+	}))
+	mine := createKiosk(t, client, "Entrance", kioskToken)
+	other := createKiosk(t, client, "Bar", "other-token")
+
+	subscribe := func(channel string) *webtest.Response {
+		return client.WithToken(kioskToken).PostJSON("/api/v1/kiosk/subscription", map[string]string{
+			"socket_id":    "1234.5678",
+			"channel_name": channel,
+		})
+	}
+
+	subscribe(fmt.Sprintf("private-kiosk.%d.activation", mine.ID)).AssertOK().AssertJSONStructure([]string{"auth"})
+	subscribe(fmt.Sprintf("private-kiosk.%d.activation", other.ID)).AssertForbidden()
+	subscribe(fmt.Sprintf("private-kiosk.%d.other", mine.ID)).AssertForbidden()
+}
+
 func createUser(client *laraveltest.Client, admin bool) models.User {
 	return client.Create(factories.User, func(user *models.User) { user.IsAdmin = admin })
 }
@@ -131,7 +153,7 @@ func TestAttachingAKioskToAnEventTellsTheKiosk(t *testing.T) {
 	client.AssertDatabaseHas("kiosks", db.Values{"id": kiosk.ID, "event_id": 7})
 	client.WithToken(kioskToken).GetJSON("/api/v1/kiosk/me").AssertOK().AssertJSONPath("event_id", float64(7))
 	broadcasts.AssertBroadcasted(func(_ events.KioskAssigned, b broadcasttest.Broadcast) bool {
-		return b.Channels[0] == broadcast.Private(fmt.Sprintf("kiosk.%d", kiosk.ID)) &&
+		return b.Channels[0] == broadcast.Private(fmt.Sprintf("kiosk.%d.activation", kiosk.ID)) &&
 			b.Payload()["event_id"] == float64(7)
 	})
 }

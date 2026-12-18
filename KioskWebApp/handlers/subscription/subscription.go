@@ -1,6 +1,9 @@
 package subscription
 
 import (
+	"net/http"
+	"regexp"
+
 	"go.laravel.com/httpclient"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -8,6 +11,8 @@ import (
 
 	"app/services"
 )
+
+var activationChannel = regexp.MustCompile(`^private-kiosk\.\d+\.activation$`)
 
 type form struct {
 	SocketID    string `json:"socket_id"`
@@ -29,6 +34,10 @@ func Store(r *web.Request) *web.Response {
 	input, err := r.Validate[form]()
 	if err != nil {
 		return web.Fail(err)
+	}
+
+	if !activationChannel.MatchString(input.ChannelName) {
+		return web.Abort(http.StatusForbidden)
 	}
 
 	server := services.From(r).Server

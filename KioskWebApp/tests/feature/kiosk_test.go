@@ -81,12 +81,12 @@ func TestTheBoothJoinsItsChannelThroughTheServer(t *testing.T) {
 
 	client.PostJSON("/api/kiosk/subscription", map[string]string{
 		"socket_id":    "1234.5678",
-		"channel_name": "private-kiosk.2",
+		"channel_name": "private-kiosk.2.activation",
 	}).AssertOK().AssertJSONPath("auth", "key:signature")
 
 	server.AssertSent(func(r *httpclienttest.Request) bool {
 		return r.Header.Get("Authorization") == "Bearer kiosk-token" &&
-			r.Data()["channel_name"] == "private-kiosk.2"
+			r.Data()["channel_name"] == "private-kiosk.2.activation"
 	})
 }
 
@@ -97,7 +97,7 @@ func TestTheBoothJoinsWithPushersFormEncodedRequest(t *testing.T) {
 
 	client.Post("/api/kiosk/subscription", url.Values{
 		"socket_id":    {"1234.5678"},
-		"channel_name": {"private-kiosk.2"},
+		"channel_name": {"private-kiosk.2.activation"},
 	}).AssertOK().AssertJSONPath("auth", "key:signature")
 }
 
@@ -107,8 +107,22 @@ func TestTheBoothCannotJoinAChannelTheServerRefuses(t *testing.T) {
 
 	client.PostJSON("/api/kiosk/subscription", map[string]string{
 		"socket_id":    "1234.5678",
-		"channel_name": "private-kiosk.3",
+		"channel_name": "private-kiosk.3.activation",
 	}).AssertForbidden()
+}
+
+func TestTheBoothCannotJoinTheTerminalChannel(t *testing.T) {
+	client := tests.New(t, kioskEnv(nil))
+	server := httpclienttest.New(client)
+
+	for _, channel := range []string{"private-kiosk.2", "private-kiosk.2.shell", "private-other.2.activation", "presence-kiosk.2.activation"} {
+		client.PostJSON("/api/kiosk/subscription", map[string]string{
+			"socket_id":    "1234.5678",
+			"channel_name": channel,
+		}).AssertForbidden()
+	}
+
+	server.AssertNothingSent()
 }
 
 func TestTheKioskFlowPreviewRenders(t *testing.T) {

@@ -1,9 +1,9 @@
 package events
 
 import (
-	"fmt"
-
 	"go.laravel.com/broadcast"
+
+	"app/handlers/kiosk"
 )
 
 type KioskAssigned struct {
@@ -12,7 +12,7 @@ type KioskAssigned struct {
 }
 
 func (e KioskAssigned) BroadcastOn() []broadcast.Channel {
-	return []broadcast.Channel{broadcast.Private(fmt.Sprintf("kiosk.%d", e.KioskID))}
+	return []broadcast.Channel{broadcast.Private(kiosk.ActivationChannel(e.KioskID))}
 }
 
 func (KioskAssigned) BroadcastAs() string {
