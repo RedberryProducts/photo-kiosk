@@ -33,5 +33,11 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.JSON(event)
+	gallery, err := buildGalleryEvent(r, event)
+
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(gallery)
 }
