@@ -13,20 +13,21 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	photo, err := model.Query[models.Photo]().
+	paginator, err := model.Query[models.Photo]().
 		WhereEq("event_id", event.ID).
 		OrderByDesc("captured_at").
-		OrderByDesc("id").
-		Limit(20).
-		Get(r)
+		OrderByDesc("id").CursorPaginate(r, r.Page(20))
+
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	gallery, err := buildGalleryEvent(r, event, photo)
+	gallery, err := buildGalleryEvent(r, event, paginator.Items())
 	if err != nil {
 		return web.Fail(err)
 	}
+
+	gallery.NextPageURL = paginator.NextPageURL()
 
 	return web.JSON(gallery)
 }
