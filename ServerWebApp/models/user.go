@@ -54,3 +54,12 @@ func CurrentUser(ctx context.Context) *User {
 func AccessAdmin(_ context.Context, user *User) error {
 	return auth.Allow(user.IsAdmin)
 }
+
+func DeleteAdmin(targetID int64) auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		if user.ID == targetID {
+			return auth.Deny("You cannot delete your own account.")
+		}
+		return nil
+	}
+}
