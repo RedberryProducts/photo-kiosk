@@ -1,5 +1,5 @@
 import { Form, usePage } from '@inertiajs/react';
-import { Copy, Monitor, Plus } from 'lucide-react';
+import { Copy, Monitor, Plus, Terminal } from 'lucide-react';
 import { useState } from 'react';
 import {
     EmptyState,
@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AdminLayout from '@/layouts/AdminLayout';
+import { Session } from '@/terminal/Session';
 import { type Assignment, type Kiosk, displayDate } from '@/types/admin';
 
 function KioskToken({ token }: { token: string }) {
@@ -56,6 +57,7 @@ function KioskToken({ token }: { token: string }) {
 
 export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null; assignments: Assignment[] | null }) {
     const { flash } = usePage();
+    const [terminalKiosk, setTerminalKiosk] = useState<Kiosk | null>(null);
     const token = flash.kiosk_token;
     const byKiosk = new Map(assignments?.map((assignment) => [assignment.kiosk_id, assignment]));
 
@@ -105,18 +107,32 @@ export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null
                                         />
                                         {kiosk.name}
                                     </div>
-                                    <span className="grid gap-1 text-sm text-[var(--admin-muted)] sm:text-right">
-                                        {assignment?.event ? (
-                                            <>
-                                                <PanelLink href={`/admin/events/${assignment.event_id}`}>
-                                                    {assignment.event.name}
-                                                </PanelLink>
-                                                <span>Expires {displayDate(assignment.expires_at)}</span>
-                                            </>
-                                        ) : (
-                                            'Unassigned'
-                                        )}
-                                    </span>
+                                    <div className="flex flex-wrap items-center gap-4">
+                                        <span className="grid gap-1 text-sm text-[var(--admin-muted)] sm:text-right">
+                                            {assignment?.event ? (
+                                                <>
+                                                    <PanelLink href={`/admin/events/${assignment.event_id}`}>
+                                                        {assignment.event.name}
+                                                    </PanelLink>
+                                                    <span>Expires {displayDate(assignment.expires_at)}</span>
+                                                </>
+                                            ) : (
+                                                'Unassigned'
+                                            )}
+                                        </span>
+                                        <Button
+                                            aria-expanded={terminalKiosk?.id === kiosk.id}
+                                            aria-label={`Terminal for ${kiosk.name}`}
+                                            onClick={() =>
+                                                setTerminalKiosk((open) => (open?.id === kiosk.id ? null : kiosk))
+                                            }
+                                            size="sm"
+                                            type="button"
+                                            variant="outline"
+                                        >
+                                            <Terminal aria-hidden="true" /> Terminal
+                                        </Button>
+                                    </div>
                                 </li>
                             );
                         })}
@@ -125,6 +141,11 @@ export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null
                     <EmptyState>No kiosks have been registered.</EmptyState>
                 )}
             </Panel>
+            {terminalKiosk && (
+                <div className="pb-[60vh]">
+                    <Session key={terminalKiosk.id} kiosk={terminalKiosk} onClose={() => setTerminalKiosk(null)} />
+                </div>
+            )}
         </AdminLayout>
     );
 }

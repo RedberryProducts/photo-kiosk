@@ -1,6 +1,7 @@
 package models
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"time"
@@ -14,7 +15,11 @@ type Kiosk struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-func KioskTokenHash(token string) string {
+func NewKioskToken() string {
+	return "pk_" + rand.Text() + rand.Text()
+}
+
+func HashKioskToken(token string) string {
 	hash := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(hash[:])
 }

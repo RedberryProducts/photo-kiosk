@@ -1,8 +1,6 @@
 package kiosks
 
 import (
-	"crypto/rand"
-
 	"go.laravel.com/date"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -41,8 +39,8 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	token := "pk_" + rand.Text() + rand.Text()
-	kiosk := models.Kiosk{Name: form.Name, TokenHash: models.KioskTokenHash(token)}
+	token := models.NewKioskToken()
+	kiosk := models.Kiosk{Name: form.Name, TokenHash: models.HashKioskToken(token)}
 	if err := model.Create(r, &kiosk); err != nil {
 		return web.Fail(err)
 	}

@@ -7,16 +7,16 @@ import (
 	"go.laravel.com/schema"
 )
 
-func createKiosksAndEvents(ctx context.Context) error {
-	if err := schema.Create(ctx, "kiosks", func(table *schema.Blueprint) {
-		table.ID()
-		table.String("name").Length(120)
-		table.String("token_hash").Length(64).Unique()
-		table.Timestamps()
-	}); err != nil {
+func createKiosksTableIfMissing(ctx context.Context) error {
+	// An earlier version of the admin-panel migration also created kiosks.
+	exists, err := schema.HasTable(ctx, "kiosks")
+	if err != nil || exists {
 		return err
 	}
+	return createKiosksTable(ctx)
+}
 
+func createKiosksAndEvents(ctx context.Context) error {
 	if err := schema.Create(ctx, "events", func(table *schema.Blueprint) {
 		table.ID()
 		table.String("name").Length(120)
