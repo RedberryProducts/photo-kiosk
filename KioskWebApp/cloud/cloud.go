@@ -3,6 +3,7 @@ package cloud
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -14,12 +15,21 @@ import (
 )
 
 const (
+	roastTimeout       = 5 * time.Second
 	uploadTimeout      = 20 * time.Second
 	leaderboardTimeout = 3 * time.Second
 )
 
 // ErrNotConfigured means the kiosk doesn't know its server, so it runs on its own.
 var ErrNotConfigured = errors.New("cloud: SERVER_URL, KIOSK_TOKEN or KIOSK_EVENT_ID is not set")
+
+var errNotConfigured = errors.New("cloud: SERVER_URL or KIOSK_TOKEN is not set")
+
+type Seed struct {
+	Theme string   `json:"theme"`
+	Cue   string   `json:"cue"`
+	Avoid []string `json:"avoid"`
+}
 
 type Client struct {
 	url     string
@@ -126,4 +136,24 @@ func (c *Client) Leaderboard(ctx context.Context, page Page) (Board, error) {
 
 func (c *Client) configured() bool {
 	return c.url != "" && c.token != "" && c.eventID != 0
+}
+
+func (c *Client) Roast(ctx context.Context, seed Seed) (json.RawMessage, error) {
+	if c.url == "" || c.token == "" {
+		return nil, errNotConfigured
+	}
+
+	res, err := httpclient.Token(c.token).
+		Timeout(roastTimeout).
+		AcceptJSON().
+		JSON(seed).
+		Post(ctx, c.url+"/api/v1/roasts")
+	if err != nil {
+		return nil, fmt.Errorf("cloud: requesting a roast: %w", err)
+	}
+	if err := res.EnsureSuccessful(); err != nil {
+		return nil, fmt.Errorf("cloud: requesting a roast: %w", err)
+	}
+
+	return json.RawMessage(res.Text()), nil
 }

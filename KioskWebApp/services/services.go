@@ -13,7 +13,7 @@ import (
 
 type Services struct {
 	Server Server
-	// Cloud sends photos to ServerWebApp and reads its leaderboard.
+	// Cloud talks to ServerWebApp: roasts, photos and the leaderboard.
 	Cloud *cloud.Client
 }
 

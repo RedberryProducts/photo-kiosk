@@ -6,6 +6,7 @@ ignore ./node_modules
 
 require (
 	github.com/yalue/onnxruntime_go v1.38.0
+	github.com/zendev-sh/goai v0.11.0
 	go.laravel.com v0.3.0
 	golang.org/x/image v0.49.0
 )
@@ -13,6 +14,7 @@ require (
 require (
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/coder/websocket v1.8.15 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/gertd/go-pluralize v0.2.1 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect

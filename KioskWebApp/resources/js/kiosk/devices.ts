@@ -1,4 +1,6 @@
 import type { RoastPacket } from './content';
+import type { Seed } from './roast';
+import { requestRoast } from './roast';
 import { fetchLeaderboard, uploadTurn } from './upload';
 
 export interface Delivery {
@@ -55,6 +57,7 @@ export interface Devices {
     deliver(delivery: Delivery, signal: AbortSignal): Promise<Delivered>;
     /** A page of the event's leaderboard, shown when a turn ends; null when there is none to show. */
     leaderboard(photos: string[], page: LeaderboardPage, signal: AbortSignal): Promise<Leaderboard | null>;
+    roast(seed: Seed, signal: AbortSignal): Promise<RoastPacket | null>;
     print(receipt: Receipt): PrintJob;
 }
 
@@ -95,6 +98,7 @@ export function simulatedDevices(sim: Simulation): Devices {
         async leaderboard(photos, page, signal) {
             return photos.length ? fetchLeaderboard(photos, page, signal) : null;
         },
+        roast: requestRoast,
         print() {
             if (!sim.printerOnline) {
                 const never = new Promise<void>(() => {});

@@ -83,7 +83,7 @@ func assertLeaderboard(t *testing.T, client *laraveltest.Client, want ...int64) 
 }
 
 func TestAGuestIsRecognizedAcrossPhotos(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	tests.FakeFaces(client,
 		[]faces.Face{clearFace(fingerprint(1))},
 		[]faces.Face{clearFace(fingerprint(0.9, 0.3)), clearFace(fingerprint(0, 1))},
@@ -98,7 +98,7 @@ func TestAGuestIsRecognizedAcrossPhotos(t *testing.T) {
 }
 
 func TestRecognizingAPhotoTwiceCountsItOnce(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	tests.FakeFaces(client, []faces.Face{clearFace(fingerprint(1))}, []faces.Face{clearFace(fingerprint(1))})
 	fields := photoUploadFields(client)
 
@@ -110,7 +110,7 @@ func TestRecognizingAPhotoTwiceCountsItOnce(t *testing.T) {
 }
 
 func TestTwoFacesInOnePhotoAreTwoGuests(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	tests.FakeFaces(client, []faces.Face{clearFace(fingerprint(1)), clearFace(fingerprint(1, 0.2))})
 
 	uploadPhotos(t, client, 1)
@@ -122,7 +122,7 @@ func TestTwoFacesInOnePhotoAreTwoGuests(t *testing.T) {
 }
 
 func TestAPoorFaceWaitsForItsGuest(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	blurry := faces.Face{Embedding: fingerprint(1, 0.3), Score: 0.9, Quality: "blurry"}
 	tests.FakeFaces(client, []faces.Face{blurry}, []faces.Face{clearFace(fingerprint(1))})
 
@@ -136,7 +136,7 @@ func TestAPoorFaceWaitsForItsGuest(t *testing.T) {
 }
 
 func TestTwoPoorFacesThatAgreeMakeAGuest(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	tests.FakeFaces(client,
 		[]faces.Face{{Embedding: fingerprint(1, 0.3), Score: 0.9, Quality: "blurry"}},
 		[]faces.Face{{Embedding: fingerprint(1, 0.35), Score: 0.9, Quality: "turned"}},
@@ -148,7 +148,7 @@ func TestTwoPoorFacesThatAgreeMakeAGuest(t *testing.T) {
 }
 
 func TestTwoPoorFacesOfDifferentPeopleKeepWaiting(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	tests.FakeFaces(client,
 		[]faces.Face{{Embedding: fingerprint(1), Score: 0.9, Quality: "blurry"}},
 		[]faces.Face{{Embedding: fingerprint(0, 1), Score: 0.9, Quality: "turned"}},
@@ -162,7 +162,7 @@ func TestTwoPoorFacesOfDifferentPeopleKeepWaiting(t *testing.T) {
 }
 
 func TestTwoGuestsWhoProveToBeOnePersonAreMerged(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	tests.FakeFaces(client,
 		[]faces.Face{clearFace(fingerprint(1))},
 		[]faces.Face{clearFace(fingerprint(0, 1))},
@@ -182,7 +182,7 @@ func TestTwoGuestsWhoProveToBeOnePersonAreMerged(t *testing.T) {
 }
 
 func TestTheKioskGetsTheTopFiveAndTheGuestsOfItsTurn(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	var photos [][]faces.Face
 	for i := range 6 {
 		// Guest i+1 is in 6-i photos, so guest 6 is sixth...
@@ -210,7 +210,7 @@ func TestTheKioskGetsTheTopFiveAndTheGuestsOfItsTurn(t *testing.T) {
 }
 
 func TestOfTiedGuestsTheOnePhotographedLastRanksHigher(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	tests.FakeFaces(client,
 		[]faces.Face{clearFace(fingerprint(1))},
 		[]faces.Face{clearFace(fingerprint(0, 1))},
@@ -224,7 +224,7 @@ func TestOfTiedGuestsTheOnePhotographedLastRanksHigher(t *testing.T) {
 }
 
 func TestTheKioskPagesThroughTheWholeLeaderboard(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	var photos [][]faces.Face
 	for i := range 12 {
 		embedding := make([]float64, i+1)
@@ -242,7 +242,7 @@ func TestTheKioskPagesThroughTheWholeLeaderboard(t *testing.T) {
 }
 
 func TestTheLeaderboardIgnoresPhotoIDsItDoesNotKnow(t *testing.T) {
-	client := tests.New(t)
+	client := asKiosk(t)
 
 	client.GetJSON("/api/v1/events/7/leaderboard?photos=not-a-uuid,"+uuid.NewV4().String()).AssertOK().
 		AssertJSONCount("in_photos", 0)
@@ -254,8 +254,14 @@ func TestAnyoneCanSeeTheLeaderboard(t *testing.T) {
 	client.Get("/events/7/leaderboard").AssertOK().AssertInertia("Leaderboard")
 }
 
+func TestOnlyKiosksReadTheLeaderboardAPI(t *testing.T) {
+	client := tests.New(t)
+
+	client.GetJSON("/api/v1/events/7/leaderboard").AssertUnauthorized()
+}
+
 func TestAGuestCountsOncePerPhotoTheyAreIn(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	me := clearFace(fingerprint(1))
 	// A turn where the guest stepped out of the second photo, then a turn they are in both photos of...
 	tests.FakeFaces(client, []faces.Face{me}, nil, []faces.Face{me}, []faces.Face{me})
@@ -268,7 +274,7 @@ func TestAGuestCountsOncePerPhotoTheyAreIn(t *testing.T) {
 }
 
 func TestTheKioskLearnsWhichOfItsPhotosAreStillWaiting(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk(), laraveltest.Env(map[string]string{"QUEUE_CONNECTION": "database"}))
+	client := asKiosk(t, laraveltest.FakeDisk(), laraveltest.Env(map[string]string{"QUEUE_CONNECTION": "database"}))
 	fields := photoUploadFields(client)
 	client.Upload(photoUploadPath, fields, webtest.FakeImage("photo", "photo.png", 64, 48)).AssertOK()
 	path := "/api/v1/events/7/leaderboard?photos=" + fields.Get("client_photo_id")
@@ -287,7 +293,7 @@ func TestTheKioskLearnsWhichOfItsPhotosAreStillWaiting(t *testing.T) {
 }
 
 func TestAPhotoKeptOffTheLeaderboardIsNotRecognized(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	me := clearFace(fingerprint(1))
 	tests.FakeFaces(client, []faces.Face{me}, []faces.Face{me})
 	fields := photoUploadFields(client)
@@ -325,7 +331,7 @@ func hugePNG() []byte {
 }
 
 func TestAPhotoTooBigToDecodeIsSkipped(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	tests.FakeFaces(client, []faces.Face{clearFace(fingerprint(1))})
 	fields := photoUploadFields(client)
 
@@ -339,7 +345,7 @@ func TestAPhotoTooBigToDecodeIsSkipped(t *testing.T) {
 }
 
 func TestOfTiedGuestsTheOneCapturedLastRanksHigher(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	tests.FakeFaces(client,
 		[]faces.Face{clearFace(fingerprint(1))},
 		[]faces.Face{clearFace(fingerprint(0, 1))},
@@ -356,7 +362,7 @@ func TestOfTiedGuestsTheOneCapturedLastRanksHigher(t *testing.T) {
 }
 
 func TestAPoorFaceJoinsANewGuestBeforePairingWithAnother(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	tests.FakeFaces(client,
 		[]faces.Face{{Embedding: fingerprint(1, 0.3), Score: 0.9, Quality: "blurry"}},
 		[]faces.Face{clearFace(fingerprint(1)), {Embedding: fingerprint(1, 0.6), Score: 0.9, Quality: "turned"}},
@@ -371,7 +377,7 @@ func TestAPoorFaceJoinsANewGuestBeforePairingWithAnother(t *testing.T) {
 }
 
 func TestOneBridgingPhotoMergesEveryDuplicate(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	tests.FakeFaces(client,
 		[]faces.Face{clearFace(fingerprint(1))},
 		[]faces.Face{clearFace(fingerprint(0, 1))},
