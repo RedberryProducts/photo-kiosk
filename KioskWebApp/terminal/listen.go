@@ -1,0 +1,174 @@
+// Package terminal connects this kiosk to the server and serves the web terminal's shell.
+package terminal
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"sync"
+	"time"
+
+	"go.laravel.com/httpclient"
+	"golang.org/x/net/websocket"
+
+	"app/services"
+)
+
+// frame is one Pusher protocol message. Reverb sends Data as a JSON string holding JSON.
+type frame struct {
+	Event   string          `json:"event"`
+	Channel string          `json:"channel,omitempty"`
+	Data    json.RawMessage `json:"data,omitempty"`
+}
+
+// decode reads a frame's data whether it arrived as an object or as a string holding one.
+func (f frame) decode(into any) error {
+	data := f.Data
+	var text string
+	if json.Unmarshal(data, &text) == nil {
+		data = json.RawMessage(text)
+	}
+
+	return json.Unmarshal(data, into)
+}
+
+type identity struct {
+	KioskID int64 `json:"kiosk_id"`
+}
+
+type grant struct {
+	Auth string `json:"auth"`
+}
+
+// Listen connects to the server, subscribes to this kiosk's channel and serves the web terminal on it.
+// It returns when the connection drops or ctx ends; the caller decides whether to connect again.
+func Listen(ctx context.Context, ready func(kioskID int64)) error {
+	server := services.From(ctx).Server
+	if server.URL == "" || server.Token == "" {
+		return errors.New("set SERVER_URL and KIOSK_TOKEN in .env")
+	}
+
+	me, err := httpclient.Token(server.Token).GetJSON[identity](ctx, server.URL+"/api/v1/kiosk/me")
+	if err != nil {
+		return fmt.Errorf("the server did not accept this kiosk's token: %w", err)
+	}
+	channel := "private-kiosk." + strconv.FormatInt(me.KioskID, 10)
+
+	config, err := websocket.NewConfig(server.Socket, server.URL)
+	if err != nil {
+		return err
+	}
+	conn, err := config.DialContext(ctx)
+	if err != nil {
+		return fmt.Errorf("could not reach Reverb: %w", err)
+	}
+	defer conn.Close()
+
+	// Closing the connection is the only way to interrupt a blocked read.
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+
+	var writing sync.Mutex
+	send := func(f frame) error {
+		writing.Lock()
+		defer writing.Unlock()
+
+		return websocket.JSON.Send(conn, f)
+	}
+
+	shell := newReverbShell(ctx, func(event string, payload shellPayload) error {
+		data, _ := json.Marshal(payload)
+
+		return send(frame{Event: event, Channel: channel, Data: data})
+	})
+	defer shell.shutdown()
+
+	silence := 30 * time.Second
+	for {
+		// Twice the ping interval without a word means the connection is dead.
+		conn.SetReadDeadline(time.Now().Add(2*silence + 5*time.Second))
+
+		var in frame
+		if err := websocket.JSON.Receive(conn, &in); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+
+			return fmt.Errorf("connection lost: %w", err)
+		}
+
+		switch in.Event {
+		case "pusher:connection_established":
+			var hello struct {
+				SocketID        string `json:"socket_id"`
+				ActivityTimeout int    `json:"activity_timeout"`
+			}
+			if err := in.decode(&hello); err != nil {
+				return err
+			}
+			if hello.ActivityTimeout > 0 {
+				silence = time.Duration(hello.ActivityTimeout) * time.Second
+			}
+
+			auth, err := authorize(ctx, server, hello.SocketID, channel)
+			if err != nil {
+				return err
+			}
+			data, _ := json.Marshal(map[string]string{"channel": channel, "auth": auth})
+			if err := send(frame{Event: "pusher:subscribe", Data: data}); err != nil {
+				return err
+			}
+
+			go keepAlive(ctx, silence, func() error { return send(frame{Event: "pusher:ping"}) })
+
+		case "pusher_internal:subscription_succeeded":
+			ready(me.KioskID)
+
+		case "pusher:ping":
+			if err := send(frame{Event: "pusher:pong"}); err != nil {
+				return err
+			}
+
+		case "pusher:error", "pusher:subscription_error":
+			return fmt.Errorf("reverb refused the connection: %s", in.Data)
+
+		case shellInput, shellResize, shellPing, shellClose:
+			var payload shellPayload
+			if err := in.decode(&payload); err != nil {
+				continue
+			}
+			shell.handle(in.Event, payload)
+		}
+	}
+}
+
+// authorize asks the server to sign this socket's subscription to the kiosk's own channel.
+func authorize(ctx context.Context, server services.Server, socketID, channel string) (string, error) {
+	grant, err := httpclient.Token(server.Token).
+		JSON(map[string]string{"socket_id": socketID, "channel_name": channel}).
+		PostJSON[grant](ctx, server.URL+"/api/v1/kiosk/subscription")
+	if err != nil {
+		return "", fmt.Errorf("the server refused the subscription: %w", err)
+	}
+
+	return grant.Auth, nil
+}
+
+// keepAlive pings so both sides notice a dead connection; a failed ping ends with the read loop's own error.
+func keepAlive(ctx context.Context, every time.Duration, ping func() error) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if ping() != nil {
+				return
+			}
+		}
+	}
+}
