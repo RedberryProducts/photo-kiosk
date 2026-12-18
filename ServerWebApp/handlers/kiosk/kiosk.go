@@ -57,3 +57,7 @@ func Show(r *web.Request) *web.Response {
 func Channel(kioskID int64) string {
 	return "kiosk." + strconv.FormatInt(kioskID, 10)
 }
+
+func ActivationChannel(kioskID int64) string {
+	return Channel(kioskID) + ".activation"
+}

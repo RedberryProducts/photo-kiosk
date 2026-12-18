@@ -2,23 +2,42 @@ import { Head } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { useAutoReplay } from '@/hooks/useAutoReplay';
+import { BlockedScreen } from '@/components/kiosk/BlockedScreen';
 import { BoothMessage } from '@/components/kiosk/BoothMessage';
 import { ClickBursts } from '@/components/kiosk/ClickBursts';
 import { PanelButton } from '@/components/kiosk/PanelButton';
 import { ToggleList } from '@/components/kiosk/ToggleList';
 import { useDeveloperHandle } from '@/hooks/useDeveloperHandle';
 import { useFlowControls } from '@/hooks/useFlowControls';
+import { useKioskActivation } from '@/hooks/useKioskActivation';
 import { useKioskEngine } from '@/hooks/useKioskEngine';
 import { useKioskKeys } from '@/hooks/useKioskKeys';
 import { useKioskMoment } from '@/hooks/useKioskMoment';
 import { useSimulation } from '@/hooks/useSimulation';
 import { useStageTap } from '@/hooks/useStageTap';
 import { useToggleKey } from '@/hooks/useToggleKey';
+import type { KioskSetup } from '@/kiosk/setup';
+import { isBlocked } from '@/kiosk/setup';
 import { readKioskQuery, SENSOR_BANDS } from '@/kiosk/simulation';
 
 const PANEL_KEY = 'd';
 
-export default function Kiosk() {
+export default function Kiosk({ setup }: { setup: KioskSetup }) {
+    useKioskActivation(setup);
+
+    if (isBlocked(setup)) {
+        return (
+            <>
+                <Head title="Wrecking Ball" />
+                <BlockedScreen setup={setup} />
+            </>
+        );
+    }
+
+    return <Booth />;
+}
+
+function Booth() {
     const [query] = useState(() => readKioskQuery(typeof location === 'undefined' ? '' : location.search));
     const controls = useSimulation(query.simulation);
     const { canvasRef, engine, assets, status } = useKioskEngine({

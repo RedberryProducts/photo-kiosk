@@ -5,12 +5,15 @@ import (
 	"net/url"
 	"testing"
 
+	"go.laravel.com/broadcast"
+	"go.laravel.com/broadcasttest"
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/webtest"
 
 	"app/database/factories"
+	"app/events"
 	"app/models"
 	"app/tests"
 )
@@ -67,6 +70,28 @@ func TestAKioskCanOnlySubscribeToItsOwnChannel(t *testing.T) {
 	subscribe(other).AssertForbidden()
 }
 
+func TestAKioskCanJoinItsActivationChannelButNotAnothers(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"BROADCAST_CONNECTION": "reverb",
+		"REVERB_APP_ID":        "test",
+		"REVERB_APP_KEY":       "test-key",
+		"REVERB_APP_SECRET":    "test-secret",
+	}))
+	mine := createKiosk(t, client, "Entrance", kioskToken)
+	other := createKiosk(t, client, "Bar", "other-token")
+
+	subscribe := func(channel string) *webtest.Response {
+		return client.WithToken(kioskToken).PostJSON("/api/v1/kiosk/subscription", map[string]string{
+			"socket_id":    "1234.5678",
+			"channel_name": channel,
+		})
+	}
+
+	subscribe(fmt.Sprintf("private-kiosk.%d.activation", mine.ID)).AssertOK().AssertJSONStructure([]string{"auth"})
+	subscribe(fmt.Sprintf("private-kiosk.%d.activation", other.ID)).AssertForbidden()
+	subscribe(fmt.Sprintf("private-kiosk.%d.other", mine.ID)).AssertForbidden()
+}
+
 func createUser(client *laraveltest.Client, admin bool) models.User {
 	return client.Create(factories.User, func(user *models.User) { user.IsAdmin = admin })
 }
@@ -116,4 +141,56 @@ func TestAnAdminAddsAKioskAndSeesItsTokenOnce(t *testing.T) {
 	client.AssertDatabaseHas("kiosks", db.Values{"name": "Entrance"})
 
 	client.Post("/admin/kiosks", url.Values{"name": {""}}).AssertInvalid("name")
+}
+
+func TestAttachingAKioskToAnEventTellsTheKiosk(t *testing.T) {
+	client := tests.New(t)
+	broadcasts := broadcasttest.New(client)
+	kiosk := createKiosk(t, client, "Entrance", kioskToken)
+
+	client.Command(fmt.Sprintf("kiosk:assign %d 7", kiosk.ID)).AssertSuccessful()
+
+	client.AssertDatabaseHas("kiosks", db.Values{"id": kiosk.ID, "event_id": 7})
+	client.WithToken(kioskToken).GetJSON("/api/v1/kiosk/me").AssertOK().AssertJSONPath("event_id", float64(7))
+	broadcasts.AssertBroadcasted(func(_ events.KioskAssigned, b broadcasttest.Broadcast) bool {
+		return b.Channels[0] == broadcast.Private(fmt.Sprintf("kiosk.%d.activation", kiosk.ID)) &&
+			b.Payload()["event_id"] == float64(7)
+	})
+}
+
+func TestDetachingAKioskBlocksItAgain(t *testing.T) {
+	client := tests.New(t)
+	kiosk := createKiosk(t, client, "Entrance", kioskToken)
+	client.Command(fmt.Sprintf("kiosk:assign %d 7", kiosk.ID)).AssertSuccessful()
+	broadcasts := broadcasttest.New(client)
+
+	client.Command(fmt.Sprintf("kiosk:assign %d", kiosk.ID)).AssertSuccessful()
+
+	client.AssertDatabaseHas("kiosks", db.Values{"id": kiosk.ID, "event_id": nil})
+	broadcasts.AssertBroadcasted(func(_ events.KioskAssigned, b broadcasttest.Broadcast) bool {
+		return b.Payload()["event_id"] == nil
+	})
+}
+
+func TestAKioskCannotBeAttachedToAnEventThatCannotExist(t *testing.T) {
+	client := tests.New(t)
+	broadcasts := broadcasttest.New(client)
+	kiosk := createKiosk(t, client, "Entrance", kioskToken)
+
+	for _, id := range []string{"0", "-3"} {
+		client.CommandArgs([]string{"kiosk:assign", fmt.Sprint(kiosk.ID), "--", id}).AssertFailed()
+	}
+
+	client.AssertDatabaseHas("kiosks", db.Values{"id": kiosk.ID, "event_id": nil})
+	broadcasts.AssertNothingBroadcasted()
+}
+
+func TestRegisteringAKioskPrintsATokenThatWorks(t *testing.T) {
+	client := tests.New(t)
+
+	client.Command("kiosk:register Main entrance").
+		AssertSuccessful().
+		AssertOutputContains("KIOSK_TOKEN=")
+
+	client.AssertDatabaseHas("kiosks", db.Values{"name": "Main entrance"})
 }

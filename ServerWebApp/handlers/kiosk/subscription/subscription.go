@@ -25,15 +25,21 @@ func (f *form) Rules() validation.Rules {
 }
 
 // Store stands in for POST /broadcasting/auth, which sits behind CSRF and a browser session.
-// A kiosk may only ever get a grant for its own channel.
+// A kiosk may only ever get a grant for its own channels.
 func Store(r *web.Request) *web.Response {
 	input, err := r.Validate[form]()
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	channel := kiosk.Channel(kiosk.Current(r).ID)
-	if input.ChannelName != "private-"+channel {
+	id := kiosk.Current(r).ID
+	var channel string
+	switch input.ChannelName {
+	case "private-" + kiosk.Channel(id):
+		channel = kiosk.Channel(id)
+	case "private-" + kiosk.ActivationChannel(id):
+		channel = kiosk.ActivationChannel(id)
+	default:
 		return web.Abort(http.StatusForbidden)
 	}
 	if err := broadcast.ValidateSocket(input.SocketID); err != nil {
