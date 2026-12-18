@@ -22,6 +22,9 @@ const PING_EVERY = 5000;
 // How long the kiosk gets to answer before the page says it is not there.
 const ANSWER_WITHIN = 4000;
 
+// The kiosk answers every ping, so this much silence means it has dropped off.
+const KIOSK_SILENCE = 3 * PING_EVERY;
+
 const encode = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const decode = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
 
@@ -33,6 +36,7 @@ export function connectReverb(kioskId: number, handlers: Handlers): Transport {
 
     let ended = false;
     let answered = false;
+    let heard = 0;
     let ping: ReturnType<typeof setInterval> | undefined;
     let waiting: ReturnType<typeof setTimeout> | undefined;
 
@@ -49,7 +53,16 @@ export function connectReverb(kioskId: number, handlers: Handlers): Transport {
     channel
         .subscribed(() => {
             handlers.onOpen();
-            ping = setInterval(() => channel.whisper('shell.ping', {}), PING_EVERY);
+            heard = Date.now();
+            ping = setInterval(() => {
+                if (Date.now() - heard > KIOSK_SILENCE) {
+                    handlers.onOutput(new TextEncoder().encode('\r\nKiosk stopped answering.\r\n'));
+                    end();
+
+                    return;
+                }
+                channel.whisper('shell.ping', {});
+            }, PING_EVERY);
             waiting = setTimeout(() => {
                 if (!answered) {
                     handlers.onOutput(new TextEncoder().encode('Kiosk is not connected.\r\n'));
@@ -60,17 +73,29 @@ export function connectReverb(kioskId: number, handlers: Handlers): Transport {
         .error(end)
         .listenForWhisper('shell.output', (event: { d: string }) => {
             answered = true;
+            heard = Date.now();
             handlers.onOutput(decode(event.d));
+        })
+        .listenForWhisper('shell.pong', () => {
+            heard = Date.now();
         })
         .listenForWhisper('shell.exit', end);
 
     return {
+        // Once the session has ended nothing is sent: a resize would start a new shell nobody is watching.
         input: (bytes) => {
+            if (ended) {
+                return;
+            }
             for (let at = 0; at < bytes.length; at += INPUT_CHUNK) {
                 channel.whisper('shell.input', { d: encode(bytes.subarray(at, at + INPUT_CHUNK)) });
             }
         },
-        resize: (cols, rows) => channel.whisper('shell.resize', { cols, rows }),
+        resize: (cols, rows) => {
+            if (!ended) {
+                channel.whisper('shell.resize', { cols, rows });
+            }
+        },
         close: () => {
             ended = true;
             clearInterval(ping);
