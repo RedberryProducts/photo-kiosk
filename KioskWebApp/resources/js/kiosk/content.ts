@@ -156,3 +156,8 @@ export const FALLBACKS: RoastPacket[] = [
         bright_side: 'You can laugh at yourself. That makes the edits worth it.',
     },
 ];
+
+const LOCAL_DEMO_GALLERY_URL = 'http://localhost:8001/photos/demo';
+
+export const DEMO_GALLERY_URL: string =
+    import.meta.env.VITE_GALLERY_URL || (import.meta.env.DEV ? LOCAL_DEMO_GALLERY_URL : '');

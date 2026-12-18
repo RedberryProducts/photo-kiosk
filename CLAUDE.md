@@ -35,13 +35,13 @@ The Go side is thin: `routes/web.go` serves two Inertia pages, `/` → `Kiosk` (
 - `kiosk/camera.ts` — `liveCamera()` (getUserMedia) or `demoCamera()` (stock photos from `public/wb/photos`).
 - `kiosk/devices.ts` — The `Devices` interface (alcohol sensor, gallery `deliver`, `print`). `simulatedDevices()` fakes the sensor and printer; gallery delivery is real on the booth page (`deliverSession`, see below). Real hardware integrations belong behind this interface.
 - `kiosk/assets.ts` — Loads images, fonts and sounds from `public/wb/`.
-- `kiosk/simulation.ts` — Reads URL query flags: `?camera=demo`, `?sensor=off`, `?printer=off`, `?gallery=demo` (fake gallery link instead of uploading), `?dev` (opens the dev panel with `d` and puts the engine on `window.kiosk`).
+- `kiosk/simulation.ts` — Reads URL query flags: `?camera=demo`, `?sensor=off`, `?printer=on` (the printer counts as offline unless this is set, since no real printer is wired up yet), `?gallery=demo` (demo gallery link instead of uploading), `?dev` (opens the dev panel with `d` and puts the engine on `window.kiosk`).
 
 ### Photo delivery
 
 After the second photo, the booth page (`/`) posts both photos and the on-screen roast (setup, beat and punchline, one per line) to the kiosk's own `POST /api/photo-sessions`. The Go handler (`handlers/photosessions`) relays it to the server with `KIOSK_TOKEN`, so the browser never sees the token: it reads the active event from `/api/v1/kiosk/me`, starts the session, uploads both photos at once, completes the session with the roast (cut to 500 characters) and returns the session's gallery URL for the QR code and the receipt. Every step is safe to retry with the same session id. Any failure answers `503` and the booth shows its gallery-failed screen; the timeouts in `cloud/cloud.go` keep the relay inside the booth's 8 s budget and may need tuning on event Wi-Fi.
 
-For real delivery, set `SERVER_URL` and `KIOSK_TOKEN` in `.env` and assign the kiosk to an active event on the server. Use `?gallery=demo` to keep the fake link without a server. The `/flow` page always uses the fake link, so its "Gallery delayed" scenario still works.
+For real delivery, set `SERVER_URL` and `KIOSK_TOKEN` in `.env` and assign the kiosk to an active event on the server. Use `?gallery=demo` to keep the demo gallery link (`VITE_GALLERY_URL`, `/photos/demo` on the server) without uploading. The `/flow` page always uses the demo link, so its "Gallery delayed" scenario still works.
 - `hooks/` — React wiring around the engine (`useKioskEngine` builds it; `useKioskKeys` maps keys `0`–`4` to sensor alcohol bands, Space/Enter to a tap and Escape to discard).
 
 Pages compose these hooks; the React tree only adds overlays and panels on top of the canvas.

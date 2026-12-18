@@ -10,4 +10,12 @@ describe('readKioskQuery', () => {
     it('keeps the demo gallery link with ?gallery=demo', () => {
         expect(readKioskQuery('?gallery=demo').liveGallery).toBe(false);
     });
+
+    it('treats the printer as offline when no printer is simulated', () => {
+        expect(readKioskQuery('').simulation.printerOnline).toBe(false);
+    });
+
+    it('simulates a printer with ?printer=on', () => {
+        expect(readKioskQuery('?printer=on').simulation.printerOnline).toBe(true);
+    });
 });

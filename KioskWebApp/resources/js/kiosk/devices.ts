@@ -1,3 +1,4 @@
+import { DEMO_GALLERY_URL } from './content';
 import type { RoastPacket } from './content';
 import type { Seed } from './roast';
 import { requestRoast, roastText } from './roast';
@@ -69,8 +70,8 @@ export function simulatedDevices(sim: Simulation, liveGallery = false): Devices 
             if (liveGallery && !sim.galleryFails) return deliverSession(delivery, signal);
             await wait(1200, signal);
             if (sim.galleryFails) await new Promise<never>(() => {});
-            // Demo link for ?gallery=demo and the flow page: nothing serves it.
-            return `${location.origin}/gallery/demo-${Math.random().toString(36).slice(2, 10)}`;
+            if (!DEMO_GALLERY_URL) throw new Error('Set VITE_GALLERY_URL to the server gallery link');
+            return DEMO_GALLERY_URL;
         },
         roast: requestRoast,
         print() {
