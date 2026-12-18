@@ -1,0 +1,66 @@
+package completion
+
+import (
+	"errors"
+	"net/http"
+	"uuid"
+
+	"go.laravel.com/model"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+	"go.laravel.com/web"
+
+	"app/actions"
+	"app/handlers/kiosk"
+	"app/models"
+)
+
+type completedSession struct {
+	SessionID         uuid.UUID `json:"session_id"`
+	Status            string    `json:"status"`
+	EventGalleryURL   string    `json:"event_gallery_url"`
+	SessionGalleryURL string    `json:"session_gallery_url"`
+}
+
+type CompleteSession struct {
+	Roast string `json:"roast"`
+}
+
+func (f *CompleteSession) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.Roast, rule.Max(500)))
+}
+
+// Store completes a photo session. It skips the assignment check: the photos are already in,
+// and the guest still needs the QR code.
+func Store(r *web.Request) *web.Response {
+	session, err := model.FromRoute[models.PhotoSession](r, "session")
+	if err != nil {
+		return web.Fail(err)
+	}
+	form, err := r.Validate[CompleteSession]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if session.KioskID != kiosk.Current(r).ID {
+		return web.Abortf(http.StatusForbidden, "This photo session belongs to another kiosk.")
+	}
+
+	session, err = actions.CompletePhotoSession(r, session.ID, form.Roast)
+	if errors.Is(err, actions.ErrPhotoSessionIncomplete) {
+		return web.Abortf(http.StatusConflict, "Both photos must be uploaded before the session is completed.")
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+	event, err := model.Find[models.Event](r, session.EventID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(completedSession{
+		SessionID:         session.ID,
+		Status:            session.Status,
+		EventGalleryURL:   actions.EventGalleryURL(r, event),
+		SessionGalleryURL: actions.SessionGalleryURL(r, *session.ShareToken),
+	})
+}

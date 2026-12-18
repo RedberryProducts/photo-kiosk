@@ -1,6 +1,7 @@
 package photos
 
 import (
+	"app/models"
 	"context"
 	"time"
 	"uuid"
@@ -20,14 +21,42 @@ type StorePhoto struct {
 
 func (f *StorePhoto) Rules(r *web.Request) (validation.Rules, error) {
 	return validation.For(f,
-		rule.Field(&f.Photo, rule.Required, rule.Max(10*1024), rule.Mimes("image/jpeg", "image/png")),
-		rule.Field(&f.ClientPhotoID, rule.Required, rule.Func(func(_ context.Context, field validation.Field) error {
-			if f.ClientPhotoID == (uuid.UUID{}) {
-				return field.Fail("The :attribute must be a non-zero UUID.")
-			}
-			return nil
-		})),
+		photoRules(&f.Photo),
+		rule.Field(&f.ClientPhotoID, rule.Required, nonZeroUUID(&f.ClientPhotoID)),
 		rule.Field(&f.EventID, rule.Required, rule.Min(1)),
-		rule.Field(&f.CapturedAt, rule.Required, rule.BeforeOrEqual(date.Now(r).Add(time.Minute))), // allow a 1 minute clock skew
+		capturedAtRules(r, &f.CapturedAt),
 	), nil
+}
+
+type StoreSessionPhoto struct {
+	Photo          *web.Upload `json:"photo"`
+	PhotoSessionID uuid.UUID   `json:"photo_session_id"`
+	Position       int         `json:"position"`
+	CapturedAt     time.Time   `json:"captured_at"`
+}
+
+func (f *StoreSessionPhoto) Rules(r *web.Request) (validation.Rules, error) {
+	return validation.For(f,
+		photoRules(&f.Photo),
+		rule.Field(&f.PhotoSessionID, rule.Required, nonZeroUUID(&f.PhotoSessionID)),
+		rule.Field(&f.Position, rule.Required, rule.Between(1, models.PhotoSessionSize)),
+		capturedAtRules(r, &f.CapturedAt),
+	), nil
+}
+
+func photoRules(photo **web.Upload) validation.FieldRules {
+	return rule.Field(photo, rule.Required, rule.Max(10*1024), rule.Mimes("image/jpeg", "image/png"))
+}
+
+func capturedAtRules(r *web.Request, capturedAt *time.Time) validation.FieldRules {
+	return rule.Field(capturedAt, rule.Required, rule.BeforeOrEqual(date.Now(r).Add(time.Minute))) // allow a 1 minute clock skew
+}
+
+func nonZeroUUID(id *uuid.UUID) rule.Func {
+	return func(_ context.Context, field validation.Field) error {
+		if *id == (uuid.UUID{}) {
+			return field.Fail("The :attribute must be a non-zero UUID.")
+		}
+		return nil
+	}
 }
