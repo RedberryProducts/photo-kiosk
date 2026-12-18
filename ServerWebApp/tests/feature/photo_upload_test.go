@@ -16,7 +16,6 @@ import (
 	"go.laravel.com/webtest"
 
 	"app/models"
-	"app/tests"
 )
 
 const photoUploadPath = "/api/v1/photos"
@@ -30,7 +29,7 @@ func photoUploadFields(client *laraveltest.Client) url.Values {
 }
 
 func TestPhotoCanBeUploaded(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	file := webtest.FakeImage("photo", "photo.png", 800, 600)
 	fields := photoUploadFields(client)
 
@@ -53,7 +52,7 @@ func TestPhotoCanBeUploaded(t *testing.T) {
 }
 
 func TestPhotoIsStoredOnDisk(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, image.NewGray(image.Rect(0, 0, 64, 48)), nil); err != nil {
 		t.Fatal(err)
@@ -68,7 +67,7 @@ func TestPhotoIsStoredOnDisk(t *testing.T) {
 }
 
 func TestDuplicatePhotoUploadReturnsExistingPhoto(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	fields := photoUploadFields(client)
 	file := webtest.FakeImage("photo", "photo.png", 64, 48)
 	client.Upload(photoUploadPath, fields, file).AssertOK()
@@ -85,7 +84,7 @@ func TestDuplicatePhotoUploadReturnsExistingPhoto(t *testing.T) {
 }
 
 func TestPhotoIsDeletedWhenDatabaseInsertFails(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := asKiosk(t, laraveltest.FakeDisk())
 	original := webtest.FakeImage("photo", "original.png", 64, 48)
 	client.Upload(photoUploadPath, photoUploadFields(client), original).AssertOK()
 	stored := onlyPhoto(t, client)

@@ -227,23 +227,24 @@ export type Painter = (seconds: number, reduced: boolean) => void;
 
 const MAX_LINE = 1010;
 const PAD = 0.23;
+// A line keeps shrinking until it fits, so a roast that arrives is always shown...
+const SMALLEST = 16;
 
-export function prepareRoast(ctx: Ctx, packet: RoastPacket): Painter | null {
+export function prepareRoast(ctx: Ctx, packet: RoastPacket): Painter {
     const lines = [packet.setup, packet.beat, packet.punchline].map((text, i) => {
         const chars = Array.from(text.toUpperCase());
         ctx.save();
         let size = 46;
-        for (; size >= 34; size -= 2) {
+        ctx.font = `${size}px Soulcraft`;
+        while (size > SMALLEST && ctx.measureText(chars.join('')).width * (1 + 2 * PAD) > MAX_LINE) {
+            size -= 2;
             ctx.font = `${size}px Soulcraft`;
-            if (ctx.measureText(chars.join('')).width * (1 + 2 * PAD) <= MAX_LINE) break;
         }
         const width = ctx.measureText(chars.join('')).width + 2 * PAD * size;
         ctx.restore();
         const [x, y] = LAYOUT.lines[i];
         return { chars, width, size, x, y, start: TIMING.lines[i] };
     });
-    if (lines.some((l) => l.size < 34)) return null;
-
     return (seconds, reduced) => {
         if (seconds >= TIMING.clear) return;
         for (const { chars, width, size, x, y, start } of lines) {
