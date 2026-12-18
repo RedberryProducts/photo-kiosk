@@ -1,0 +1,11 @@
+KioskBody:
+  - changed-files:
+      - any-glob-to-any-file: 'KioskBody/**'
+
+KioskWebApp:
+  - changed-files:
+      - any-glob-to-any-file: 'KioskWebApp/**'
+
+ServerWebApp:
+  - changed-files:
+      - any-glob-to-any-file: 'ServerWebApp/**'
