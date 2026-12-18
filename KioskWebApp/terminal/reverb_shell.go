@@ -29,6 +29,9 @@ const browserSilence = 20 * time.Second
 // Typed input waits here while the program in the foreground is not reading; more than this is dropped.
 const inputBacklog = 256
 
+// How long the shell's last output may take to arrive after the shell itself has gone.
+const lastOutputWithin = 500 * time.Millisecond
+
 // shellPayload is the data of every shell event; each event uses the fields it needs.
 type shellPayload struct {
 	Bytes string `json:"d,omitempty"` // base64
@@ -143,21 +146,33 @@ func (s *reverbShell) start(cols, rows uint16) bool {
 		}
 	}()
 
+	drained := make(chan struct{})
 	go func() {
-		// Reading fails once the shell exits.
+		defer close(drained)
+
+		// Reading fails once nothing holds the terminal open any more.
 		buffer := make([]byte, outputChunk)
 		for {
 			n, err := master.Read(buffer)
 			// A shell that was replaced says nothing more: its bytes would land in the new terminal.
 			if n > 0 && (!s.current(session) ||
 				s.emit(shellOutput, shellPayload{Bytes: base64.StdEncoding.EncodeToString(buffer[:n])}) != nil) {
-				break
+				return
 			}
 			if err != nil {
-				break
+				return
 			}
 		}
+	}()
+
+	go func() {
 		_ = cmd.Wait()
+		// The last output usually follows at once. A program left in the background keeps the terminal open,
+		// so the reader never finishes on its own: the session still ends with the shell.
+		select {
+		case <-drained:
+		case <-time.After(lastOutputWithin):
+		}
 		close(session.exited)
 
 		s.mu.Lock()

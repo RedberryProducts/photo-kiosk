@@ -167,3 +167,23 @@ func TestTheShellAnswersPings(t *testing.T) {
 		}
 	}
 }
+
+func TestTheSessionEndsWithTheShellEvenIfABackgroundProgramKeepsTheTerminal(t *testing.T) {
+	shell, events := collectShell(context.Background())
+	defer shell.shutdown()
+
+	shell.handle(shellResize, shellPayload{Cols: 100, Rows: 30})
+	shell.handle(shellInput, shellPayload{Bytes: base64.StdEncoding.EncodeToString([]byte("sleep 30 &\nexit\n"))})
+
+	deadline := time.After(10 * time.Second)
+	for {
+		select {
+		case event := <-events:
+			if event.name == shellExit {
+				return
+			}
+		case <-deadline:
+			t.Fatal("the shell exited, but the session waited for the program it left behind")
+		}
+	}
+}
