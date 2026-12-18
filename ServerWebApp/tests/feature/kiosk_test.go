@@ -172,6 +172,19 @@ func TestDetachingAKioskBlocksItAgain(t *testing.T) {
 	})
 }
 
+func TestAKioskCannotBeAttachedToAnEventThatCannotExist(t *testing.T) {
+	client := tests.New(t)
+	broadcasts := broadcasttest.New(client)
+	kiosk := createKiosk(t, client, "Entrance", kioskToken)
+
+	for _, id := range []string{"0", "-3"} {
+		client.CommandArgs([]string{"kiosk:assign", fmt.Sprint(kiosk.ID), "--", id}).AssertFailed()
+	}
+
+	client.AssertDatabaseHas("kiosks", db.Values{"id": kiosk.ID, "event_id": nil})
+	broadcasts.AssertNothingBroadcasted()
+}
+
 func TestRegisteringAKioskPrintsATokenThatWorks(t *testing.T) {
 	client := tests.New(t)
 

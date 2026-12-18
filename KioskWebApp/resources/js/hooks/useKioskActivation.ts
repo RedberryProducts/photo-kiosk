@@ -10,9 +10,11 @@ function recheck() {
 }
 
 export function useKioskActivation({ status, kiosk_id: kioskId }: KioskSetup) {
+    const pushed = echoIsConfigured();
+
     useEffect(() => {
         if (kioskId === undefined) return;
-        if (!echoIsConfigured()) {
+        if (!pushed) {
             console.warn('Set VITE_REVERB_APP_KEY so this kiosk hears when it is attached to an event.');
             return;
         }
@@ -21,11 +23,11 @@ export function useKioskActivation({ status, kiosk_id: kioskId }: KioskSetup) {
         echo().private(name).subscribed(recheck).listen('.kiosk.assigned', recheck);
 
         return () => echo().leave(name);
-    }, [kioskId]);
+    }, [kioskId, pushed]);
 
     useEffect(() => {
-        if (status !== 'offline') return;
+        if (pushed && status !== 'offline') return;
         const retry = setInterval(recheck, SETUP_RETRY_MS);
         return () => clearInterval(retry);
-    }, [status]);
+    }, [status, pushed]);
 }
