@@ -82,8 +82,10 @@ export const BUDGET = {
     boardMs: 15000,
     /** How long the pickup offers the leaderboard before the turn ends. */
     boardOfferMs: 7000,
-    /** How long the booth keeps asking for the leaderboard while the server recognizes the turn's photos. */
+    /** How long the booth waits for the upload, and then for the server to recognize the turn's photos. */
     boardWaitMs: 15000,
+    /** How long each group of this round's guests shows when they don't all fit. */
+    roundGroupMs: 3000,
     referenceMs: 20000,
     messageMs: 2000,
     retryMs: 2000,

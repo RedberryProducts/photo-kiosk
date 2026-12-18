@@ -77,6 +77,8 @@ const BOARD_ROWS = 5;
 const ROUND_ROWS = 4;
 const PAGE_ROWS = 10;
 
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 async function loadFaces(faces: Map<string, HTMLImageElement>, leaders: Leader[]) {
     await Promise.all(
         leaders.map(async ({ thumbnail }) => {
@@ -95,7 +97,7 @@ async function loadBoard(
     faces = new Map<string, HTMLImageElement>(),
 ): Promise<Board> {
     const top = guests.slice(0, BOARD_ROWS);
-    await loadFaces(faces, [...top, ...inPhotos.slice(0, ROUND_ROWS)]);
+    await loadFaces(faces, [...top, ...inPhotos]);
     return { photos, top, inPhotos, total, faces, page: null, wanted: null, nav: 0, pages: new Map() };
 }
 
@@ -428,21 +430,25 @@ export class Kiosk {
     }
 
     /**
-     * Keeps the turn's leaderboard up to date while the server recognizes the turn's photos, which takes a few
-     * seconds after the upload: the top guests show at once and this round's guests join them when they're known.
+     * Keeps the turn's leaderboard up to date while the photos upload and the server recognizes them, which takes a
+     * few seconds: the top guests show at once and this round's guests join them when they're known.
      */
-    private async followBoard(s: Session, photos: string[]) {
-        const until = performance.now() + BUDGET.boardWaitMs;
+    private async followBoard(s: Session, uploaded: Promise<string[]>) {
         s.boardPending = true;
         try {
-            while (this.session === s) {
+            const photos = await Promise.race([uploaded, sleep(BUDGET.boardWaitMs).then(() => [])]);
+            if (!photos.length) return;
+            // A slow upload doesn't shorten the time the server has to recognize the photos.
+            const until = performance.now() + BUDGET.boardWaitMs;
+            while (this.session === s && performance.now() < until) {
                 const board = await this.devices
                     .leaderboard(photos, { offset: 0, limit: BOARD_ROWS }, s.abort.signal)
                     .catch(() => null);
                 if (this.session !== s) return;
                 if (board?.guests.length) await this.updateBoard(s, photos, board);
-                if (!board?.waiting || performance.now() > until) return;
-                await new Promise((resolve) => setTimeout(resolve, 1000));
+                // A read that failed says nothing about the recognition, so only a board with nothing waiting ends it.
+                if (board && !board.waiting) return;
+                await sleep(1000);
             }
         } finally {
             s.boardPending = false;
@@ -580,7 +586,7 @@ export class Kiosk {
             // With nobody recognized in this turn, the top guests stand alone in the middle...
             const left = board.inPhotos.length ? 150 : 380;
             board.top.forEach((leader, i) => this.drawLeader(leader, left, 290 + i * 84, mine, board.faces));
-            if (board.inPhotos.length) this.drawRound(board.inPhotos.slice(0, ROUND_ROWS), board.faces);
+            if (board.inPhotos.length) this.drawRound(board.inPhotos, board.faces);
             if (this.pageCount(board)) this.drawPill(`${COPY.seeAll} ${board.total} →`, LAYOUT.seeAll);
         } else {
             const guests = board.pages.get(board.page) ?? [];
@@ -638,9 +644,12 @@ export class Kiosk {
         ctx.fillStyle = YELLOW;
         ctx.font = '700 24px Sora';
         ctx.textAlign = 'left';
-        ctx.fillText(COPY.thisRound, x, 280);
-        // The place sits above the count, so a long place never runs into it...
-        inPhotos.forEach((leader, i) => {
+        // A round with more guests than fit shows them a few at a time...
+        const groups = Math.ceil(inPhotos.length / ROUND_ROWS);
+        const group = Math.floor(performance.now() / BUDGET.roundGroupMs) % groups;
+        ctx.fillText(groups > 1 ? `${COPY.thisRound}  ${group + 1}/${groups}` : COPY.thisRound, x, 280);
+        // ...and the place sits above the count, so a long place never runs into it.
+        inPhotos.slice(group * ROUND_ROWS, (group + 1) * ROUND_ROWS).forEach((leader, i) => {
             const y = 350 + i * 96;
             this.drawFace(faces.get(leader.thumbnail), x + 38, y, 76, YELLOW, 4);
             ctx.fillStyle = YELLOW;

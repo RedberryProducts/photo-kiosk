@@ -37,8 +37,11 @@ export interface LeaderboardPage {
 export interface Delivered {
     /** The link for the receipt's QR code. */
     url: string;
-    /** The IDs the server knows the turn's leaderboard photos by; empty when nothing was uploaded. */
-    photos: string[];
+    /**
+     * The IDs the server knows the turn's leaderboard photos by, once they're uploaded; empty when nothing was. The
+     * receipt doesn't wait for the upload, so a slow or failing server never holds up the print.
+     */
+    photos: Promise<string[]>;
 }
 
 export interface Receipt {
@@ -86,13 +89,13 @@ export function simulatedDevices(sim: Simulation): Devices {
         },
         async deliver(delivery, signal) {
             if (sim.galleryFails) await new Promise<never>(() => {});
-            const photos = sim.uploads ? await uploadTurn(delivery, signal) : null;
-            if (!photos) await wait(1200, signal);
+            const photos = sim.uploads ? uploadTurn(delivery, signal).catch(() => null) : Promise.resolve(null);
+            await wait(1200, signal);
             // Placeholder link: nothing serves /gallery yet. Waiting on ServerWebApp's gallery (#48),
             // which will return the real URL for the QR code.
             return {
                 url: `${location.origin}/gallery/demo-${Math.random().toString(36).slice(2, 10)}`,
-                photos: photos ?? [],
+                photos: photos.then((ids) => ids ?? []),
             };
         },
         async leaderboard(photos, page, signal) {

@@ -139,6 +139,12 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 			return err
 		}
 		touched = append(touched, paired...)
+		// ...and a waiting face may match a guest the pairing just made.
+		if len(paired) > 0 {
+			if err := placePending(ctx, photo.EventID); err != nil {
+				return err
+			}
+		}
 
 		return mergeGuests(ctx, photo.EventID, touched)
 	})

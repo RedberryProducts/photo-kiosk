@@ -147,6 +147,20 @@ func TestTwoPoorFacesThatAgreeMakeAGuest(t *testing.T) {
 	assertLeaderboard(t, client, 2)
 }
 
+func TestAPoorFaceJoinsTheGuestTwoOthersMake(t *testing.T) {
+	client := asKiosk(t, laraveltest.FakeDisk())
+	// The first two don't match each other; the third matches both...
+	tests.FakeFaces(client,
+		[]faces.Face{{Embedding: fingerprint(1), Score: 0.9, Quality: "blurry"}},
+		[]faces.Face{{Embedding: fingerprint(0, 1), Score: 0.9, Quality: "turned"}},
+		[]faces.Face{{Embedding: fingerprint(1, 1), Score: 0.9, Quality: "blurry"}},
+	)
+
+	uploadPhotos(t, client, 3)
+
+	assertLeaderboard(t, client, 3)
+}
+
 func TestTwoPoorFacesOfDifferentPeopleKeepWaiting(t *testing.T) {
 	client := asKiosk(t, laraveltest.FakeDisk())
 	tests.FakeFaces(client,
