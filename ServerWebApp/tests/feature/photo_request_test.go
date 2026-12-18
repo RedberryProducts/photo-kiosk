@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"net/http"
 	"net/url"
 	"testing"
 	"time"
@@ -8,6 +9,18 @@ import (
 	"go.laravel.com/storage"
 	"go.laravel.com/webtest"
 )
+
+func TestPhotoUploadRejectsRequestsOverItsMultipartLimits(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	fields := photoUploadFields(client, assignment.EventID)
+	photo := webtest.FakeImage("photo", "photo.png", 64, 48)
+	extra := webtest.FakeImage("extra", "extra.png", 64, 48)
+
+	client.Upload(photoUploadPath, fields, photo, extra).AssertStatus(http.StatusRequestEntityTooLarge)
+	client.Upload(photoUploadPath, fields, webtest.FakeFile("photo", "oversized.png", 11*1024)).
+		AssertStatus(http.StatusRequestEntityTooLarge)
+	client.AssertDatabaseEmpty("photos")
+}
 
 func TestOfflinePhotoKeepsOriginalCaptureTime(t *testing.T) {
 	client, assignment := newPhotoUploader(t)

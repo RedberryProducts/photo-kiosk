@@ -16,6 +16,21 @@ import (
 
 const assignmentDuration = 72 * time.Hour
 
+func ActiveEventID(ctx context.Context, kioskID int64) (*int64, error) {
+	now := date.Now(ctx).UTC()
+	rows, err := db.Select[struct{ EventID int64 }](ctx, `
+		select a.event_id
+		from kiosk_assignments a
+		join events e on e.id = a.event_id
+		where a.kiosk_id = ? and a.detached_at is null and a.expires_at > ?
+		and e.deleted_at is null and e.starts_at <= ? and e.ends_at > ?
+	`, kioskID, now, now, now)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	return &rows[0].EventID, nil
+}
+
 // AssignKiosks runs inside the caller's transaction with the event locked (or newly created).
 func AssignKiosks(ctx context.Context, event models.Event, kioskIDs []int64) error {
 	if len(kioskIDs) == 0 {

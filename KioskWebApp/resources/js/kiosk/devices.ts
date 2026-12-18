@@ -1,4 +1,6 @@
 import type { RoastPacket } from './content';
+import type { Seed } from './roast';
+import { requestRoast } from './roast';
 
 export interface Delivery {
     a: Blob;
@@ -20,6 +22,7 @@ export interface PrintJob {
 export interface Devices {
     sensorAvailable: boolean;
     deliver(delivery: Delivery, signal: AbortSignal): Promise<string>;
+    roast(seed: Seed, signal: AbortSignal): Promise<RoastPacket | null>;
     print(receipt: Receipt): PrintJob;
 }
 
@@ -51,6 +54,7 @@ export function simulatedDevices(sim: Simulation): Devices {
             // gallery, which will return the real URL for the QR code.
             return `${location.origin}/gallery/demo-${Math.random().toString(36).slice(2, 10)}`;
         },
+        roast: requestRoast,
         print() {
             if (!sim.printerOnline) {
                 const never = new Promise<void>(() => {});

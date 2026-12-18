@@ -25,7 +25,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Prefix("/admin").Middleware(auth.Authenticate{}, web.MiddlewareFunc(adminpanel.Protect)).Group(func(route *routing.Router) {
 		route.Get("/", admindashboard.Show).Name("dashboard")
 		route.Get("/kiosks", kiosks.Index).Name("admin.kiosks.index")
-		route.Post("/kiosks", kiosks.Store)
+		route.Post("/kiosks", kiosks.Store).Name("admin.kiosks.store")
 		route.Get("/events", adminevents.Index).Name("admin.events.index")
 		route.Get("/events/create", adminevents.Create)
 		route.Post("/events", adminevents.Store)

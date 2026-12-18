@@ -34,7 +34,7 @@ func TestKioskRegistrationOnlyShowsTheTokenOnce(t *testing.T) {
 		token = value
 		return strings.HasPrefix(value, "pk_")
 	})
-	client.AssertDatabaseHas("kiosks", db.Values{"name": "Lobby kiosk", "token_hash": models.KioskTokenHash(token)})
+	client.AssertDatabaseHas("kiosks", db.Values{"name": "Lobby kiosk", "token_hash": models.HashKioskToken(token)})
 	panel.Get("/admin/kiosks").AssertFlashMissing("kiosk_token").
 		AssertPropMissing("kiosks.0.token_hash").
 		AssertDontSee(token)
@@ -47,7 +47,7 @@ func TestEventAssignmentsGateUploadsAndRetainHistory(t *testing.T) {
 	admin := client.Create(factories.User, func(user *models.User) { user.IsAdmin = true })
 	panel := inertiaAdmin(t, client.ActingAs(&admin))
 	token := "test-kiosk-token"
-	kiosk := models.Kiosk{Name: "Lobby", TokenHash: models.KioskTokenHash(token)}
+	kiosk := models.Kiosk{Name: "Lobby", TokenHash: models.HashKioskToken(token)}
 	if err := model.Create(client.Context(), &kiosk); err != nil {
 		t.Fatal(err)
 	}
@@ -75,8 +75,10 @@ func TestEventAssignmentsGateUploadsAndRetainHistory(t *testing.T) {
 		AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("errors.kiosk_ids.0", "Lobby is already assigned to an event.")
 	client.AssertDatabaseMissing("events", db.Values{"name": "Conflicting event"})
 
+	uploader.GetJSON("/api/v1/kiosk/me").AssertOK().AssertJSONPath("event_id", nil)
 	uploader.PostJSON(photoUploadPath, nil).AssertStatus(http.StatusForbidden)
 	client.TravelTo(start.Add(time.Hour))
+	uploader.GetJSON("/api/v1/kiosk/me").AssertOK().AssertJSONPath("event_id", eventID)
 	uploader.PostJSON(photoUploadPath, nil).AssertStatus(http.StatusUnprocessableEntity)
 	file := webtest.FakeImage("photo", "capture.png", 40, 40)
 	fields := photoUploadFields(client, eventID+1)
@@ -90,6 +92,7 @@ func TestEventAssignmentsGateUploadsAndRetainHistory(t *testing.T) {
 	client.Disk("local").AssertExists(photo.StoragePath)
 
 	client.TravelTo(start.Add(72 * time.Hour))
+	uploader.GetJSON("/api/v1/kiosk/me").AssertOK().AssertJSONPath("event_id", nil)
 	uploader.PostJSON(photoUploadPath, nil).AssertStatus(http.StatusForbidden)
 	panel.Get("/admin").AssertProp("assignment_count", 0)
 	panel.Get(eventURL).AssertProp("assignments.0.kiosk.name", kiosk.Name).
@@ -123,7 +126,7 @@ func TestEditingDetachingAndDeletingAnEventUpdatesKioskAccess(t *testing.T) {
 	client.TravelTo(now)
 	admin := client.Create(factories.User, func(user *models.User) { user.IsAdmin = true })
 	panel := inertiaAdmin(t, client.ActingAs(&admin))
-	kiosk := models.Kiosk{Name: "Reception", TokenHash: models.KioskTokenHash("reception-key")}
+	kiosk := models.Kiosk{Name: "Reception", TokenHash: models.HashKioskToken("reception-key")}
 	event := models.Event{Name: "Meetup", StartsAt: now, EndsAt: now.Add(48 * time.Hour)}
 	if err := model.Create(client.Context(), &kiosk); err != nil {
 		t.Fatal(err)
@@ -161,7 +164,7 @@ func TestEventAssignmentsRequireTimeToUpload(t *testing.T) {
 	client.TravelTo(now)
 	admin := client.Create(factories.User, func(user *models.User) { user.IsAdmin = true })
 	panel := inertiaAdmin(t, client.ActingAs(&admin))
-	kiosk := models.Kiosk{Name: "Lobby", TokenHash: models.KioskTokenHash("lobby-key")}
+	kiosk := models.Kiosk{Name: "Lobby", TokenHash: models.HashKioskToken("lobby-key")}
 	if err := model.Create(client.Context(), &kiosk); err != nil {
 		t.Fatal(err)
 	}

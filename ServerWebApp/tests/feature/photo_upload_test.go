@@ -116,7 +116,7 @@ func newPhotoUploader(t *testing.T) (*laraveltest.Client, models.KioskAssignment
 	client := tests.New(t, laraveltest.FakeDisk())
 	now := client.Now().UTC()
 	token := rand.Text()
-	kiosk := models.Kiosk{Name: "Test kiosk", TokenHash: models.KioskTokenHash(token)}
+	kiosk := models.Kiosk{Name: "Test kiosk", TokenHash: models.HashKioskToken(token)}
 	event := models.Event{Name: "Test event", StartsAt: now.Add(-48 * time.Hour), EndsAt: now.Add(time.Hour)}
 	if err := model.Create(client.Context(), &kiosk); err != nil {
 		t.Fatal(err)
