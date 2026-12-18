@@ -12,7 +12,6 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	with = append([]laraveltest.Option{
 		laraveltest.Env(map[string]string{
 			"AI_API_KEY":           "",
-			"KIOSK_TOKEN":          "",
 			"APP_ENV":              "testing",
 			"APP_DEBUG":            "true",
 			"BCRYPT_ROUNDS":        "4",

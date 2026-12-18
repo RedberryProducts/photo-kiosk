@@ -10,8 +10,7 @@ import (
 )
 
 type Services struct {
-	Roasts     *roast.Writer
-	KioskToken string
+	Roasts *roast.Writer
 }
 
 func New(env *config.Env, app *laravel.App) Services {
@@ -21,7 +20,6 @@ func New(env *config.Env, app *laravel.App) Services {
 			APIKey:   env.String("AI_API_KEY", ""),
 			Model:    env.String("AI_MODEL", ""),
 		}),
-		KioskToken: env.String("KIOSK_TOKEN", ""),
 	}
 }
 
