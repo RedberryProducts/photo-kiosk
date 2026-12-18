@@ -57,3 +57,15 @@ func TestUnknownProvidersAreRejected(t *testing.T) {
 		t.Fatalf("got %q, %v", p, err)
 	}
 }
+
+func TestAConfiguredReasoningOverridesTheDefault(t *testing.T) {
+	openAI := NewWriter(Config{Provider: OpenAI, APIKey: "key", Reasoning: "none"}).options
+	if openAI["reasoning_effort"] != "none" {
+		t.Errorf("reasoning_effort = %v, want none", openAI["reasoning_effort"])
+	}
+
+	gemini := NewWriter(Config{Provider: Google, APIKey: "key", Reasoning: "low"}).options["google"].(map[string]any)
+	if level := gemini["thinkingConfig"].(map[string]any)["thinkingLevel"]; level != "low" {
+		t.Errorf("thinkingLevel = %v, want low", level)
+	}
+}
