@@ -16,6 +16,9 @@ import (
 	"app/services"
 )
 
+// How long one message may take to leave before the connection counts as dead.
+const writeWithin = 10 * time.Second
+
 // frame is one Pusher protocol message. Reverb sends Data as a JSON string holding JSON.
 type frame struct {
 	Event   string          `json:"event"`
@@ -75,7 +78,14 @@ func Listen(ctx context.Context, ready func(kioskID int64)) error {
 		writing.Lock()
 		defer writing.Unlock()
 
-		return websocket.JSON.Send(conn, f)
+		// A connection that stopped taking bytes must not hold the shell up: give up and let Listen reconnect.
+		conn.SetWriteDeadline(time.Now().Add(writeWithin))
+		err := websocket.JSON.Send(conn, f)
+		if err != nil {
+			conn.Close()
+		}
+
+		return err
 	}
 
 	shell := newReverbShell(ctx, func(event string, payload shellPayload) error {

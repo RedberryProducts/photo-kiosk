@@ -52,8 +52,18 @@ export function connectReverb(kioskId: number, handlers: Handlers): Transport {
 
     channel
         .subscribed(() => {
+            // Echo calls this again after it reconnects.
+            if (ended) {
+                return;
+            }
+            clearInterval(ping);
+            clearTimeout(waiting);
+            answered = false;
+
             handlers.onOpen();
             heard = Date.now();
+            // Asked right away, because a shell that is busy with a quiet command prints nothing to go by.
+            channel.whisper('shell.ping', {});
             ping = setInterval(() => {
                 if (Date.now() - heard > KIOSK_SILENCE) {
                     handlers.onOutput(new TextEncoder().encode('\r\nKiosk stopped answering.\r\n'));
@@ -77,6 +87,7 @@ export function connectReverb(kioskId: number, handlers: Handlers): Transport {
             handlers.onOutput(decode(event.d));
         })
         .listenForWhisper('shell.pong', () => {
+            answered = true;
             heard = Date.now();
         })
         .listenForWhisper('shell.exit', end);
@@ -97,10 +108,13 @@ export function connectReverb(kioskId: number, handlers: Handlers): Transport {
             }
         },
         close: () => {
+            // A session that already ended has no shell of its own left; closing would end someone else's.
+            if (!ended) {
+                channel.whisper('shell.close', {});
+            }
             ended = true;
             clearInterval(ping);
             clearTimeout(waiting);
-            channel.whisper('shell.close', {});
             echo().leave(name);
         },
     };
