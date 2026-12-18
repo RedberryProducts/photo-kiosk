@@ -47,6 +47,10 @@ interface Session {
     abort: AbortController;
     url?: string;
     board?: Board;
+    /** Whether the booth is still waiting for the server to recognize the turn's photos. */
+    boardPending: boolean;
+    /** When the pickup started offering the leaderboard. */
+    offeredAt?: number;
     code: string;
 }
 
@@ -59,6 +63,10 @@ interface Board {
     faces: Map<string, HTMLImageElement>;
     /** The page of the whole leaderboard on screen, or null for the top guests and this round. */
     page: number | null;
+    /** The page last asked for, which a slower answer for an earlier request must not replace. */
+    wanted: number | null;
+    /** Counts requests for pages, so an answer to a superseded one is dropped. */
+    nav: number;
     pages: Map<number, Leader[]>;
 }
 
@@ -84,9 +92,8 @@ async function loadBoard(
     faces = new Map<string, HTMLImageElement>(),
 ): Promise<Board> {
     const top = guests.slice(0, BOARD_ROWS);
-    const round = inPhotos.slice(0, ROUND_ROWS);
-    await loadFaces(faces, [...top, ...round]);
-    return { photos, top, inPhotos: round, total, faces, page: null, pages: new Map() };
+    await loadFaces(faces, [...top, ...inPhotos.slice(0, ROUND_ROWS)]);
+    return { photos, top, inPhotos, total, faces, page: null, wanted: null, nav: 0, pages: new Map() };
 }
 
 type Box = readonly [number, number, number, number];
@@ -201,6 +208,7 @@ export class Kiosk {
             failed: null,
             released: false,
             abort: new AbortController(),
+            boardPending: false,
             code:
                 'WB-' +
                 Array.from({ length: 4 }, () => 'ACDEFGHJKMNPQRTUVWXY2346789'[Math.floor(Math.random() * 27)]).join(''),
@@ -249,15 +257,23 @@ export class Kiosk {
     private async openPage(s: Session, board: Board, page: number | null) {
         // Browsing keeps the leaderboard on screen...
         this.since = performance.now();
+        const nav = ++board.nav;
+        board.wanted = page;
         if (page === null || board.pages.has(page)) {
             board.page = page;
             return;
         }
+        await this.loadPage(s, board, page, nav);
+    }
+
+    private async loadPage(s: Session, board: Board, page: number, nav: number) {
         const next = await this.devices
             .leaderboard(board.photos, { offset: page * PAGE_ROWS, limit: PAGE_ROWS }, s.abort.signal)
             .catch(() => null);
-        if (!next?.guests.length || this.session !== s) return;
+        const current = () => this.session === s && board.nav === nav;
+        if (!next?.guests.length || !current()) return;
         await loadFaces(board.faces, next.guests).catch(() => undefined);
+        if (!current()) return;
         board.pages.set(page, next.guests);
         board.total = next.total;
         board.page = page;
@@ -404,29 +420,51 @@ export class Kiosk {
      */
     private async followBoard(s: Session, photos: string[]) {
         const until = performance.now() + BUDGET.boardWaitMs;
-        while (this.session === s) {
-            const board = await this.devices
-                .leaderboard(photos, { offset: 0, limit: BOARD_ROWS }, s.abort.signal)
-                .catch(() => null);
-            if (this.session !== s) return;
-            if (board?.guests.length) {
-                const next = await loadBoard(photos, board, s.board?.faces).catch(() => undefined);
-                if (next && this.session === s) {
-                    if (s.board) Object.assign(s.board, { top: next.top, inPhotos: next.inPhotos, total: next.total });
-                    else s.board = next;
-                }
+        s.boardPending = true;
+        try {
+            while (this.session === s) {
+                const board = await this.devices
+                    .leaderboard(photos, { offset: 0, limit: BOARD_ROWS }, s.abort.signal)
+                    .catch(() => null);
+                if (this.session !== s) return;
+                if (board?.guests.length) await this.updateBoard(s, photos, board);
+                if (!board?.waiting || performance.now() > until) return;
+                await new Promise((resolve) => setTimeout(resolve, 1000));
             }
-            if (!board?.waiting || performance.now() > until) return;
-            await new Promise((resolve) => setTimeout(resolve, 1000));
+        } finally {
+            s.boardPending = false;
         }
+    }
+
+    private async updateBoard(s: Session, photos: string[], board: Leaderboard) {
+        const next = await loadBoard(photos, board, s.board?.faces).catch(() => undefined);
+        if (!next || this.session !== s) return;
+        if (!s.board) {
+            s.board = next;
+            s.offeredAt = performance.now();
+            return;
+        }
+        // Places may have moved, so pages read before this update are stale; the one on screen is read again...
+        Object.assign(s.board, { top: next.top, inPhotos: next.inPhotos, total: next.total });
+        s.board.pages.clear();
+        const nav = ++s.board.nav;
+        if (s.board.wanted !== null) void this.loadPage(s, s.board, s.board.wanted, nav);
+    }
+
+    /** When the pickup's offer of the leaderboard started counting down. */
+    private offerStart() {
+        return Math.max(this.since, this.session?.offeredAt ?? 0);
     }
 
     frame(now: number) {
         const s = this.session;
         if (s && (this.screen === 'run' || this.screen === 'prep')) this.advance(s, this.clock(s, now));
         this.camera.track(this.screen === 'idle' || (this.screen === 'run' && !!s && this.clock(s, now) < TIMING.apex));
-        const hold = this.offersBoard ? BUDGET.boardOfferMs : HOLD[this.screen];
-        if (hold !== undefined && now - this.since > hold) this.dispatch({ type: 'timeout' });
+        // The pickup waits while the turn's guests are being recognized, then offers the leaderboard in full...
+        const waiting = this.screen === 'pickup' && !!s?.boardPending && !this.offersBoard;
+        const hold = this.offersBoard ? BUDGET.boardOfferMs : waiting ? undefined : HOLD[this.screen];
+        const from = this.offersBoard ? this.offerStart() : this.since;
+        if (hold !== undefined && now - from > hold) this.dispatch({ type: 'timeout' });
         this.render(now);
     }
 
@@ -529,7 +567,7 @@ export class Kiosk {
             // With nobody recognized in this turn, the top guests stand alone in the middle...
             const left = board.inPhotos.length ? 150 : 380;
             board.top.forEach((leader, i) => this.drawLeader(leader, left, 290 + i * 84, mine, board.faces));
-            if (board.inPhotos.length) this.drawRound(board.inPhotos, board.faces);
+            if (board.inPhotos.length) this.drawRound(board.inPhotos.slice(0, ROUND_ROWS), board.faces);
             if (this.pageCount(board)) this.drawPill(`${COPY.seeAll} ${board.total} →`, LAYOUT.seeAll);
         } else {
             const guests = board.pages.get(board.page) ?? [];
@@ -735,7 +773,7 @@ export class Kiosk {
     private drawBoardButton(now: number) {
         const { ctx } = this;
         const [x, y, w, h] = LAYOUT.boardButton;
-        const left = Math.max(0, 1 - (now - this.since) / BUDGET.boardOfferMs);
+        const left = Math.max(0, 1 - (now - this.offerStart()) / BUDGET.boardOfferMs);
         const pulse = this.options.reduced ? 1 : 1 + 0.03 * Math.sin(now / 160);
         ctx.save();
         ctx.translate(x, y);

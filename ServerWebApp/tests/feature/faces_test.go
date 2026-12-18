@@ -1,9 +1,13 @@
 package feature_test
 
 import (
+	"bytes"
+	"encoding/binary"
+	"hash/crc32"
 	"math"
 	"net/url"
 	"testing"
+	"time"
 	"uuid"
 
 	"go.laravel.com/laraveltest"
@@ -296,4 +300,92 @@ func TestAPhotoKeptOffTheLeaderboardIsNotRecognized(t *testing.T) {
 
 	uploadPhotos(t, client, 1)
 	assertLeaderboard(t, client, 1)
+}
+
+// hugePNG is a tiny file whose header claims a 30000×30000 picture.
+func hugePNG() []byte {
+	chunk := func(kind string, data []byte) []byte {
+		var out bytes.Buffer
+		binary.Write(&out, binary.BigEndian, uint32(len(data)))
+		out.WriteString(kind)
+		out.Write(data)
+		binary.Write(&out, binary.BigEndian, crc32.ChecksumIEEE(append([]byte(kind), data...)))
+		return out.Bytes()
+	}
+	header := make([]byte, 13)
+	binary.BigEndian.PutUint32(header[0:], 30000)
+	binary.BigEndian.PutUint32(header[4:], 30000)
+	header[8], header[9] = 8, 2 // 8-bit RGB
+
+	var png bytes.Buffer
+	png.WriteString("\x89PNG\r\n\x1a\n")
+	png.Write(chunk("IHDR", header))
+	png.Write(chunk("IEND", nil))
+	return png.Bytes()
+}
+
+func TestAPhotoTooBigToDecodeIsSkipped(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	tests.FakeFaces(client, []faces.Face{clearFace(fingerprint(1))})
+	fields := photoUploadFields(client)
+
+	client.Upload(photoUploadPath, fields, webtest.File{Field: "photo", Name: "huge.png", Content: hugePNG()}).AssertOK()
+
+	if got := guestCount(t, client); got != 0 {
+		t.Fatalf("an oversized photo made %d guests", got)
+	}
+	client.GetJSON("/api/v1/events/7/leaderboard?photos="+fields.Get("client_photo_id")).AssertOK().
+		AssertJSONPath("waiting", 0)
+}
+
+func TestOfTiedGuestsTheOneCapturedLastRanksHigher(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	tests.FakeFaces(client,
+		[]faces.Face{clearFace(fingerprint(1))},
+		[]faces.Face{clearFace(fingerprint(0, 1))},
+	)
+	first := photoUploadFields(client)
+	client.Upload(photoUploadPath, first, webtest.FakeImage("photo", "photo.png", 64, 48)).AssertOK()
+	// Uploaded later, but taken earlier: a kiosk catching up after losing its connection...
+	late := photoUploadFields(client)
+	late.Set("captured_at", client.Now().UTC().Add(-3*time.Hour).Format(time.RFC3339))
+	client.Upload(photoUploadPath, late, webtest.FakeImage("photo", "photo.png", 64, 48)).AssertOK()
+
+	client.GetJSON("/api/v1/events/7/leaderboard?photos="+first.Get("client_photo_id")).AssertOK().
+		AssertJSONPath("in_photos.0.rank", 1)
+}
+
+func TestAPoorFaceJoinsANewGuestBeforePairingWithAnother(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	tests.FakeFaces(client,
+		[]faces.Face{{Embedding: fingerprint(1, 0.3), Score: 0.9, Quality: "blurry"}},
+		[]faces.Face{clearFace(fingerprint(1)), {Embedding: fingerprint(1, 0.6), Score: 0.9, Quality: "turned"}},
+	)
+
+	uploadPhotos(t, client, 2)
+
+	if got := guestCount(t, client); got != 1 {
+		t.Fatalf("%d guests, want the one the waiting face belongs to", got)
+	}
+	assertLeaderboard(t, client, 2)
+}
+
+func TestOneBridgingPhotoMergesEveryDuplicate(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	tests.FakeFaces(client,
+		[]faces.Face{clearFace(fingerprint(1))},
+		[]faces.Face{clearFace(fingerprint(0, 1))},
+		[]faces.Face{clearFace(fingerprint(0, 0, 1))},
+		[]faces.Face{clearFace(fingerprint(1, 1, 1))},
+	)
+
+	uploadPhotos(t, client, 3)
+	if got := guestCount(t, client); got != 3 {
+		t.Fatalf("%d guests before the bridging photo, want 3", got)
+	}
+
+	uploadPhotos(t, client, 1)
+	if got := guestCount(t, client); got != 1 {
+		t.Fatalf("%d guests after the bridging photo, want 1", got)
+	}
 }

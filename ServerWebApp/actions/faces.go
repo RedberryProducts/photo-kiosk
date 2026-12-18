@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/jpeg"
 	_ "image/png"
+	"log/slog"
 	"slices"
 	"uuid"
 
@@ -18,6 +19,10 @@ import (
 	"app/models"
 	"app/services"
 )
+
+// maxPixels is the largest photo faces are looked for in: 50 megapixels,
+// well above any camera the booth uses.
+const maxPixels = 50_000_000
 
 // RecognizeFaces finds the faces in a stored photo and credits each to a
 // guest of the photo's event, creating guests for clear faces nobody
@@ -34,6 +39,17 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 	contents, err := storage.Get(ctx, photo.StoragePath)
 	if err != nil {
 		return err
+	}
+	// The upload limit bounds the file, not the picture: a small, highly
+	// compressed file can claim billions of pixels...
+	config, _, err := image.DecodeConfig(bytes.NewReader(contents))
+	if err != nil {
+		return err
+	}
+	if config.Width*config.Height > maxPixels {
+		slog.WarnContext(ctx, "A photo was too big to look for faces in.", "photo", photo.ID, "width", config.Width, "height", config.Height)
+
+		return model.Update(ctx, &photo, db.Values{"recognized_at": date.Now(ctx)})
 	}
 	img, _, err := image.Decode(bytes.NewReader(contents))
 	if err != nil {
@@ -113,15 +129,16 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 			}
 		}
 
+		// Waiting faces go to the guests they now match first, new ones from this photo included;
+		// only the faces still unplaced are paired with each other...
+		if err := placePending(ctx, photo.EventID); err != nil {
+			return err
+		}
 		paired, err := pairWaiting(ctx, photo, img, waiting)
 		if err != nil {
 			return err
 		}
 		touched = append(touched, paired...)
-
-		if err := placePending(ctx, photo.EventID); err != nil {
-			return err
-		}
 
 		return mergeGuests(ctx, photo.EventID, touched)
 	})
@@ -142,7 +159,7 @@ const ranked = `
 	with board as (
 		select f.guest_id, count(distinct p.id) as photos,
 			row_number() over (
-				order by count(distinct p.id) desc, max(p.id) desc, f.guest_id
+				order by count(distinct p.id) desc, max(p.captured_at) desc, max(p.id) desc, f.guest_id
 			) as rank
 		from photo_faces f
 		join photos p on p.id = f.photo_id
@@ -242,15 +259,27 @@ type waitingFace struct {
 }
 
 // pairWaiting makes a guest of a waiting face from this photo and one from
-// another photo that clearly agree, when the face resembles no guest: two
+// another photo that clearly agree, when neither resembles any guest: two
 // poor photos of one person are as good as a clear one, and a guest seen
 // only turned or blurred would otherwise never be counted.
 func pairWaiting(ctx context.Context, photo models.Photo, img image.Image, waiting []waitingFace) ([]int64, error) {
 	var made []int64
 	for _, w := range waiting {
-		if w.row.Similarity >= faces.MaybeGuest {
+		row, err := model.Find[models.PhotoFace](ctx, w.row.ID)
+		if err != nil {
+			return nil, err
+		}
+		if row.GuestID != nil {
+			continue // Placed with a guest it now matches
+		}
+		guests, err := eventGuests(ctx, photo.EventID)
+		if err != nil {
+			return nil, err
+		}
+		if resemblesGuest(guests, w.face.Embedding) {
 			continue
 		}
+
 		others, err := model.Query[models.PhotoFace]().
 			WhereEq("event_id", photo.EventID).
 			WhereNull("guest_id").
@@ -264,7 +293,7 @@ func pairWaiting(ctx context.Context, photo models.Photo, img image.Image, waiti
 		var match *models.PhotoFace
 		best := faces.SameAfterAll
 		for i, other := range others {
-			if s := faces.Similarity(w.face.Embedding, other.Embedding.V); s >= best {
+			if s := faces.Similarity(w.face.Embedding, other.Embedding.V); s >= best && !resemblesGuest(guests, other.Embedding.V) {
 				match, best = &others[i], s
 			}
 		}
@@ -276,7 +305,7 @@ func pairWaiting(ctx context.Context, photo models.Photo, img image.Image, waiti
 		if err != nil {
 			return nil, err
 		}
-		for _, face := range []*models.PhotoFace{&w.row, match} {
+		for _, face := range []*models.PhotoFace{&row, match} {
 			if err := model.Update(ctx, face, db.Values{
 				"guest_id":      guest.ID,
 				"similarity":    best,
@@ -289,6 +318,18 @@ func pairWaiting(ctx context.Context, photo models.Photo, img image.Image, waiti
 	}
 
 	return made, nil
+}
+
+// resemblesGuest reports whether a face is close enough to a guest that it
+// may be them, so it mustn't become someone new.
+func resemblesGuest(guests []models.Guest, embedding []float32) bool {
+	for _, guest := range guests {
+		if faces.ClosestPair([][]float32{embedding}, guest.Embeddings.V) >= faces.MaybeGuest {
+			return true
+		}
+	}
+
+	return false
 }
 
 // placePending credits waiting faces to a guest they now clearly match,
@@ -345,9 +386,11 @@ func placePending(ctx context.Context, eventID int64) error {
 
 // mergeGuests joins each touched guest with any guest whose fingerprints
 // prove them the same person, unless the two were ever in one photo. The
-// older guest stays.
+// older guest stays and is checked again, until no duplicates are left.
 func mergeGuests(ctx context.Context, eventID int64, touched []int64) error {
-	for _, id := range touched {
+	for len(touched) > 0 {
+		id := touched[0]
+		touched = touched[1:]
 		guests, err := eventGuests(ctx, eventID)
 		if err != nil {
 			return err
@@ -390,7 +433,10 @@ func mergeGuests(ctx context.Context, eventID int64, touched []int64) error {
 				return err
 			}
 
-			break // The guests changed; the next touched guest reloads them
+			// The guest who stays has a bigger gallery now, which may prove another duplicate...
+			touched = append(touched, keep.ID)
+
+			break
 		}
 	}
 
