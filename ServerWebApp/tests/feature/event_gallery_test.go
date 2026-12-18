@@ -14,39 +14,39 @@ import (
 func TestEventGalleryRejectsUnsignedURL(t *testing.T) {
 	client := tests.New(t)
 
-	client.Get("/events/global").AssertForbidden()
+	client.Get("/events/1").AssertForbidden()
 }
 
 func TestEventGalleryAcceptsValidSignature(t *testing.T) {
 	client := tests.New(t)
 	event := client.Create(factories.Event)
-	link := client.TemporarySignedRoute("events.show", time.Hour, "slug", event.Slug)
+	link := client.TemporarySignedRoute("events.show", time.Hour, "event", event.ID)
 
 	response := client.Get(link)
 
-	response.AssertOK().AssertJSONPath("slug", event.Slug)
+	response.AssertOK().AssertJSONPath("id", event.ID)
 }
 
 func TestEventGalleryRejectsExpiredSignature(t *testing.T) {
 	client := tests.New(t)
 	event := client.Create(factories.Event)
-	link := client.TemporarySignedRoute("events.show", -time.Hour, "slug", event.Slug)
+	link := client.TemporarySignedRoute("events.show", -time.Hour, "event", event.ID)
 
 	client.Get(link).AssertForbidden()
 }
 
-func TestEventGalleryRejectsTamperedSlug(t *testing.T) {
+func TestEventGalleryRejectsTamperedID(t *testing.T) {
 	client := tests.New(t)
-	link := client.TemporarySignedRoute("events.show", time.Hour, "slug", "global")
+	link := client.TemporarySignedRoute("events.show", time.Hour, "event", "1")
 
-	tamperedLink := strings.Replace(link, "/events/global", "/events/tampered", 1)
+	tamperedLink := strings.Replace(link, "/events/1", "/events/2", 1)
 
 	client.Get(tamperedLink).AssertForbidden()
 }
 
 func TestEventGalleryReturnsNotFoundForMissingEvent(t *testing.T) {
 	client := tests.New(t)
-	link := client.TemporarySignedRoute("events.show", time.Hour, "slug", "missing-event")
+	link := client.TemporarySignedRoute("events.show", time.Hour, "event", 999999)
 
 	client.Get(link).AssertNotFound()
 }
@@ -57,19 +57,16 @@ func TestEventGalleryShowsOnlyEventPhotos(t *testing.T) {
 	otherEvent := client.Create(factories.Event)
 
 	photo := client.Create(factories.Photo.For("event", event))
-	otherPhoto := client.Create(factories.Photo.For("event", otherEvent))
+	client.Create(factories.Photo.For("event", otherEvent))
 
-	link := client.TemporarySignedRoute("events.show", time.Hour, "slug", event.Slug)
+	link := client.TemporarySignedRoute("events.show", time.Hour, "event", event.ID)
 
 	client.Get(link).AssertOK().
 		AssertJSONCount("photos", 1).
 		AssertJSONPath("photos.0.id", photo.ID).
-		AssertJSONMissing(map[string]any{
-			"id":       otherPhoto.ID,
-			"event_id": otherEvent.ID,
-		}).AssertJSONPathWhere("photos.0.url", func(url string) bool {
-		return url != ""
-	}).
+		AssertJSONPathWhere("photos.0.url", func(url string) bool {
+			return url != ""
+		}).
 		AssertJSONMissingPath("photos.0.storage_path").
 		AssertJSONMissingPath("photos.0.share_token")
 }
@@ -87,7 +84,7 @@ func TestEventGalleryOrdersPhotosByCaptureTime(t *testing.T) {
 		p.CapturedAt = now.Add(-time.Hour)
 	})
 
-	link := client.TemporarySignedRoute("events.show", time.Hour, "slug", event.Slug)
+	link := client.TemporarySignedRoute("events.show", time.Hour, "event", event.ID)
 
 	client.Get(link).AssertOK().
 		AssertJSONPath("photos.0.id", newerPhoto.ID).
@@ -100,7 +97,7 @@ func TestEventGalleryLimitsPhotosToTwenty(t *testing.T) {
 
 	client.CreateMany(21, factories.Photo.For("event", event))
 
-	link := client.TemporarySignedRoute("events.show", time.Hour, "slug", event.Slug)
+	link := client.TemporarySignedRoute("events.show", time.Hour, "event", event.ID)
 
 	client.Get(link).AssertOK().AssertJSONCount("photos", 20)
 }
@@ -110,7 +107,7 @@ func TestEventGalleryRejectsLinkWithLessThanOneSecondRemaining(t *testing.T) {
 	client.FreezeSecond()
 
 	event := client.Create(factories.Event)
-	link := client.TemporarySignedRoute("events.show", 10*time.Second, "slug", event.Slug)
+	link := client.TemporarySignedRoute("events.show", 10*time.Second, "event", event.ID)
 
 	client.Travel(9500 * time.Millisecond)
 
@@ -123,7 +120,7 @@ func TestEventGalleryLimitsPhotoURLLifetime(t *testing.T) {
 
 	event := client.Create(factories.Event)
 	client.Create(factories.Photo.For("event", event))
-	link := client.TemporarySignedRoute("events.show", time.Hour, "slug", event.Slug)
+	link := client.TemporarySignedRoute("events.show", time.Hour, "event", event.ID)
 
 	client.Get(link).AssertOK().
 		AssertJSONPathWhere("photos.0.url", func(photoURL string) bool {
@@ -142,7 +139,7 @@ func TestEventGalleryPhotoURLDoesNotOutliveGallery(t *testing.T) {
 
 	event := client.Create(factories.Event)
 	client.Create(factories.Photo.For("event", event))
-	link := client.TemporarySignedRoute("events.show", 5*time.Minute, "slug", event.Slug)
+	link := client.TemporarySignedRoute("events.show", 5*time.Minute, "event", event.ID)
 
 	client.Get(link).AssertOK().
 		AssertJSONPathWhere("photos.0.url", func(photoURL string) bool {

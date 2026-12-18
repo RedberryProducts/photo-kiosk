@@ -21,16 +21,14 @@ type galleryPhoto struct {
 type galleryEvent struct {
 	ID     int64          `json:"id"`
 	Name   string         `json:"name"`
-	Slug   string         `json:"slug"`
 	Photos []galleryPhoto `json:"photos"`
 }
 
-func buildGalleryEvent(r *web.Request, event models.Event) (galleryEvent, error) {
+func buildGalleryEvent(r *web.Request, event models.Event, photos []models.Photo) (galleryEvent, error) {
 	gallery := galleryEvent{
 		ID:     event.ID,
 		Name:   event.Name,
-		Slug:   event.Slug,
-		Photos: make([]galleryPhoto, 0, len(event.Photos)),
+		Photos: make([]galleryPhoto, 0, len(photos)),
 	}
 
 	expires := r.URL.Query().Get("expires")
@@ -53,7 +51,7 @@ func buildGalleryEvent(r *web.Request, event models.Event) (galleryEvent, error)
 
 	lifetime := min(remaining, 15*time.Minute)
 
-	for _, photo := range event.Photos {
+	for _, photo := range photos {
 		tempURL, err := storage.TemporaryURL(r, photo.StoragePath, lifetime)
 		if err != nil {
 			return galleryEvent{}, err
