@@ -1,0 +1,41 @@
+name: Server Go Checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  go-checks:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ServerWebApp
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: ServerWebApp/go.mod
+          cache-dependency-path: ServerWebApp/go.sum
+
+      - name: Check formatting
+        shell: bash
+        run: |
+          files=$(git ls-files -z -- '*.go' | xargs -0 -r gofmt -l)
+          if [ -n "$files" ]; then
+            echo "Unformatted Go files:"
+            echo "$files"
+            exit 1
+          fi
+
+      - name: Run Go vet
+        run: go vet ./...
+
+      - name: Build application
+        run: go build ./...
