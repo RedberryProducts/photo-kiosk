@@ -5,7 +5,6 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
-	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -40,8 +39,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Post("/admin/logout", adminsessions.Destroy).Middleware(auth.Authenticate{}).Name("admin.logout")
 	route.Get("/events/{event}", events.Show).
 		Name("events.show").
-		Where("event", routing.Number).
-		Middleware(middleware.ValidateSignature{})
+		Where("event", routing.Number)
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
