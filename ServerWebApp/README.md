@@ -28,6 +28,22 @@ After applying migrations, run `laravel admin:create` and follow the prompts to 
 
 User email addresses must be unique regardless of case. The migration checks existing rows and stops with the conflicting email and user IDs if it finds duplicates; resolve those accounts before rerunning migrations. It blocks writes to `users` during the check and index creation, and preserves existing email casing.
 
+### Face recognition
+
+The `faces` package finds the faces in a photo and turns each into a fingerprint, using the InsightFace `buffalo_l` models through ONNX Runtime (cgo). Download both once:
+
+```sh
+laravel faces:install
+```
+
+They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `FACES_MODELS` in `.env` to keep them somewhere else. The Docker image downloads them at build time into `/opt/faces`; it is built with cgo on Debian, because ONNX Runtime needs glibc.
+
+Each photo a kiosk uploads queues `RecognizeFaces`, which credits every face to a guest of the photo's event, so keep a queue worker running. Each photo counts once for every guest in it. A photo uploaded with `leaderboard=false` isn't recognized; the kiosk marks a turn's candid photo that way, so only the posed photo after the countdown counts and a turn adds one. Anyone can see an event's leaderboard at `/events/{event}/leaderboard`. A kiosk reads pages of its own event's leaderboard from `/api/v1/events/{event}/leaderboard?offset=&limit=&photos=`, where `photos` lists the kiosk's IDs of a turn's photos to get the places of the guests in them and how many of them are still waiting to be recognized.
+
+To try it with a kiosk, run this app on another port (`SERVER_PORT=8001`, `APP_URL=http://localhost:8001`), create the kiosk and an event that is on now in the admin panel, assign the kiosk to it, and set `SERVER_URL` and `KIOSK_TOKEN` in KioskWebApp's `.env`. The kiosk asks the server which event it is at, so its photos and leaderboard follow the assignment.
+
+Tests that need the models are skipped unless you point them at test photos: `FACES_LFW` (the extracted [LFW](https://vis-www.cs.umass.edu/lfw/) folder) for `TestThresholdSafety`, and `FACES_EVAL` (any folder of photos) for `TestEvalFolder`.
+
 ## Server QA
 
 [Server QA](../.github/workflows/server-qa.yml) runs three reusable jobs on pull requests and pushes to `main`. To run the same checks locally, start in `ServerWebApp` with the Go version from `go.mod` and Node.js 26.

@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/kiosk"
+	"app/handlers/kiosk/leaderboard"
 	"app/handlers/kiosk/subscription"
 	"app/handlers/photos"
 	"app/handlers/roasts"
@@ -19,6 +20,8 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Prefix("v1").Middleware(kiosk.Authenticate{}).Group(func(route *routing.Router) {
 		route.Post("/photos", photos.Store).Name("photos.store").
 			Limits(web.Limits{Files: 1, Uploads: 11 << 20})
+		route.Get("/events/{event}/leaderboard", leaderboard.Show).Name("api.events.leaderboard.show").
+			Where("event", routing.Number)
 		route.Post("/roasts", roasts.Store).
 			Name("roasts.store").
 			Middleware(middleware.ThrottlePerMinute(10).WithBucket("roasts"))

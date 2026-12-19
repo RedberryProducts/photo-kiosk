@@ -5,6 +5,7 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -15,11 +16,16 @@ import (
 	"app/handlers/events"
 	"app/handlers/kioskassignments"
 	"app/handlers/kiosks"
+	"app/handlers/leaderboards"
 	"app/handlers/welcome"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", welcome.Show)
+	// The page asks again every few seconds; a venue's screens share one address, so the limit leaves room for several.
+	route.Get("/events/{event}/leaderboard", leaderboards.Show).Name("events.leaderboard.show").
+		Where("event", routing.Number).
+		Middleware(middleware.ThrottlePerMinute(120).WithBucket("leaderboard"))
 	route.Get("/admin/login", adminsessions.Create).Name("login")
 	route.Post("/admin/login", adminsessions.Store).Name("admin.login.store")
 	route.Prefix("/admin").Middleware(auth.Authenticate{}, web.MiddlewareFunc(adminpanel.Protect)).Group(func(route *routing.Router) {

@@ -3,10 +3,12 @@ package photos
 import (
 	"net/http"
 
+	"go.laravel.com/queue"
 	"go.laravel.com/web"
 
 	"app/actions"
 	"app/handlers/kiosk"
+	"app/jobs"
 )
 
 func Store(r *web.Request) *web.Response {
@@ -39,6 +41,13 @@ func Store(r *web.Request) *web.Response {
 	}
 	if photo.EventID != *eventID {
 		return web.Abortf(http.StatusConflict, "This photo ID was already used for a different event.")
+	}
+
+	// A re-sent photo queues it again, which retries a recognition that failed...
+	if form.Leaderboard == nil || *form.Leaderboard {
+		if _, err := queue.Dispatch(r, jobs.RecognizeFaces{PhotoID: photo.ID}); err != nil {
+			return web.Fail(err)
+		}
 	}
 
 	return web.JSON(map[string]any{"data": photo})

@@ -11,4 +11,6 @@ var All = []db.Migration{
 	{Name: "2026_12_17_000001_make_user_emails_case_insensitively_unique", Run: makeUserEmailsCaseInsensitivelyUnique},
 	{Name: "2026_12_17_000000_create_kiosks_table", Run: createKiosksTableIfMissing},
 	{Name: "2026_12_18_000000_create_kiosks_and_events", Run: createKiosksAndEvents},
+	{Name: "2026_12_18_120000_create_guests_and_photo_faces_tables", Run: createGuestsAndPhotoFacesTables},
+	{Name: "2026_12_18_140000_add_recognized_at_to_photos_table", Run: addRecognizedAtToPhotosTable},
 }

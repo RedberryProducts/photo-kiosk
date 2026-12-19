@@ -18,9 +18,12 @@ export function useKioskKeys(engine: Kiosk | null) {
             if (SENSOR_KEY.test(event.key)) engine.trigger(Number(event.key));
             else if (TAP_KEYS.has(event.key)) {
                 event.preventDefault();
-                if (engine.screen === 'qr') engine.tap(...LAYOUT.button);
+                if (engine.offersBoard) engine.tap(LAYOUT.boardButton[0], LAYOUT.boardButton[1]);
+                else if (engine.screen === 'qr' || engine.screen === 'board') engine.tap(...LAYOUT.button);
                 else engine.trigger(null);
-            } else if (event.key === 'Escape') engine.discard();
+            } else if (event.key === 'ArrowRight') engine.flip(1);
+            else if (event.key === 'ArrowLeft') engine.flip(-1);
+            else if (event.key === 'Escape') engine.discard();
         };
         addEventListener('keydown', onKey);
         return () => removeEventListener('keydown', onKey);

@@ -4,6 +4,7 @@ export type Screen =
     | 'prep'
     | 'print'
     | 'pickup'
+    | 'board'
     | 'qr'
     | 'queued'
     | 'fail'
@@ -15,7 +16,7 @@ export type FlowState =
     | { screen: 'idle' | 'cleared' | 'service' }
     | { screen: 'run' | 'prep' | 'retry'; session: number; retried: boolean }
     | { screen: 'fail'; session: number; retried: boolean; retry: boolean }
-    | { screen: 'print' | 'pickup' | 'qr' | 'queued'; session: number };
+    | { screen: 'print' | 'pickup' | 'board' | 'qr' | 'queued'; session: number };
 
 export type FlowEvent =
     | { type: 'start'; session: number }
@@ -27,6 +28,7 @@ export type FlowEvent =
     | { type: 'printerOffline'; session: number }
     | { type: 'printAccepted'; session: number }
     | { type: 'printDelivered'; session: number }
+    | { type: 'showBoard'; session: number }
     | { type: 'timeout' }
     | { type: 'service'; on: boolean }
     | { type: 'reset' };
@@ -81,9 +83,12 @@ export function flow(state: FlowState, event: FlowEvent): FlowState {
             return event.type === 'timeout' ? { screen: 'run', session: state.session, retried: true } : state;
         case 'print':
             return event.type === 'printDelivered' ? { screen: 'pickup', session: state.session } : state;
-        case 'qr':
-            return event.type === 'done' || event.type === 'timeout' ? IDLE : state;
         case 'pickup':
+            if (event.type === 'showBoard') return { screen: 'board', session: state.session };
+            return event.type === 'timeout' ? IDLE : state;
+        case 'qr':
+        case 'board':
+            return event.type === 'done' || event.type === 'timeout' ? IDLE : state;
         case 'queued':
         case 'cleared':
             return event.type === 'timeout' ? IDLE : state;

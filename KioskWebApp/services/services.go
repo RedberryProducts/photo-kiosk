@@ -13,7 +13,8 @@ import (
 
 type Services struct {
 	Server Server
-	Cloud  *cloud.Client
+	// Cloud talks to ServerWebApp: roasts, photos and the leaderboard.
+	Cloud *cloud.Client
 }
 
 type Server struct {
@@ -27,7 +28,6 @@ func New(env *config.Env, app *laravel.App) Services {
 	if env.String("REVERB_SCHEME", "http") == "https" {
 		scheme = "wss"
 	}
-
 	server := Server{
 		URL:   strings.TrimRight(env.String("SERVER_URL", ""), "/"),
 		Token: env.String("KIOSK_TOKEN", ""),
