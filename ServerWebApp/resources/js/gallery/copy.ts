@@ -1,0 +1,16 @@
+export const GALLERY_COPY = {
+    title: 'Your Wrecking Ball photos',
+    ready: 'Your photos are ready.',
+    framed: 'Framed pair',
+    before: 'Before',
+    after: 'After',
+    assessment: 'Expert assessment',
+    share: 'Share to social media',
+    save: 'Save photo',
+    saveFramed: 'Save the framed photo',
+    saveBoth: 'Download both photos',
+    downloadHelp: 'Press and hold the photo to save it.',
+    shareHelp: 'Saved. Post it from your social app.',
+    shareConsent: 'Check with everyone in the photo before you post.',
+    footer: 'ZECHE / 24.12.2026',
+} as const;

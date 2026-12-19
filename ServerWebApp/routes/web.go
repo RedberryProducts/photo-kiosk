@@ -13,6 +13,7 @@ import (
 	"app/handlers/adminpanel"
 	"app/handlers/adminsessions"
 	"app/handlers/events"
+	"app/handlers/gallery/demo"
 	"app/handlers/kioskassignments"
 	"app/handlers/kiosks"
 	"app/handlers/welcome"
@@ -40,6 +41,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/events/{event}", events.Show).
 		Name("events.show").
 		Where("event", routing.Number)
+
+	route.Get("/photos/demo", demo.Show).Name("gallery.demo")
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

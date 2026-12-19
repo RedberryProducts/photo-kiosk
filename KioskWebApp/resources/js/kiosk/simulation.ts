@@ -19,7 +19,7 @@ export function readKioskQuery(search: string): KioskQuery {
         simulation: {
             ...NORMAL_SIMULATION,
             sensorAvailable: params.get('sensor') !== 'off',
-            printerOnline: params.get('printer') !== 'off',
+            printerOnline: params.get('printer') === 'on',
         },
         liveCamera: params.get('camera') !== 'demo',
         developer: params.has('dev'),

@@ -35,7 +35,7 @@ The Go side is thin: `routes/web.go` serves two Inertia pages, `/` → `Kiosk` (
 - `kiosk/camera.ts` — `liveCamera()` (getUserMedia) or `demoCamera()` (stock photos from `public/wb/photos`).
 - `kiosk/devices.ts` — The `Devices` interface (alcohol sensor, gallery `deliver`, `print`). Only `simulatedDevices()` exists so far; real hardware and server upload integrations belong behind this interface.
 - `kiosk/assets.ts` — Loads images, fonts and sounds from `public/wb/`.
-- `kiosk/simulation.ts` — Reads URL query flags: `?camera=demo`, `?sensor=off`, `?printer=off`, `?dev` (opens the dev panel with `d` and puts the engine on `window.kiosk`).
+- `kiosk/simulation.ts` — Reads URL query flags: `?camera=demo`, `?sensor=off`, `?printer=on` (the printer counts as offline unless this is set, since no real printer is wired up yet), `?dev` (opens the dev panel with `d` and puts the engine on `window.kiosk`).
 - `hooks/` — React wiring around the engine (`useKioskEngine` builds it; `useKioskKeys` maps keys `0`–`4` to sensor alcohol bands, Space/Enter to a tap and Escape to discard).
 
 Pages compose these hooks; the React tree only adds overlays and panels on top of the canvas.

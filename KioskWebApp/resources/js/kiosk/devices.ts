@@ -1,3 +1,4 @@
+import { DEMO_GALLERY_URL } from './content';
 import type { RoastPacket } from './content';
 import type { Seed } from './roast';
 import { requestRoast } from './roast';
@@ -50,9 +51,8 @@ export function simulatedDevices(sim: Simulation): Devices {
         async deliver(_delivery, signal) {
             await wait(1200, signal);
             if (sim.galleryFails) await new Promise<never>(() => {});
-            // Placeholder link: nothing serves /gallery yet. Waiting on ServerWebApp's photo upload and
-            // gallery, which will return the real URL for the QR code.
-            return `${location.origin}/gallery/demo-${Math.random().toString(36).slice(2, 10)}`;
+            if (!DEMO_GALLERY_URL) throw new Error('Set VITE_GALLERY_URL to the server gallery link');
+            return DEMO_GALLERY_URL;
         },
         roast: requestRoast,
         print() {
