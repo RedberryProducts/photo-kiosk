@@ -1,6 +1,6 @@
 import type { RoastPacket } from './content';
 import type { Seed } from './roast';
-import { requestRoast } from './roast';
+import { requestRoast, roastText } from './roast';
 
 export interface Delivery {
     a: Blob;
@@ -42,16 +42,34 @@ const wait = (ms: number, signal?: AbortSignal) =>
         });
     });
 
-export function simulatedDevices(sim: Simulation): Devices {
+export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSignal): Promise<string> {
+    const form = new FormData();
+    form.append('session_id', crypto.randomUUID());
+    form.append('photo_a', a, 'a.jpg');
+    form.append('photo_b', b, 'b.jpg');
+    form.append('roast', roastText(packet));
+    const response = await fetch('/api/photo-sessions', {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: form,
+        signal,
+    });
+    if (!response.ok) throw new Error(`Photo delivery failed with ${response.status}`);
+    const { url } = (await response.json()) as { url?: unknown };
+    if (typeof url !== 'string' || url === '') throw new Error('Photo delivery returned no gallery link');
+    return url;
+}
+
+export function simulatedDevices(sim: Simulation, liveGallery = false): Devices {
     return {
         get sensorAvailable() {
             return sim.sensorAvailable;
         },
-        async deliver(_delivery, signal) {
+        async deliver(delivery, signal) {
+            if (liveGallery && !sim.galleryFails) return deliverSession(delivery, signal);
             await wait(1200, signal);
             if (sim.galleryFails) await new Promise<never>(() => {});
-            // Placeholder link: nothing serves /gallery yet. Waiting on ServerWebApp's photo upload and
-            // gallery, which will return the real URL for the QR code.
+            // Demo link for ?gallery=demo and the flow page: nothing serves it.
             return `${location.origin}/gallery/demo-${Math.random().toString(36).slice(2, 10)}`;
         },
         roast: requestRoast,

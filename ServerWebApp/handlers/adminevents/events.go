@@ -58,6 +58,11 @@ func Store(r *web.Request) *web.Response {
 
 	event := models.Event{Name: form.Name, StartsAt: form.StartsAt.UTC(), EndsAt: form.EndsAt.UTC()}
 	err = db.Transaction(r, func(ctx context.Context) error {
+		slug, err := models.UniqueEventSlug(ctx, form.Name)
+		if err != nil {
+			return err
+		}
+		event.Slug = slug
 		if err := model.Create(ctx, &event); err != nil {
 			return err
 		}

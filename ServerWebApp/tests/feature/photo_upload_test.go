@@ -111,13 +111,13 @@ func TestPhotoIsDeletedWhenDatabaseInsertFails(t *testing.T) {
 	assertOnlyPhotoFile(t, client, stored.StoragePath, original.Content)
 }
 
-func newPhotoUploader(t *testing.T) (*laraveltest.Client, models.KioskAssignment) {
+func newPhotoUploader(t *testing.T, with ...laraveltest.Option) (*laraveltest.Client, models.KioskAssignment) {
 	t.Helper()
-	client := tests.New(t, laraveltest.FakeDisk())
+	client := tests.New(t, append([]laraveltest.Option{laraveltest.FakeDisk()}, with...)...)
 	now := client.Now().UTC()
 	token := rand.Text()
 	kiosk := models.Kiosk{Name: "Test kiosk", TokenHash: models.HashKioskToken(token)}
-	event := models.Event{Name: "Test event", StartsAt: now.Add(-48 * time.Hour), EndsAt: now.Add(time.Hour)}
+	event := models.Event{Name: "Test event", Slug: "test-event", StartsAt: now.Add(-48 * time.Hour), EndsAt: now.Add(time.Hour)}
 	if err := model.Create(client.Context(), &kiosk); err != nil {
 		t.Fatal(err)
 	}
