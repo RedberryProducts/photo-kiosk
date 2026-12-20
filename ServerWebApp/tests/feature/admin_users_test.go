@@ -5,8 +5,10 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/webtest"
 
 	"app/database/factories"
 	"app/models"
@@ -155,4 +157,28 @@ func TestChangingCredentialsRequiresTheCurrentPassword(t *testing.T) {
 	}).AssertRedirect(adminUsersPath)
 	panel.Get(adminUsersPath).AssertOK().AssertInertia("Admin/Users/Index")
 	otherSession.Get(adminUsersPath).AssertRedirect("/admin/login")
+}
+
+func TestCurrentPasswordChecksAreThrottledPerAdministrator(t *testing.T) {
+	client := tests.New(t)
+	isAdmin := func(user *models.User) { user.IsAdmin = true }
+	admin := client.Create(factories.User, isAdmin)
+	other := client.Create(factories.User, isAdmin)
+	panel := inertiaAdmin(t, client.NewBrowser().ActingAs(&admin))
+	guess := func(user models.User, currentPassword string) *webtest.Response {
+		return panel.PutJSON(fmt.Sprintf("%s/%d", adminUsersPath, user.ID), map[string]string{
+			"name": user.Name, "email": "changed@example.com", "current_password": currentPassword,
+		})
+	}
+
+	for i := range 5 {
+		guess([]models.User{admin, other}[i%2], "wrong password").AssertUnprocessable().AssertInvalid("current_password")
+	}
+	guess(other, "password").AssertUnprocessable().
+		AssertInvalidMessage("current_password", "Too many attempts. Try again in 12 seconds.")
+	client.AssertDatabaseHas("users", db.Values{"id": other.ID, "email": other.Email})
+
+	client.Travel(time.Minute)
+	guess(other, "password").AssertRedirect(adminUsersPath)
+	client.AssertDatabaseHas("users", db.Values{"id": other.ID, "email": "changed@example.com"})
 }

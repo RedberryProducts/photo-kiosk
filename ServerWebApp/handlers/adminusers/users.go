@@ -2,6 +2,8 @@ package adminusers
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -10,6 +12,7 @@ import (
 	"go.laravel.com/hash"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
+	"go.laravel.com/rate"
 	"go.laravel.com/web"
 
 	"app/actions"
@@ -54,6 +57,18 @@ func Edit(r *web.Request) *web.Response {
 }
 
 func Update(r *web.Request) *web.Response {
+	attempt, err := r.Bind[currentPasswordAttempt]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	// Count attempts before the transaction, so a failed check cannot roll back a hit in the database cache.
+	actorKey := fmt.Sprintf("admin-credentials:user:%d", models.CurrentUser(r).ID)
+	if attempt.CurrentPassword != "" {
+		if response := throttleCredentialChange(r, actorKey); response != nil {
+			return response
+		}
+	}
+
 	var passwordChanged bool
 	user, err := db.TransactionValue(r, func(ctx context.Context) (models.User, error) {
 		request := r.WithContext(ctx)
@@ -89,6 +104,11 @@ func Update(r *web.Request) *web.Response {
 		return accountError(err)
 	}
 
+	if attempt.CurrentPassword != "" {
+		if err := rate.Clear(r, actorKey); err != nil {
+			r.Report(err)
+		}
+	}
 	if passwordChanged && user.ID == models.CurrentUser(r).ID {
 		if err := auth.Login(r, &user, false); err != nil {
 			return web.Fail(err)
@@ -127,6 +147,28 @@ func Destroy(r *web.Request) *web.Response {
 
 	inertia.Flash(r, "user_notice", "User deleted.")
 	return web.RedirectRoute("admin.users.index")
+}
+
+type currentPasswordAttempt struct {
+	CurrentPassword string `json:"current_password"`
+}
+
+func throttleCredentialChange(r *web.Request, actorKey string) *web.Response {
+	for _, attempt := range []struct {
+		key   string
+		limit rate.Limit
+	}{
+		{"admin-credentials:ip:" + r.IP(), rate.PerMinute(30)},
+		{actorKey, rate.PerMinute(5)},
+	} {
+		if _, err := rate.Attempt(r, attempt.key, attempt.limit); err != nil {
+			if throttled, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
+				return web.Fail(throttled.On("current_password", "Too many attempts. Try again in :seconds seconds."))
+			}
+			return web.Fail(err)
+		}
+	}
+	return nil
 }
 
 func administrators() *model.Builder[models.User] {
