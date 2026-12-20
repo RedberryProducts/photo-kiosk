@@ -29,8 +29,13 @@ func kioskEnv(extra map[string]string) laraveltest.Option {
 	return laraveltest.Env(env)
 }
 
-// A stand-in Reverb that speaks just enough of the Pusher protocol for one subscription.
-func fakeReverb(t *testing.T, subscribed chan<- map[string]string) *httptest.Server {
+// reverbEvent is a frame the fake Reverb sends after the subscription succeeds.
+type reverbEvent struct {
+	name, channel string
+}
+
+// A stand-in Reverb that speaks just enough of the Pusher protocol for one subscription, then sends the given events.
+func fakeReverb(t *testing.T, subscribed chan<- map[string]string, events ...reverbEvent) *httptest.Server {
 	t.Helper()
 
 	send := func(conn *websocket.Conn, event, channel string, data any) {
@@ -52,6 +57,9 @@ func fakeReverb(t *testing.T, subscribed chan<- map[string]string) *httptest.Ser
 		subscribed <- subscribe.Data
 
 		send(conn, "pusher_internal:subscription_succeeded", subscribe.Data["channel"], map[string]any{})
+		for _, event := range events {
+			send(conn, event.name, event.channel, map[string]any{})
+		}
 
 		// Hold the connection open until the kiosk hangs up.
 		var ignored string
@@ -81,7 +89,7 @@ func TestListenSubscribesToItsOwnChannel(t *testing.T) {
 	ready := make(chan int64, 1)
 	stopped := make(chan error, 1)
 	go func() {
-		stopped <- terminal.Listen(ctx, func(kioskID int64) { ready <- kioskID })
+		stopped <- terminal.Listen(ctx, func(kioskID int64) { ready <- kioskID }, neverReboot(t))
 	}()
 
 	wait := time.After(5 * time.Second)
@@ -108,10 +116,55 @@ func TestListenSubscribesToItsOwnChannel(t *testing.T) {
 	}
 }
 
+func TestListenRebootsOnlyWhenTheServerAsksForThisKiosk(t *testing.T) {
+	cases := map[string]struct {
+		event   reverbEvent
+		reboots int
+	}{
+		"server event on its own channel": {reverbEvent{"kiosk.reboot", "private-kiosk.2"}, 1},
+		"browser client event":            {reverbEvent{"client-kiosk.reboot", "private-kiosk.2"}, 0},
+		"server event for another kiosk":  {reverbEvent{"kiosk.reboot", "private-kiosk.3"}, 0},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			// The error frame ends Listen, so every event before it has been handled when Listen returns.
+			reverb, _ := url.Parse(fakeReverb(t, make(chan map[string]string, 1), tc.event, reverbEvent{"pusher:error", ""}).URL)
+
+			client := tests.New(t, kioskEnv(map[string]string{
+				"REVERB_HOST":    reverb.Hostname(),
+				"REVERB_PORT":    reverb.Port(),
+				"REVERB_APP_KEY": "app-key",
+			}))
+			httpclienttest.New(client).
+				Respond("*/api/v1/kiosk/me", httpclienttest.JSON(map[string]any{"kiosk_id": 2})).
+				Respond("*/api/v1/kiosk/subscription", httpclienttest.JSON(map[string]any{"auth": "app-key:signature"}))
+
+			ctx, cancel := context.WithTimeout(client.Context(), 5*time.Second)
+			defer cancel()
+
+			reboots := 0
+			err := terminal.Listen(ctx, func(int64) {}, func() { reboots++ })
+
+			if err == nil || !strings.Contains(err.Error(), "reverb refused") {
+				t.Fatalf("Listen ended with %v", err)
+			}
+			if reboots != tc.reboots {
+				t.Errorf("rebooted %d times, want %d", reboots, tc.reboots)
+			}
+		})
+	}
+}
+
+// neverReboot fails the test if Listen asks to reboot.
+func neverReboot(t *testing.T) func() {
+	return func() { t.Error("the kiosk rebooted") }
+}
+
 func TestListenNamesTheMissingSettings(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{"SERVER_URL": "", "KIOSK_TOKEN": ""}))
 
-	err := terminal.Listen(client.Context(), func(int64) {})
+	err := terminal.Listen(client.Context(), func(int64) {}, neverReboot(t))
 
 	if err == nil || !strings.Contains(err.Error(), "KIOSK_TOKEN") {
 		t.Errorf("got %v", err)
