@@ -13,6 +13,7 @@ import (
 	"app/handlers/adminpanel"
 	"app/handlers/adminsessions"
 	"app/handlers/adminusers"
+	"app/handlers/events"
 	"app/handlers/kioskassignments"
 	"app/handlers/kioskreboots"
 	"app/handlers/kiosks"
@@ -45,6 +46,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Delete("/events/{event}/assignments/{assignment}", kioskassignments.Destroy).Where("event", routing.Number).Where("assignment", routing.Number)
 	})
 	route.Post("/admin/logout", adminsessions.Destroy).Middleware(auth.Authenticate{}).Name("admin.logout")
+	route.Get("/events/{event}", events.Show).
+		Name("events.show").
+		Where("event", routing.Number)
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
