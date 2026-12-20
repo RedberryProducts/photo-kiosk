@@ -22,10 +22,9 @@ func API(route *routing.Router, cfg *config.Config) {
 		route.Post("/roasts", roasts.Store).
 			Name("roasts.store").
 			Middleware(middleware.ThrottlePerMinute(10).WithBucket("roasts"))
+		route.Get("/kiosk/me", kiosk.Show)
+		route.Post("/kiosk/subscription", subscription.Store)
 	})
-	device := route.Prefix("/v1/kiosk").Middleware(kiosk.Authenticate{})
-	device.Get("/me", kiosk.Show)
-	device.Post("/subscription", subscription.Store)
 }
 
 func version(*web.Request) *web.Response {
