@@ -1,0 +1,167 @@
+import { router } from '@inertiajs/react';
+import { useCallback, useEffect, useState } from 'react';
+
+import { GALLERY_COPY } from './copy';
+import { drawDamageReceipt } from './damageReceipt';
+import { copyImage, copyText, shareFile } from './device';
+import { saveFile } from './files';
+import type { GalleryProps, View } from './types';
+import { reportDate, reportTime } from './reportDate';
+import { useFramedImages } from './useFramedImages';
+import { useLatest } from './useLatest';
+import { useObjectUrl } from './useObjectUrl';
+import { useToast } from './useToast';
+
+export type GalleryDialog = 'share' | 'story' | 'report';
+
+type Notice = { kind: 'message'; text: string } | { kind: 'storyMissing' } | null;
+
+export function useGallery({ photos, roast, report, damage }: GalleryProps) {
+    const baseName = report.number ? `WB-${report.number}` : 'wrecking-ball';
+    const framed = useFramedImages(photos, baseName);
+    const receipt = useReceipt({ report, roast, damage }, `${baseName}-damage-report.jpg`);
+    const toast = useToast();
+    const [view, setView] = useState<View>('pair');
+    const [dialog, setDialog] = useState<GalleryDialog | null>(null);
+    const [notice, setNotice] = useState<Notice>(null);
+    const [dialogFeedback, setDialogFeedback] = useState('');
+    const [downloadsOpen, setDownloadsOpen] = useState(false);
+    const [reportOpen, setReportOpen] = useState(false);
+
+    const images = framed.state.status === 'ready' ? framed.state.images : null;
+    const closeDialog = useCallback(() => setDialog(null), []);
+    const shownDialog = useLatest(dialog);
+    const storyUrl = useObjectUrl(shownDialog === 'story' ? (images?.story[view] ?? null) : null);
+    const receiptUrl = useObjectUrl(shownDialog === 'report' ? receipt.ready : null);
+
+    const openDialog = (next: GalleryDialog) => {
+        setDialogFeedback('');
+        setDialog(next);
+    };
+
+    const select = (next: View) => {
+        setView(next);
+        setNotice(null);
+        setDownloadsOpen(false);
+    };
+
+    const instagramStories = async () => {
+        if (!images) {
+            return;
+        }
+        setDialog(null);
+        const outcome = await shareFile(images.story[view]);
+        if (outcome === 'cancelled') {
+            setNotice({ kind: 'storyMissing' });
+        }
+        if (outcome === 'unsupported') {
+            openDialog('story');
+        }
+    };
+
+    const share = async () => {
+        if (!images) {
+            return;
+        }
+        const outcome = await shareFile(images.photo[view]);
+        if (outcome === 'unsupported') {
+            openDialog('share');
+        }
+    };
+
+    const copyPhoto = async (fromDialog: boolean) => {
+        if (!images) {
+            return;
+        }
+        const text = (await copyImage(images.photo[view])) ? GALLERY_COPY.photoCopied : GALLERY_COPY.copyBlocked;
+        if (fromDialog) {
+            setDialogFeedback(text);
+        } else {
+            setNotice({ kind: 'message', text });
+        }
+    };
+
+    const copyRoast = async () => {
+        toast.show((await copyText(roast.join('\n'))) ? GALLERY_COPY.roastCopied : GALLERY_COPY.roastCopyBlocked);
+    };
+
+    const shareReport = async () => {
+        if (receipt.ready && (await shareFile(receipt.ready)) === 'unsupported') {
+            openDialog('report');
+        }
+    };
+
+    return {
+        view,
+        date: reportDate(report.captured_at),
+        time: reportTime(report.captured_at),
+        tabs: photos.length > 1 ? (['pair', 'before', 'after'] as View[]) : [],
+        framed: framed.state,
+        retry: () => router.reload({ only: ['photos'], onFinish: framed.retry }),
+        ready: images !== null,
+        previewUrl: framed.state.status === 'ready' ? framed.state.previews[view] : null,
+        storyUrl,
+        receiptUrl,
+        receiptReady: receipt.ready !== null,
+        receiptFailed: receipt.failed,
+        retryReceipt: receipt.prepare,
+        dialog,
+        dialogFeedback,
+        notice,
+        toast: toast.message,
+        downloadsOpen,
+        setDownloadsOpen,
+        reportOpen,
+        toggleReport: (open: boolean) => {
+            setReportOpen(open);
+            if (open) {
+                receipt.prepare();
+            }
+        },
+        pageUrl: typeof window === 'undefined' ? '' : window.location.href,
+        select,
+        closeDialog,
+        openStoryHelp: () => openDialog('story'),
+        instagramStories,
+        share,
+        copyPhoto,
+        copyRoast,
+        shareReport,
+        save: () => images && saveFile(images.photo[view]),
+        saveSingle: (single: 'before' | 'after') => images && saveFile(images.photo[single]),
+        saveStory: () => images && saveFile(images.story[view]),
+        saveReport: () => receipt.ready && saveFile(receipt.ready),
+    };
+}
+
+function useReceipt({ report, roast, damage }: Pick<GalleryProps, 'report' | 'roast' | 'damage'>, name: string) {
+    const [ready, setReady] = useState<File | null>(null);
+    const [requested, setRequested] = useState(false);
+    const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        if (!requested || !damage) {
+            return;
+        }
+        let active = true;
+        drawDamageReceipt({ report, roast, damage }, name)
+            .then((file) => active && setReady(file))
+            .catch(() => {
+                if (active) {
+                    setFailed(true);
+                    setRequested(false);
+                }
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [requested, report, roast, damage, name]);
+
+    const prepare = () => {
+        setFailed(false);
+        setRequested(true);
+    };
+
+    return { ready, failed, prepare };
+}

@@ -4,6 +4,7 @@ import { capture, drawCover } from './camera';
 import type { RoastPacket } from './content';
 import { BUDGET, COPY, LAYOUT, STAGE, TIMING } from './content';
 import type { Devices, Simulation } from './devices';
+import { failureText } from './failure';
 import type { Head } from './heads';
 import { pickRandom } from './heads';
 import { AVOID_LIMIT, fallbackFor, seedFor } from './roast';
@@ -113,6 +114,7 @@ export class Kiosk {
     private sessions = 0;
     private theme = 0;
     private recent: string[] = [];
+    private lastFailure: string | null = null;
     onChange?: (screen: Screen) => void;
 
     constructor(
@@ -122,6 +124,10 @@ export class Kiosk {
         private devices: Devices,
         public options: KioskOptions,
     ) {}
+
+    get failure(): string | null {
+        return this.lastFailure;
+    }
 
     get screen(): Screen {
         return this.state.screen;
@@ -147,6 +153,7 @@ export class Kiosk {
         if (this.screen !== 'idle') return;
         const now = performance.now();
         const id = ++this.sessions;
+        this.lastFailure = null;
         const turn = this.nextTurn();
         this.session = {
             id,
@@ -297,8 +304,9 @@ export class Kiosk {
             s.photos[slot] = photo;
             if (slot === 'a') s.candidBack = performance.now();
             if (slot === 'b') this.dispatch({ type: 'portraitTaken', session: s.id });
-        } catch {
+        } catch (error) {
             if (this.session !== s) return;
+            this.lastFailure = `Capturing photo ${slot.toUpperCase()}: ${failureText(error)}`;
             this.pause(s);
             s.failed = slot;
             this.dispatch({ type: 'captureFailed', session: s.id });
@@ -309,9 +317,17 @@ export class Kiosk {
         const { a, b } = s.photos;
         if (!a || !b) return;
         s.released = true;
-        const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), BUDGET.galleryMs));
+        const timeout = new Promise<null>((resolve) =>
+            setTimeout(() => {
+                this.lastFailure = `Photo delivery took longer than ${BUDGET.galleryMs / 1000} s`;
+                resolve(null);
+            }, BUDGET.galleryMs),
+        );
         const url = await Promise.race([
-            this.devices.deliver({ a: a.blob, b: b.blob, packet: s.packet }, s.abort.signal).catch(() => null),
+            this.devices.deliver({ a: a.blob, b: b.blob, packet: s.packet }, s.abort.signal).catch((error: unknown) => {
+                this.lastFailure = failureText(error);
+                return null;
+            }),
             timeout,
         ]);
         if (!url) {
@@ -325,6 +341,7 @@ export class Kiosk {
         const ack = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), BUDGET.printerAckMs));
         const accepted = await Promise.race([job.accepted.then(() => true), ack]);
         if (!accepted) {
+            this.lastFailure = job.failure() ?? `The printer didn't answer within ${BUDGET.printerAckMs / 1000} s`;
             this.dispatch({ type: 'printerOffline', session: s.id });
             return;
         }

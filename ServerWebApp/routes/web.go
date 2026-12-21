@@ -14,10 +14,12 @@ import (
 	"app/handlers/adminsessions"
 	"app/handlers/adminusers"
 	"app/handlers/events"
+	"app/handlers/gallery/demo"
 	"app/handlers/kioskassignments"
 	"app/handlers/kioskreboots"
 	"app/handlers/kiosks"
 	"app/handlers/sessiongallery"
+	"app/handlers/sessionphotos"
 	"app/handlers/welcome"
 )
 
@@ -55,6 +57,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Where("event", routing.Number)
 	route.Get("/gallery/{event:slug}", events.Show).Name("gallery.show")
 	route.Get("/s/{share_token}", sessiongallery.Show).Name("session-gallery.show")
+	route.Get("/s/{share_token}/photos/{position}", sessionphotos.Show).
+		Name("session-gallery.photo").
+		Where("position", routing.Number)
+
+	route.Get("/photos/demo", demo.Show).Name("gallery.demo")
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

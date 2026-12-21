@@ -175,3 +175,18 @@ export const FALLBACKS: RoastPacket[] = [
         bright_side: 'You can laugh at yourself. That makes the edits worth it.',
     },
 ];
+
+const LOCAL_DEMO_GALLERY_URL = 'http://localhost:8001/photos/demo';
+
+export const DEMO_GALLERY_URL: string =
+    import.meta.env.VITE_GALLERY_URL || (import.meta.env.DEV ? LOCAL_DEMO_GALLERY_URL : '');
+
+export const STARTUP_PROBLEMS = {
+    denied: { title: 'The camera is switched off.', fix: 'Allow camera access for this page, then reload.' },
+    busy: { title: 'The camera is busy.', fix: 'Close any other app or tab using the camera, then reload.' },
+    missing: { title: 'No camera found.', fix: 'Plug the camera in, then reload.' },
+    insecure: { title: 'The camera needs a secure page.', fix: 'Open the booth on localhost or over HTTPS.' },
+    camera: { title: 'The camera didn’t start.', fix: 'Reconnect the camera, then reload.' },
+    assets: { title: 'The booth didn’t finish loading.', fix: 'Check the connection, then reload.' },
+    unknown: { title: 'Taking a break. Back soon.', fix: 'Something failed at start-up. Reload the page.' },
+} as const;

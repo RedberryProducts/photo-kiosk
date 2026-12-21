@@ -74,3 +74,11 @@ func EventGalleryURL(ctx context.Context, event models.Event) string {
 func SessionGalleryURL(ctx context.Context, shareToken string) string {
 	return config.From(ctx).App.URL + "/s/" + shareToken
 }
+
+// SharedPhotoSession finds the completed session behind a guest link that has not expired.
+func SharedPhotoSession(ctx context.Context, shareToken string) (models.PhotoSession, error) {
+	return model.Query[models.PhotoSession]().
+		WhereEq("share_token", shareToken).
+		WhereEq("status", models.PhotoSessionCompleted).
+		Where("gallery_expires_at", ">", date.Now(ctx).UTC()).First(ctx)
+}
