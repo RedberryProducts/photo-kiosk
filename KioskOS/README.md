@@ -23,7 +23,10 @@ Save the OpenRC configuration, accounts, launcher and Chromium policy before reb
 lbu status
 lbu commit
 sync
+tar -tzf "/media/mmcblk0p2/$(hostname).apkovl.tar.gz" | grep -E 'etc/(init.d|runlevels/default)/kiosk(-web)?$'
 ```
+
+Before rebooting, confirm both `kiosk` and `kiosk-web` appear under both `etc/init.d` and `etc/runlevels/default`. If OpenRC reports that `kiosk-web` does not exist after an older installation, rerun the updated installer and repeat the save and verification steps. Adjust the archive path if your LBU destination differs.
 
 After reboot, check both services with `rc-service kiosk-web status` and `rc-service kiosk status`. Chromium waits for `/up` on each launch. For a recovery test while idle, run the following as root.
 
