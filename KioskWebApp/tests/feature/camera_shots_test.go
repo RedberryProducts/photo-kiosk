@@ -3,9 +3,11 @@ package feature_test
 import (
 	"os/exec"
 	"testing"
+	"time"
 
 	"go.laravel.com/processtest"
 
+	"app/camera"
 	"app/tests"
 )
 
@@ -42,6 +44,43 @@ func TestTheShotRetriesWhenMacOSHoldsTheCamera(t *testing.T) {
 	client.Post("/api/camera-shots", nil).AssertOK()
 
 	processes.AssertRanInOrder(shotCommand, "killall -9 ptpcamerad mscamerad-xpc", shotCommand)
+}
+
+func TestTheShotWaitsUntilLinuxReleasesTheCamera(t *testing.T) {
+	held := processtest.Result{
+		Output:   "For debugging messages, please use the --debug option.\n*** Error (-53: 'Could not claim the USB device') ***\n",
+		ExitCode: 1,
+	}
+	client := tests.New(t)
+	processes := processtest.New(client).
+		Respond("gphoto2 *", processtest.NewSequence(held, held, held, held, processtest.Result{Output: fakeJPEG})).
+		Respond("killall *", processtest.Result{ExitCode: 1}).
+		PreventStrayProcesses()
+
+	res := client.Post("/api/camera-shots", nil).AssertOK()
+
+	if res.Body != fakeJPEG {
+		t.Fatalf("the booth got %q", res.Body)
+	}
+	processes.AssertRanTimes(shotCommand, 5)
+}
+
+func TestTheBoothHearsWhenTheCameraStaysHeld(t *testing.T) {
+	client := tests.New(t)
+	processtest.New(client).
+		Respond("gphoto2 *", processtest.Result{
+			ErrorOutput: "*** Error (-53: 'Could not claim the USB device') ***",
+			ExitCode:    1,
+		}).
+		Respond("killall *", processtest.Result{}).
+		PreventStrayProcesses()
+
+	started := time.Now()
+	client.Post("/api/camera-shots", nil).AssertServiceUnavailable()
+
+	if took := time.Since(started); took > camera.ShotTimeout {
+		t.Fatalf("the booth waited %s, past the shot's %s limit", took, camera.ShotTimeout)
+	}
 }
 
 func TestTheBoothHearsWhenTheCameraCantFocus(t *testing.T) {

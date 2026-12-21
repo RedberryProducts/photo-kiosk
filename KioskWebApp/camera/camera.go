@@ -16,11 +16,11 @@ import (
 const ShotTimeout = 6 * time.Second
 
 const (
-	claimAttempts = 3
-	LiveRetry     = 500 * time.Millisecond
-	liveStop      = 2 * time.Second
-	LiveIdle      = 5 * time.Second
-	minShot       = time.Second
+	claimPause = 250 * time.Millisecond
+	LiveRetry  = 500 * time.Millisecond
+	liveStop   = 2 * time.Second
+	LiveIdle   = 5 * time.Second
+	minShot    = time.Second
 )
 
 var (
@@ -138,9 +138,14 @@ func (c *Camera) shoot(ctx context.Context, deadline time.Time) ([]byte, error) 
 	}
 	ctx = context.WithoutCancel(ctx)
 
-	for attempt := 1; ; attempt++ {
+	var claimErr error
+	for {
 		left := time.Until(deadline)
 		if left < minShot {
+			if claimErr != nil {
+				return nil, claimErr
+			}
+
 			return nil, ErrNoTime
 		}
 		res, err := process.Timeout(left).Run(ctx, c.Command,
@@ -150,13 +155,15 @@ func (c *Camera) shoot(ctx context.Context, deadline time.Time) ([]byte, error) 
 		if err != nil {
 			return nil, fmt.Errorf("camera: %w", err)
 		}
-		if res.Successful() {
-			return jpeg(res.Output)
+		if isJPEG(res.Output) {
+			return []byte(res.Output), nil
 		}
-		if !unclaimed(res.ErrorOutput+res.Output) || attempt == claimAttempts {
-			return nil, failure(res)
+		claimErr = failure(res)
+		if !unclaimed(res.ErrorOutput + res.Output) {
+			return nil, claimErr
 		}
 		free(ctx)
+		time.Sleep(min(claimPause, time.Until(deadline)))
 	}
 }
 
@@ -251,21 +258,23 @@ func failure(res *process.Result) error {
 	if strings.Contains(out, "No camera found") || strings.Contains(out, "*** Error: No camera") {
 		return errors.New("camera: no camera is connected")
 	}
+	if res.Successful() {
+		return fmt.Errorf("%w: %s", ErrNoJPEG, lastLine(out))
+	}
 
 	return fmt.Errorf("camera: gphoto2 exited with %d: %s", res.ExitCode, lastLine(out))
 }
 
-func jpeg(output string) ([]byte, error) {
-	photo := []byte(output)
-	if !bytes.HasPrefix(photo, []byte{0xff, 0xd8, 0xff}) {
-		return nil, ErrNoJPEG
-	}
-
-	return photo, nil
+func isJPEG(output string) bool {
+	return strings.HasPrefix(output, "\xff\xd8\xff")
 }
 
 func lastLine(out string) string {
 	lines := strings.Split(strings.TrimSpace(out), "\n")
+	line := strings.TrimSpace(lines[len(lines)-1])
+	if len(line) > 200 {
+		line = line[:200]
+	}
 
-	return strings.TrimSpace(lines[len(lines)-1])
+	return strings.ToValidUTF8(line, "?")
 }
