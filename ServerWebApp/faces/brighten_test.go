@@ -26,6 +26,17 @@ func TestADarkPhotoIsBrightened(t *testing.T) {
 	}
 }
 
+func TestTheTopOfADarkPhotoIsBrightenedOnItsOwn(t *testing.T) {
+	// A full-width crop keeps the photo's stride, but its pixels run on to the photo's last row...
+	top := filled(30).SubImage(image.Rect(0, 0, 40, 15)).(*image.RGBA)
+
+	bright, dark := brighten(top)
+
+	if !dark || bright.Bounds() != top.Bounds() || len(bright.Pix) != 4*40*15 {
+		t.Fatalf("brightened the crop to %v with %d bytes", bright.Bounds(), len(bright.Pix))
+	}
+}
+
 func TestABrightPhotoIsLeftAlone(t *testing.T) {
 	img := filled(140)
 

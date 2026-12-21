@@ -78,6 +78,13 @@ const BOARD_ROWS = 5;
 const ROUND_ROWS = 4;
 const PAGE_ROWS = 10;
 
+/** The guests' IDs in a stable order, to tell whether two answers name the same guests. */
+const guestIds = (leaders: Leader[]) =>
+    leaders
+        .map((leader) => leader.guest_id)
+        .sort((a, b) => a - b)
+        .join();
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function loadFaces(faces: Map<string, HTMLImageElement>, leaders: Leader[]) {
@@ -286,6 +293,12 @@ export class Kiosk {
             .catch(() => null);
         const current = () => this.session === s && board.nav === nav;
         if (!next || !current()) return;
+        if (guestIds(next.inPhotos) !== guestIds(board.inPhotos)) {
+            // A merge after the recognition ended gave this round's guests new IDs, so every row read before it is
+            // stale: the whole board is read again, and the page asked for with it...
+            await this.refreshBoard(s, board.session);
+            return;
+        }
         if (!next.guests.length) {
             // The page is gone, as guests who proved to be one person were merged: the last page left shows instead...
             board.total = next.total;
@@ -301,6 +314,13 @@ export class Kiosk {
         board.total = next.total;
         board.page = page;
         if (browsing) this.since = performance.now();
+    }
+
+    private async refreshBoard(s: Session, session: string) {
+        const board = await this.devices
+            .leaderboard(session, { offset: 0, limit: BOARD_ROWS }, s.abort.signal)
+            .catch(() => null);
+        if (board?.guests.length && this.session === s) await this.updateBoard(s, session, board);
     }
 
     setService(on: boolean) {
