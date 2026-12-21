@@ -6,7 +6,7 @@ setup-dns
 
 # Setup
 setup-ntp
-setup-timezone
+setup-ntp busybox
 setup-apkrepos
 setup-sshd
 

@@ -74,6 +74,7 @@ install -D -m 644 "$policy" "/$policy"
 
 rc-update add kiosk-web default
 rc-update add kiosk default
-lbu include /usr/local/bin/start-kiosk
+# Diskless Alpine can exclude custom init scripts from the boot overlay.
+lbu include /etc/init.d/kiosk-web /etc/init.d/kiosk /usr/local/bin/start-kiosk "/$policy"
 rc-service kiosk-web restart
 rc-service kiosk restart
