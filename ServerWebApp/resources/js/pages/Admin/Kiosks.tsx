@@ -189,7 +189,9 @@ function PaperSettings({ kiosk }: { kiosk: Kiosk }) {
                             <section className="grid content-start gap-4">
                                 <h3 className={sectionLabel}>SMS alerts</h3>
                                 <div className="grid gap-1.5">
-                                    <Label htmlFor={`sms-phone-${kiosk.id}-0`}>Phone numbers</Label>
+                                    <p className="text-sm font-medium" id={`sms-phones-${kiosk.id}`}>
+                                        Phone numbers
+                                    </p>
                                     {phones.length === 0 && (
                                         <p className={hint}>No numbers yet. Nobody will be texted.</p>
                                     )}
@@ -197,6 +199,7 @@ function PaperSettings({ kiosk }: { kiosk: Kiosk }) {
                                         <div className="relative" key={index}>
                                             <Input
                                                 aria-invalid={Boolean(errors.sms_phones)}
+                                                aria-label={`Phone number ${index + 1}`}
                                                 className={`${fieldClass} pr-10`}
                                                 id={`sms-phone-${kiosk.id}-${index}`}
                                                 onChange={(event) => changePhone(index, event.target.value)}
