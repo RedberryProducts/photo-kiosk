@@ -40,9 +40,11 @@ func Store(r *web.Request) *web.Response {
 
 	size, err := png.DecodeConfig(file)
 	if err != nil {
+		slog.WarnContext(r, "Could not decode the receipt image.", "error", err)
 		return message("The receipt image can't be read.", http.StatusUnprocessableEntity)
 	}
 	if err := printer.Fits(size.Width, size.Height); err != nil {
+		slog.WarnContext(r, "The receipt does not fit the paper.", "width", size.Width, "height", size.Height, "error", err)
 		return message("The receipt doesn't fit the paper.", http.StatusUnprocessableEntity)
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
@@ -51,12 +53,13 @@ func Store(r *web.Request) *web.Response {
 
 	img, err := png.Decode(file)
 	if err != nil {
+		slog.WarnContext(r, "Could not decode the receipt image.", "error", err)
 		return message("The receipt image can't be read.", http.StatusUnprocessableEntity)
 	}
 
 	if err := services.From(r).Printer.Print(r, img); err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			slog.InfoContext(r, "The booth gave up on the receipt before it printed.")
+			slog.InfoContext(r, "The booth gave up on the receipt before it printed.", "error", err)
 
 			return message("Too late to print.", http.StatusRequestTimeout)
 		}

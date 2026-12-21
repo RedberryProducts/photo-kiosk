@@ -95,7 +95,7 @@ chmod 1771 /home/kiosk
 ls -l /run/seatd.sock
 
 
-apk add curl jq ca-certificates gphoto2 xwayland libinput libinput-udev eudev seatd libinput-tools
+apk add curl jq ca-certificates gphoto2 libusb xwayland libinput libinput-udev eudev seatd libinput-tools
 
 # Install the Go application, browser launcher, policy and OpenRC services
 # using KioskOS/README.md. The installer commits LBU and reboots automatically.
