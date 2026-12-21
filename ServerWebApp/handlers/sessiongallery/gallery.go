@@ -2,10 +2,12 @@
 package sessiongallery
 
 import (
+	"strings"
 	"time"
 	"uuid"
 
 	"go.laravel.com/date"
+	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
@@ -66,5 +68,33 @@ func Show(r *web.Request) *web.Response {
 		})
 	}
 
-	return web.JSON(response)
+	if r.ExpectsJSON() {
+		return web.JSON(response)
+	}
+
+	return inertia.Render("Gallery", galleryPageProps(response))
+}
+
+type sharedPhoto struct {
+	URL      string `json:"url"`
+	Filename string `json:"filename"`
+}
+
+var photoFilenames = map[int16]string{1: "before.jpg", 2: "after.jpg"}
+
+func galleryPageProps(session gallery) inertia.Props {
+	photos := make([]sharedPhoto, 0, len(session.Photos))
+	for _, photo := range session.Photos {
+		photos = append(photos, sharedPhoto{URL: photo.URL, Filename: photoFilenames[photo.Position]})
+	}
+
+	return inertia.Props{"photos": photos, "roast": roastLines(session.Roast)}
+}
+
+func roastLines(roast *string) []string {
+	if roast == nil || strings.TrimSpace(*roast) == "" {
+		return []string{}
+	}
+
+	return strings.Split(*roast, "\n")
 }
