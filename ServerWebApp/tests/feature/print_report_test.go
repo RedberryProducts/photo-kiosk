@@ -119,7 +119,8 @@ func TestThePrintAtTheWarningPointQueuesTheSMS(t *testing.T) {
 	client.PostJSON(printPath(sessionID), nil).AssertNoContent()
 
 	queue.AssertPushed[jobs.LowPaperSMS](func(job queuetest.Job[jobs.LowPaperSMS]) bool {
-		return job.Job.KioskID == assignment.KioskID && job.Job.Phone == "+995555123456"
+		return job.Job.KioskID == assignment.KioskID && job.Job.Phone == "+995555123456" &&
+			job.Job.WarnedAt.Equal(*reloadKiosk(t, client, assignment.KioskID).LowPaperNotifiedAt)
 	})
 	kiosk, _ := model.Find[models.Kiosk](client.Context(), assignment.KioskID)
 	if kiosk.LowPaperNotifiedAt == nil {

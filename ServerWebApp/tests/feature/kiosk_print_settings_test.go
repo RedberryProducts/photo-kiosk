@@ -187,3 +187,31 @@ func TestANewKioskStartsWithTheDefaultWarningAndNoNumbers(t *testing.T) {
 		t.Errorf("sms_phones = %s, want []", phones)
 	}
 }
+
+func TestSavingSettingsThatEndTheLowPaperStateReArmsTheWarning(t *testing.T) {
+	phone := "+995555123456"
+	client, _, kiosk := kioskNearEmpty(t, []string{phone}, true)
+	admin := createUser(client, true)
+
+	inertiaAdmin(t, client.NewBrowser().ActingAs(&admin)).
+		PutJSON(kioskURL(kiosk, ""), map[string]any{"print_limit": 1000, "print_warn_at": 20, "sms_phones": []string{phone}}).
+		AssertRedirect("/admin/kiosks")
+
+	if reloadKiosk(t, client, kiosk.ID).LowPaperNotifiedAt != nil {
+		t.Error("the warning stayed claimed, so reaching 980 of 1000 would send no SMS")
+	}
+}
+
+func TestSavingSettingsWhilePaperIsStillLowKeepsTheWarning(t *testing.T) {
+	phone := "+995555123456"
+	client, _, kiosk := kioskNearEmpty(t, []string{phone}, true)
+	admin := createUser(client, true)
+
+	inertiaAdmin(t, client.NewBrowser().ActingAs(&admin)).
+		PutJSON(kioskURL(kiosk, ""), map[string]any{"print_limit": 500, "print_warn_at": 20, "sms_phones": []string{phone, "+995555000111"}}).
+		AssertRedirect("/admin/kiosks")
+
+	if reloadKiosk(t, client, kiosk.ID).LowPaperNotifiedAt == nil {
+		t.Error("the warning was re-armed, so the next print would text the same roll again")
+	}
+}

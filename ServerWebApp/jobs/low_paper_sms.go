@@ -18,20 +18,22 @@ import (
 type LowPaperSMS struct {
 	KioskID int64
 	Phone   string
+	// WarnedAt is the warning this text belongs to; a re-armed kiosk has a newer one.
+	WarnedAt time.Time
 }
 
 func (j LowPaperSMS) JobOptions() queue.Options {
 	return queue.Options{Tries: 3, Backoff: []time.Duration{30 * time.Second, 2 * time.Minute}}
 }
 
-// Handle sends nothing when, since the job was queued, the paper was refilled, the number was removed,
-// or the limit was cleared or raised so the paper is no longer low.
+// Handle sends nothing when, since the job was queued, the paper was refilled, the warning was re-armed,
+// the number was removed, or the limit was cleared or raised so the paper is no longer low.
 func (j LowPaperSMS) Handle(ctx context.Context) error {
 	kiosk, err := model.Find[models.Kiosk](ctx, j.KioskID)
 	if err != nil {
 		return err
 	}
-	if kiosk.LowPaperNotifiedAt == nil || !kiosk.PaperLow() || !slices.Contains(kiosk.SMSPhones.V, j.Phone) {
+	if kiosk.LowPaperNotifiedAt == nil || !kiosk.LowPaperNotifiedAt.Equal(j.WarnedAt) || !kiosk.PaperLow() || !slices.Contains(kiosk.SMSPhones.V, j.Phone) {
 		return nil
 	}
 

@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"time"
 	"uuid"
 
 	"go.laravel.com/db"
@@ -30,22 +31,20 @@ func RecordPrint(ctx context.Context, kioskID int64, sessionID uuid.UUID) (count
 		}
 
 		// Claiming the flag in one statement keeps two simultaneous prints from queueing two texts.
-		claimed, err := db.Exec(ctx, `
+		claimed, err := db.Select[time.Time](ctx, `
 			update kiosks set low_paper_notified_at = now()
 			where id = ? and low_paper_notified_at is null and print_limit is not null and jsonb_array_length(sms_phones::jsonb) > 0
-			and printed_count >= print_limit - print_warn_at`, kioskID)
-		if err != nil {
+			and printed_count >= print_limit - print_warn_at
+			returning low_paper_notified_at`, kioskID)
+		if err != nil || len(claimed) == 0 {
 			return err
-		}
-		if rows, _ := claimed.RowsAffected(); rows == 0 {
-			return nil
 		}
 		phones, err := db.SelectOne[db.JSON[[]string]](ctx, "select sms_phones from kiosks where id = ?", kioskID)
 		if err != nil {
 			return err
 		}
 		for _, phone := range phones.V {
-			if _, err := queue.Dispatch(ctx, jobs.LowPaperSMS{KioskID: kioskID, Phone: phone}); err != nil {
+			if _, err := queue.Dispatch(ctx, jobs.LowPaperSMS{KioskID: kioskID, Phone: phone, WarnedAt: claimed[0]}); err != nil {
 				return err
 			}
 		}

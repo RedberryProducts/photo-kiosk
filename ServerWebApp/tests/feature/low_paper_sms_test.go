@@ -3,6 +3,7 @@ package feature_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
@@ -27,7 +28,17 @@ func kioskNearEmpty(t *testing.T, phones []string, notified bool) (*laraveltest.
 		t.Fatal(err)
 	}
 
-	return client, texts, kiosk
+	return client, texts, reloadKiosk(t, client, kiosk.ID)
+}
+
+// warningFor is the job RecordPrint queues for this phone and the kiosk's current warning.
+func warningFor(kiosk models.Kiosk, phone string) jobs.LowPaperSMS {
+	job := jobs.LowPaperSMS{KioskID: kiosk.ID, Phone: phone}
+	if kiosk.LowPaperNotifiedAt != nil {
+		job.WarnedAt = *kiosk.LowPaperNotifiedAt
+	}
+
+	return job
 }
 
 func reloadKiosk(t *testing.T, client *laraveltest.Client, id int64) models.Kiosk {
@@ -44,7 +55,7 @@ func TestTheLowPaperSMSTextsTheNumberItWasQueuedFor(t *testing.T) {
 	phone := "+995555123456"
 	client, texts, kiosk := kioskNearEmpty(t, []string{phone, "+995555000111"}, true)
 
-	client.Attempt(jobs.LowPaperSMS{KioskID: kiosk.ID, Phone: phone}).AssertSucceeded()
+	client.Attempt(warningFor(kiosk, phone)).AssertSucceeded()
 
 	want := `RDBR Photo Kiosk: "Booth A" is low on paper — 480 of 500 printed. Refill it, then press "Paper refilled" in the admin panel.`
 	texts.AssertSentTimes(1)
@@ -55,7 +66,7 @@ func TestTheLowPaperSMSIsSkippedAfterARefill(t *testing.T) {
 	phone := "+995555123456"
 	client, texts, kiosk := kioskNearEmpty(t, []string{phone}, false)
 
-	client.Attempt(jobs.LowPaperSMS{KioskID: kiosk.ID, Phone: phone}).AssertSucceeded()
+	client.Attempt(warningFor(kiosk, phone)).AssertSucceeded()
 
 	texts.AssertNothingSent()
 }
@@ -63,7 +74,7 @@ func TestTheLowPaperSMSIsSkippedAfterARefill(t *testing.T) {
 func TestTheLowPaperSMSIsSkippedForANumberRemovedSinceItWasQueued(t *testing.T) {
 	client, texts, kiosk := kioskNearEmpty(t, []string{"+995555000111"}, true)
 
-	client.Attempt(jobs.LowPaperSMS{KioskID: kiosk.ID, Phone: "+995555123456"}).AssertSucceeded()
+	client.Attempt(warningFor(kiosk, "+995555123456")).AssertSucceeded()
 
 	texts.AssertNothingSent()
 }
@@ -75,7 +86,18 @@ func TestTheLowPaperSMSIsSkippedWhenTheLimitWasRaisedSinceItWasQueued(t *testing
 		t.Fatal(err)
 	}
 
-	client.Attempt(jobs.LowPaperSMS{KioskID: kiosk.ID, Phone: phone}).AssertSucceeded()
+	client.Attempt(warningFor(kiosk, phone)).AssertSucceeded()
+
+	texts.AssertNothingSent()
+}
+
+func TestAnOldLowPaperSMSIsSkippedAfterTheWarningWasReArmed(t *testing.T) {
+	phone := "+995555123456"
+	client, texts, kiosk := kioskNearEmpty(t, []string{phone}, true)
+	old := warningFor(kiosk, phone)
+	old.WarnedAt = old.WarnedAt.Add(-time.Hour)
+
+	client.Attempt(old).AssertSucceeded()
 
 	texts.AssertNothingSent()
 }
@@ -84,7 +106,7 @@ func TestAFailedLowPaperSMSKeepsTheWarningSoOtherNumbersAreNotTextedAgain(t *tes
 	phone := "+995555123456"
 	client, _, kiosk := kioskNearEmpty(t, []string{phone, "+995555000111"}, true)
 
-	if err := (jobs.LowPaperSMS{KioskID: kiosk.ID, Phone: phone}).Failed(client.Context(), errors.New("provider down")); err != nil {
+	if err := (warningFor(kiosk, phone)).Failed(client.Context(), errors.New("provider down")); err != nil {
 		t.Fatal(err)
 	}
 

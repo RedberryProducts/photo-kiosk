@@ -125,9 +125,20 @@ func Update(r *web.Request) *web.Response {
 	}
 
 	phones, _ := normalizePhones(form.SMSPhones)
-	if _, err := db.Exec(r,
-		"update kiosks set print_limit = ?, print_warn_at = ?, sms_phones = ?, updated_at = now() where id = ?",
-		form.PrintLimit, form.PrintWarnAt, db.NewJSON(phones), kiosk.ID); err != nil {
+	err = db.Transaction(r, func(ctx context.Context) error {
+		if _, err := db.Exec(ctx,
+			"update kiosks set print_limit = ?, print_warn_at = ?, sms_phones = ?, updated_at = now() where id = ?",
+			form.PrintLimit, form.PrintWarnAt, db.NewJSON(phones), kiosk.ID); err != nil {
+			return err
+		}
+		// New settings that put the kiosk back above its warning point re-arm the warning for the next crossing.
+		_, err := db.Exec(ctx, `
+			update kiosks set low_paper_notified_at = null
+			where id = ? and (print_limit is null or printed_count < print_limit - print_warn_at)`, kiosk.ID)
+
+		return err
+	})
+	if err != nil {
 		return web.Fail(err)
 	}
 
