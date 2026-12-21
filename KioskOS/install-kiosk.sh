@@ -5,6 +5,7 @@ dest=/home/kiosk/kiosk-web
 source_env=/home/kiosk/.env
 # Paths are relative to KioskOS in the checkout and absolute on the Pi.
 set -- /etc/init.d/kiosk-web /etc/init.d/kiosk /etc/init.d/bootsplash \
+    /etc/udev/rules.d/90-photo-camera.rules \
     /usr/local/bin/start-kiosk /etc/chromium/policies/managed/kiosk.json
 for file do
     if [ ! -f ".$file" ] || [ ! -r ".$file" ]; then
@@ -63,6 +64,12 @@ if ! grep -q '^kiosk-web:' /etc/group; then
     addgroup -S kiosk-web
 fi
 id kiosk-web >/dev/null 2>&1 || adduser -S -D -H -G kiosk-web -s /sbin/nologin kiosk-web
+if ! grep -q '^camera:' /etc/group; then
+    addgroup -S camera
+fi
+if ! id -Gn kiosk-web | grep -qw camera; then
+    addgroup kiosk-web camera
+fi
 umask 022
 # Chromium can write its home, but cannot replace the root-owned app directory.
 chown root:kiosk /home/kiosk
