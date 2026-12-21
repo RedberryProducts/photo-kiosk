@@ -45,9 +45,13 @@ type grant struct {
 	Auth string `json:"auth"`
 }
 
+// The event the server sends to restart this kiosk. It has no client- prefix, so a browser cannot send it.
+const rebootEvent = "kiosk.reboot"
+
 // Listen connects to the server, subscribes to this kiosk's channel and serves the web terminal on it.
+// It calls reboot when the server asks this kiosk to restart.
 // It returns when the connection drops or ctx ends; the caller decides whether to connect again.
-func Listen(ctx context.Context, ready func(kioskID int64)) error {
+func Listen(ctx context.Context, ready func(kioskID int64), reboot func()) error {
 	server := services.From(ctx).Server
 	if server.URL == "" || server.Token == "" {
 		return errors.New("set SERVER_URL and KIOSK_TOKEN in .env")
@@ -143,6 +147,12 @@ func Listen(ctx context.Context, ready func(kioskID int64)) error {
 
 		case "pusher:error", "pusher:subscription_error":
 			return fmt.Errorf("reverb refused the connection: %s", in.Data)
+
+		case rebootEvent:
+			// The payload is ignored on purpose: nothing in the message may change what the reboot does.
+			if in.Channel == channel {
+				reboot()
+			}
 
 		case shellInput, shellResize, shellPing, shellClose:
 			var payload shellPayload

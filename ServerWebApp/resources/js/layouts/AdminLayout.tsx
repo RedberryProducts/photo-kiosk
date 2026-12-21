@@ -1,5 +1,14 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
-import { CalendarDays, ChevronDown, CircleUserRound, LayoutDashboard, LogOut, Menu, Monitor } from 'lucide-react';
+import {
+    CalendarDays,
+    ChevronDown,
+    CircleUserRound,
+    LayoutDashboard,
+    LogOut,
+    Menu,
+    Monitor,
+    Users,
+} from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -9,6 +18,7 @@ const sections = [
     { label: 'Dashboard', href: '/admin', icon: LayoutDashboard },
     { label: 'Kiosks', href: '/admin/kiosks', icon: Monitor },
     { label: 'Events', href: '/admin/events', icon: CalendarDays },
+    { label: 'Users', href: '/admin/users', icon: Users },
 ];
 
 export default function AdminLayout({ children, title }: { children: ReactNode; title: string }) {

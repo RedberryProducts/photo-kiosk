@@ -1,5 +1,5 @@
 import { Form, usePage } from '@inertiajs/react';
-import { Copy, Monitor, Plus, Terminal } from 'lucide-react';
+import { Copy, Monitor, Plus, RotateCw, Terminal } from 'lucide-react';
 import { useState } from 'react';
 import {
     EmptyState,
@@ -55,6 +55,35 @@ function KioskToken({ token }: { token: string }) {
     );
 }
 
+function RebootButton({ kiosk }: { kiosk: Kiosk }) {
+    return (
+        <Form
+            action={`/admin/kiosks/${kiosk.id}/reboot`}
+            className="grid gap-1"
+            method="post"
+            onBefore={() =>
+                window.confirm(`Reboot ${kiosk.name} now? Any photo session or print in progress will be lost.`)
+            }
+            options={{ preserveScroll: true }}
+        >
+            {({ errors, processing }) => (
+                <>
+                    <Button
+                        aria-label={`Reboot ${kiosk.name}`}
+                        disabled={processing}
+                        size="sm"
+                        type="submit"
+                        variant="outline"
+                    >
+                        <RotateCw aria-hidden="true" /> {processing ? 'Sending…' : 'Reboot'}
+                    </Button>
+                    <FieldError>{errors.reboot}</FieldError>
+                </>
+            )}
+        </Form>
+    );
+}
+
 export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null; assignments: Assignment[] | null }) {
     const { flash } = usePage();
     const [terminalKiosk, setTerminalKiosk] = useState<Kiosk | null>(null);
@@ -65,6 +94,14 @@ export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null
         <AdminLayout title="Kiosks">
             <PageHeading description="Register kiosks and see which events they’re assigned to." title="Kiosks" />
             {typeof token === 'string' && <KioskToken key={token} token={token} />}
+            {typeof flash.kiosk_notice === 'string' && (
+                <p
+                    className="rounded-xl border border-[var(--admin-accent-border)] bg-[var(--admin-accent-soft)] px-5 py-3 text-sm"
+                    role="status"
+                >
+                    {flash.kiosk_notice}
+                </p>
+            )}
             <Panel title="Add kiosk">
                 <Form
                     action="/admin/kiosks"
@@ -132,6 +169,7 @@ export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null
                                         >
                                             <Terminal aria-hidden="true" /> Terminal
                                         </Button>
+                                        <RebootButton kiosk={kiosk} />
                                     </div>
                                 </li>
                             );
