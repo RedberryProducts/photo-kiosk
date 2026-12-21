@@ -24,13 +24,14 @@ func (j LowPaperSMS) JobOptions() queue.Options {
 	return queue.Options{Tries: 3, Backoff: []time.Duration{30 * time.Second, 2 * time.Minute}}
 }
 
-// Handle sends nothing when the paper was refilled, or the number or limit was cleared, since the job was queued.
+// Handle sends nothing when, since the job was queued, the paper was refilled, the number was removed,
+// or the limit was cleared or raised so the paper is no longer low.
 func (j LowPaperSMS) Handle(ctx context.Context) error {
 	kiosk, err := model.Find[models.Kiosk](ctx, j.KioskID)
 	if err != nil {
 		return err
 	}
-	if kiosk.LowPaperNotifiedAt == nil || kiosk.PrintLimit == nil || !slices.Contains(kiosk.SMSPhones.V, j.Phone) {
+	if kiosk.LowPaperNotifiedAt == nil || !kiosk.PaperLow() || !slices.Contains(kiosk.SMSPhones.V, j.Phone) {
 		return nil
 	}
 

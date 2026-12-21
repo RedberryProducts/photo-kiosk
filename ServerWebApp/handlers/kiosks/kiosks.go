@@ -74,7 +74,7 @@ func (f *printSettings) Rules() validation.Rules {
 			return nil
 		})),
 		rule.Field(&f.PrintWarnAt, rule.Func(func(_ context.Context, field validation.Field) error {
-			if f.PrintWarnAt < 0 || (f.PrintLimit != nil && f.PrintWarnAt >= *f.PrintLimit) {
+			if f.PrintWarnAt < 0 || f.PrintWarnAt >= maxPrintLimit || (f.PrintLimit != nil && f.PrintWarnAt >= *f.PrintLimit) {
 				return field.Fail("The :attribute must be zero or more, and below the print limit.")
 			}
 			return nil

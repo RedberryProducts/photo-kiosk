@@ -68,6 +68,18 @@ func TestTheLowPaperSMSIsSkippedForANumberRemovedSinceItWasQueued(t *testing.T) 
 	texts.AssertNothingSent()
 }
 
+func TestTheLowPaperSMSIsSkippedWhenTheLimitWasRaisedSinceItWasQueued(t *testing.T) {
+	phone := "+995555123456"
+	client, texts, kiosk := kioskNearEmpty(t, []string{phone}, true)
+	if _, err := db.Exec(client.Context(), "update kiosks set print_limit = 1000 where id = ?", kiosk.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Attempt(jobs.LowPaperSMS{KioskID: kiosk.ID, Phone: phone}).AssertSucceeded()
+
+	texts.AssertNothingSent()
+}
+
 func TestAFailedLowPaperSMSKeepsTheWarningSoOtherNumbersAreNotTextedAgain(t *testing.T) {
 	phone := "+995555123456"
 	client, _, kiosk := kioskNearEmpty(t, []string{phone, "+995555000111"}, true)

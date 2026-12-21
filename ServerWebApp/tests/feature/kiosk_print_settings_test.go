@@ -43,11 +43,12 @@ func TestPrintSettingsAreValidated(t *testing.T) {
 		body  map[string]any
 		field string
 	}{
-		"a zero limit":              {map[string]any{"print_limit": 0, "print_warn_at": 20}, "print_limit"},
-		"a limit too big to store":  {map[string]any{"print_limit": 5000000000, "print_warn_at": 20}, "print_limit"},
-		"a warning point at limit":  {map[string]any{"print_limit": 500, "print_warn_at": 500}, "print_warn_at"},
-		"a negative warning point":  {map[string]any{"print_limit": 500, "print_warn_at": -1}, "print_warn_at"},
-		"a number without + prefix": {map[string]any{"print_limit": 500, "print_warn_at": 20, "sms_phones": []string{"+995555123456", "555123"}}, "sms_phones"},
+		"a zero limit":               {map[string]any{"print_limit": 0, "print_warn_at": 20}, "print_limit"},
+		"a limit too big to store":   {map[string]any{"print_limit": 5000000000, "print_warn_at": 20}, "print_limit"},
+		"a warning point at limit":   {map[string]any{"print_limit": 500, "print_warn_at": 500}, "print_warn_at"},
+		"a negative warning point":   {map[string]any{"print_limit": 500, "print_warn_at": -1}, "print_warn_at"},
+		"a number without + prefix":  {map[string]any{"print_limit": 500, "print_warn_at": 20, "sms_phones": []string{"+995555123456", "555123"}}, "sms_phones"},
+		"a warning too big to store": {map[string]any{"print_limit": nil, "print_warn_at": 5_000_000_000}, "print_warn_at"},
 		"too many numbers": {map[string]any{"print_limit": 500, "print_warn_at": 20, "sms_phones": []string{
 			"+995555000001", "+995555000002", "+995555000003", "+995555000004", "+995555000005", "+995555000006"}}, "sms_phones"},
 	} {
@@ -168,4 +169,21 @@ func TestOnlyAdminsChangePrintSettings(t *testing.T) {
 
 	client.AssertDatabaseHas("kiosks", db.Values{"id": kiosk.ID, "print_limit": 500, "printed_count": 480})
 	texts.AssertNothingSent()
+}
+
+func TestANewKioskStartsWithTheDefaultWarningAndNoNumbers(t *testing.T) {
+	client := tests.New(t)
+	kiosk := createKiosk(t, client, "Booth A", kioskToken)
+
+	saved := reloadKiosk(t, client, kiosk.ID)
+	if saved.PrintWarnAt != models.DefaultPrintWarnAt {
+		t.Errorf("print_warn_at = %d, want %d", saved.PrintWarnAt, models.DefaultPrintWarnAt)
+	}
+	phones, err := db.SelectOne[string](client.Context(), "select sms_phones::text from kiosks where id = ?", kiosk.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if phones != "[]" {
+		t.Errorf("sms_phones = %s, want []", phones)
+	}
 }

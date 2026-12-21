@@ -16,8 +16,8 @@ type Kiosk struct {
 	UpdatedAt time.Time `json:"updated_at"`
 
 	PrintLimit         *int              `json:"print_limit"`
-	PrintWarnAt        int               `json:"print_warn_at"`
-	SMSPhones          db.JSON[[]string] `json:"sms_phones"`
+	PrintWarnAt        int               `json:"print_warn_at" db:",default"`
+	SMSPhones          db.JSON[[]string] `json:"sms_phones" db:",default"`
 	PrintedCount       int               `json:"printed_count"`
 	LowPaperNotifiedAt *time.Time        `json:"low_paper_notified_at"`
 }
