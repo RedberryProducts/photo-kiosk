@@ -27,7 +27,7 @@ func TestPhotoStoresCaptureTimeSeparatelyFromUploadTime(t *testing.T) {
 	if !stored.CapturedAt.Equal(capturedAt) || !stored.CreatedAt.Equal(capturedAt.Add(45*time.Minute)) {
 		t.Errorf("expected a 45-minute upload delay, got captured_at=%v, created_at=%v", stored.CapturedAt, stored.CreatedAt)
 	}
-	if stored.ClientPhotoID != photo.ClientPhotoID || stored.StoragePath != photo.StoragePath || stored.ShareToken != photo.ShareToken {
+	if *stored.ClientPhotoID != *photo.ClientPhotoID || stored.StoragePath != photo.StoragePath || stored.ShareToken != photo.ShareToken {
 		t.Error("photo ID, storage path or share token changed after saving")
 	}
 }

@@ -34,6 +34,19 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - Write expressive, direct, idiomatic Go. Favor clear domain names, short cohesive functions, and shallow structure over layers of indirection (no speculative repositories or abstract wrappers). Use comments sparingly—only for a non-obvious *why*, never to narrate what the code does.
 - Keep tests straightforward and focused on app behavior. Write HTTP feature tests (`client.Get`, `client.Post`, etc.) with subsystem fakes (`queuetest.New`, `mailtest.New`, etc.), and test jobs, listeners, and scheduled logic directly in their own test files. Verify changes with real tests rather than throwaway scripts, and do not test framework behavior itself.
 
+## Event gallery
+
+- Keep the public JSON route `GET /events/{event}` in `routes/web.go` separate from kiosk authentication in `routes/api.go`. Only the individual photo URLs expire after 15 minutes.
+- Scope photos to the requested event before cursor pagination. Preserve descending order by `captured_at` then `id` so equal timestamps have a stable order.
+- Run `go test -count=1 ./tests/feature -run TestEventGallery` after gallery changes. Check the pagination contract in README.md.
+
+## Photo sessions
+
+- The kiosk generates the session UUID. `(photo_session_id, position)` is the retry key for session uploads; a repeat returns the stored photo and never replaces its file.
+- Concurrent inserts use `InsertOrIgnore` (`on conflict do nothing`) and then read the row. Never catch a unique violation: on PostgreSQL it aborts the surrounding transaction, and tests run inside one.
+- Build gallery links from `APP_URL` (`actions.EventGalleryURL`, `actions.SessionGalleryURL`), never from the request host.
+- Run `go test -count=1 ./tests/feature -run 'PhotoSession|SessionGallery|SessionPhoto|Complet'` after session changes.
+
 ## Skills
 
 Load the relevant skill under `.agents/skills/` when working on these areas:

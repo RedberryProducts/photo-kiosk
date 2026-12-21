@@ -38,9 +38,9 @@ laravel faces:install
 
 They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `FACES_MODELS` in `.env` to keep them somewhere else. The Docker image downloads them at build time into `/opt/faces`; it is built with cgo on Debian, because ONNX Runtime needs glibc.
 
-Each photo a kiosk uploads queues `RecognizeFaces`, which credits every face to a guest of the photo's event, so keep a queue worker running. Each photo counts once for every guest in it. A photo uploaded with `leaderboard=false` isn't recognized; the kiosk marks a turn's candid photo that way, so only the posed photo after the countdown counts and a turn adds one. Anyone can see an event's leaderboard at `/events/{event}/leaderboard`. A kiosk reads pages of its own event's leaderboard from `/api/v1/events/{event}/leaderboard?offset=&limit=&photos=`, where `photos` lists the kiosk's IDs of a turn's photos to get the places of the guests in them and how many of them are still waiting to be recognized.
+The second photo of each photo session, the posed one after the countdown, queues `RecognizeFaces`, which credits every face to a guest of the photo's event, so keep a queue worker running. The first photo isn't recognized, so a turn adds one to each guest in it. A standalone photo (`client_photo_id`) is recognized too, unless it is uploaded with `leaderboard=false`. Anyone can see an event's leaderboard at `/events/{event}/leaderboard`. A kiosk reads the leaderboard for one of its own sessions from `/api/v1/photo-sessions/{session}/leaderboard?offset=&limit=`: a page of the session's event, the places of the guests in the session, and in `waiting` whether its posed photo is still waiting to be recognized. It answers from the session's event even after the kiosk's assignment ends.
 
-To try it with a kiosk, run this app on another port (`SERVER_PORT=8001`, `APP_URL=http://localhost:8001`), create the kiosk and an event that is on now in the admin panel, assign the kiosk to it, and set `SERVER_URL` and `KIOSK_TOKEN` in KioskWebApp's `.env`. The kiosk asks the server which event it is at, so its photos and leaderboard follow the assignment.
+To try it with a kiosk, run this app on another port (`SERVER_PORT=8001`, `APP_URL=http://localhost:8001`), create the kiosk and an event that is on now in the admin panel, assign the kiosk to it, and set `SERVER_URL` and `KIOSK_TOKEN` in KioskWebApp's `.env`. The kiosk asks the server which event it is at for each turn, so its photos and leaderboard follow the assignment.
 
 Tests that need the models are skipped unless you point them at test photos: `FACES_LFW` (the extracted [LFW](https://vis-www.cs.umass.edu/lfw/) folder) for `TestThresholdSafety`, and `FACES_EVAL` (any folder of photos) for `TestEvalFolder`.
 
@@ -83,6 +83,47 @@ Register a kiosk under **Admin → Kiosks** and copy its one-time token into the
 Send one JPEG or PNG up to 10 MiB per request to `POST /api/v1/photos` over HTTPS. Include the kiosk token in the `Authorization: Bearer <token>` header and set `Accept: application/json`. The multipart fields are `photo`, `event_id`, `client_photo_id` (a UUID generated once per photo), and `captured_at` (an RFC 3339 timestamp). The server verifies that `event_id` matches the kiosk’s active assignment and stores the photo on the configured `FILESYSTEM_DISK`.
 
 A successful upload or retry returns HTTP 200 with the photo record in `data`. Missing or invalid tokens return 401. A kiosk without an active assignment for the requested event receives 403. Reusing a photo UUID from a different event returns 409.
+
+### Photo sessions
+
+A booth visit groups two photos into one session. The kiosk generates the session UUID, so it can repeat any request after a lost response. All of its routes use the kiosk token.
+
+1. `POST /api/v1/photo-sessions` with JSON `{"session_id": "<uuid>", "event_id": 42}` starts an `in_progress` session for the kiosk's active event.
+2. `POST /api/v1/photos` with multipart `photo`, `captured_at`, `photo_session_id` and `position` (`1` or `2`) uploads one photo. The kiosk and event come from the session, and `client_photo_id` is not sent. `(photo_session_id, position)` is the retry key: a repeat returns the stored photo and keeps its image, even after the assignment ends.
+3. `POST /api/v1/photo-sessions/{session_id}/complete` closes the session once both positions hold a photo. It does not check the assignment. The optional JSON field `roast` (up to 500 characters) stores the caption the guest saw on the booth screen, with lines joined by `\n`. The first completion decides it; a retry cannot change it.
+4. `GET /api/v1/photo-sessions/{session_id}/leaderboard?offset=&limit=` reads the leaderboard of the session's event for the booth (see Face recognition above). It does not check the assignment either.
+
+| Route | 200 | 201 | 403 | 404 | 409 | 422 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Start | Exact retry | New session | Another kiosk's session, or no active assignment for `event_id` | | Session ID used for a different event | Missing or zero `session_id`, `event_id` below 1 |
+| Upload | New photo or retry | | Another kiosk's session, or a new photo without an active assignment for the session's event | Unknown session | Session already completed | Invalid file, `captured_at` or `position` |
+| Complete | Completed now or earlier | | Another kiosk's session | Unknown session | A position is still empty | `roast` longer than 500 characters |
+| Leaderboard | A page, the session's guests and `waiting` | | Another kiosk's session | Unknown session | | |
+
+The completion response is the signal that the QR code can be shown and printed. A retry returns the same body:
+
+```json
+{
+  "session_id": "c651e092-b01a-4436-a3a1-2b96a86ad1c8",
+  "status": "completed",
+  "event_gallery_url": "https://example.com/gallery/company-party",
+  "session_gallery_url": "https://example.com/s/7DPMN4QVT8XK2RFZNC6HJA"
+}
+```
+
+Both URLs start with `APP_URL`, not the host the kiosk called. Generate the QR codes from `session_gallery_url`.
+
+## Public event gallery
+
+`GET /events/{event}` takes a numeric event ID and returns JSON. Anyone with the ID can view the event's photos. The gallery URL has no signature or expiry. A missing event returns 404.
+
+The response contains `id`, `name`, `photos` and `next_page_url`. Each photo contains `id`, `captured_at` and a temporary `url` valid for 15 minutes. Reload the relevant page to obtain fresh URLs.
+
+Each page contains up to 20 photos, newest capture first. Higher IDs come first when capture times match. For Load More, follow `next_page_url` as returned and append the results. An empty string marks the last page.
+
+`GET /gallery/{slug}` returns the same gallery by the event's slug. Each event gets a unique ASCII slug from its name when it is created (`company-party`, then `company-party-2`; a name without Latin, Greek or Cyrillic letters becomes `event`). Renaming the event keeps the slug.
+
+`GET /s/{share_token}` returns one completed photo session: `session_id`, `event_name`, `event_gallery_url`, `roast` (the booth caption, or `null`) and `photos` in position order. Each photo contains `id`, `position`, `captured_at` and a temporary `url` valid for 15 minutes, or until the link expires if that comes first. The link works for 30 days after completion. Unknown, unfinished and expired links return 404.
 
 ## About Laravel
 

@@ -1,7 +1,6 @@
 import type { RoastPacket } from './content';
 import type { Seed } from './roast';
-import { requestRoast } from './roast';
-import { fetchLeaderboard, uploadTurn } from './upload';
+import { requestRoast, roastText } from './roast';
 
 export interface Delivery {
     a: Blob;
@@ -37,11 +36,8 @@ export interface LeaderboardPage {
 export interface Delivered {
     /** The link for the receipt's QR code. */
     url: string;
-    /**
-     * The IDs the server knows the turn's leaderboard photos by, once they're uploaded; empty when nothing was. The
-     * receipt doesn't wait for the upload, so a slow or failing server never holds up the print.
-     */
-    photos: Promise<string[]>;
+    /** The photo session the server stored the turn in, whose leaderboard the booth shows; null for a demo link. */
+    session: string | null;
 }
 
 export interface Receipt {
@@ -58,8 +54,8 @@ export interface PrintJob {
 export interface Devices {
     sensorAvailable: boolean;
     deliver(delivery: Delivery, signal: AbortSignal): Promise<Delivered>;
-    /** A page of the event's leaderboard, shown when a turn ends; null when there is none to show. */
-    leaderboard(photos: string[], page: LeaderboardPage, signal: AbortSignal): Promise<Leaderboard | null>;
+    /** A page of the leaderboard of a turn's photo session, shown when it ends; null when there is none to show. */
+    leaderboard(session: string, page: LeaderboardPage, signal: AbortSignal): Promise<Leaderboard | null>;
     roast(seed: Seed, signal: AbortSignal): Promise<RoastPacket | null>;
     print(receipt: Receipt): PrintJob;
 }
@@ -69,8 +65,6 @@ export interface Simulation {
     printerOnline: boolean;
     galleryFails: boolean;
     failNextCapture: boolean;
-    /** Send the photos to ServerWebApp; off in the flow preview, so trying screens out stores nothing. */
-    uploads: boolean;
 }
 
 const wait = (ms: number, signal?: AbortSignal) =>
@@ -82,26 +76,51 @@ const wait = (ms: number, signal?: AbortSignal) =>
         });
     });
 
-export function simulatedDevices(sim: Simulation): Devices {
+export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSignal): Promise<Delivered> {
+    const session = crypto.randomUUID();
+    const form = new FormData();
+    form.append('session_id', session);
+    form.append('photo_a', a, 'a.jpg');
+    form.append('photo_b', b, 'b.jpg');
+    form.append('roast', roastText(packet));
+    const response = await fetch('/api/photo-sessions', {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: form,
+        signal,
+    });
+    if (!response.ok) throw new Error(`Photo delivery failed with ${response.status}`);
+    const { url } = (await response.json()) as { url?: unknown };
+    if (typeof url !== 'string' || url === '') throw new Error('Photo delivery returned no gallery link');
+    return { url, session };
+}
+
+/** A page of the leaderboard of a turn's photo session, or null when the kiosk can't get it. */
+export async function fetchLeaderboard(
+    session: string,
+    { offset, limit }: LeaderboardPage,
+    signal: AbortSignal,
+): Promise<Leaderboard | null> {
+    const query = new URLSearchParams({ session, offset: String(offset), limit: String(limit) });
+    const response = await fetch(`/api/leaderboard?${query}`, { headers: { Accept: 'application/json' }, signal });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { data: Leader[]; total: number; in_photos: Leader[]; waiting: number };
+    return { guests: body.data, total: body.total, inPhotos: body.in_photos, waiting: body.waiting };
+}
+
+export function simulatedDevices(sim: Simulation, liveGallery = false): Devices {
     return {
         get sensorAvailable() {
             return sim.sensorAvailable;
         },
         async deliver(delivery, signal) {
-            if (sim.galleryFails) await new Promise<never>(() => {});
-            // The upload outlives the turn: a guest who walks off early still gets their photos on the server...
-            const photos = sim.uploads ? uploadTurn(delivery).catch(() => null) : Promise.resolve(null);
+            if (liveGallery && !sim.galleryFails) return deliverSession(delivery, signal);
             await wait(1200, signal);
-            // Placeholder link: nothing serves /gallery yet. Waiting on ServerWebApp's gallery (#48),
-            // which will return the real URL for the QR code.
-            return {
-                url: `${location.origin}/gallery/demo-${Math.random().toString(36).slice(2, 10)}`,
-                photos: photos.then((ids) => ids ?? []),
-            };
+            if (sim.galleryFails) await new Promise<never>(() => {});
+            // Demo link for ?gallery=demo and the flow page: nothing serves it.
+            return { url: `${location.origin}/gallery/demo-${Math.random().toString(36).slice(2, 10)}`, session: null };
         },
-        async leaderboard(photos, page, signal) {
-            return photos.length ? fetchLeaderboard(photos, page, signal) : null;
-        },
+        leaderboard: fetchLeaderboard,
         roast: requestRoast,
         print() {
             if (!sim.printerOnline) {

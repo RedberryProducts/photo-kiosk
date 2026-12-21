@@ -8,7 +8,6 @@ import (
 	_ "image/png"
 	"log/slog"
 	"slices"
-	"uuid"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -199,17 +198,11 @@ type TurnBoard struct {
 	Waiting  int64                       `json:"waiting"`
 }
 
-// KioskBoard reads a TurnBoard for the turn photos a kiosk names by the IDs
-// it gave them. It is one statement, so all of it comes from one moment: a
-// recognition or merge that ends meanwhile can't put a guest at one place in
-// the page and another in the turn, or say the turn is done while the page
-// doesn't have it yet.
-func KioskBoard(ctx context.Context, eventID int64, offset, limit int, clientPhotoIDs []uuid.UUID) (TurnBoard, error) {
-	turn := idStrings(clientPhotoIDs)
-	if len(turn) == 0 {
-		turn = []string{""} // Matches no photo
-	}
-
+// KioskBoard reads a TurnBoard for one of a kiosk's photo sessions. It is
+// one statement, so all of it comes from one moment: a recognition or merge
+// that ends meanwhile can't put a guest at one place in the page and another
+// in the turn, or say the turn is done while the page doesn't have it yet.
+func KioskBoard(ctx context.Context, session models.PhotoSession, offset, limit int) (TurnBoard, error) {
 	return db.SelectOne[TurnBoard](ctx, `
 		with page as (`+ranked+`
 			order by b.rank
@@ -219,7 +212,7 @@ func KioskBoard(ctx context.Context, eventID int64, offset, limit int, clientPho
 				select f.guest_id
 				from photo_faces f
 				join photos p on p.id = f.photo_id
-				where p.event_id = ? and p.client_photo_id::text in (?)
+				where p.photo_session_id = ?
 			)
 		)
 		select
@@ -227,22 +220,11 @@ func KioskBoard(ctx context.Context, eventID int64, offset, limit int, clientPho
 			(select count(distinct guest_id) from photo_faces where event_id = ? and guest_id is not null) as total,
 			coalesce((select json_agg(mine order by rank) from mine), '[]') as in_photos,
 			(select count(*) from photos
-				where event_id = ? and recognized_at is null and client_photo_id::text in (?)) as waiting`,
-		eventID, limit, offset,
-		eventID, eventID, db.In(turn),
-		eventID,
-		eventID, db.In(turn))
-}
-
-// idStrings spells photo IDs out, since the database driver doesn't match
-// UUID values in a list.
-func idStrings(ids []uuid.UUID) []string {
-	out := make([]string, len(ids))
-	for i, id := range ids {
-		out[i] = id.String()
-	}
-
-	return out
+				where photo_session_id = ? and position = ? and recognized_at is null) as waiting`,
+		session.EventID, limit, offset,
+		session.EventID, session.ID,
+		session.EventID,
+		session.ID, models.LeaderboardPosition)
 }
 
 // eventGuests returns an event's guests with their fingerprints, but not

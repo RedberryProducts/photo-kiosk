@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"hash/crc32"
 	"math"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -47,9 +46,28 @@ func uploadPhotos(t *testing.T, client *laraveltest.Client, event int64, count i
 	}
 }
 
-// boardPath is where a kiosk reads the event's leaderboard.
-func boardPath(event int64) string {
-	return fmt.Sprintf("/api/v1/events/%d/leaderboard", event)
+// turnAt takes a booth turn whose photos were captured at the given time: a session with both photos, of which the
+// leaderboard counts the posed second one.
+func turnAt(t *testing.T, client *laraveltest.Client, event int64, capturedAt time.Time) uuid.UUID {
+	t.Helper()
+	session := newSession(t, client, event)
+	for position := 1; position <= models.PhotoSessionSize; position++ {
+		fields := sessionPhotoFields(client, session, position)
+		fields.Set("captured_at", capturedAt.UTC().Format(time.RFC3339))
+		client.Upload(photoUploadPath, fields, webtest.FakeImage("photo", "photo.png", 64, 48)).AssertOK()
+	}
+
+	return session
+}
+
+func turn(t *testing.T, client *laraveltest.Client, event int64) uuid.UUID {
+	t.Helper()
+	return turnAt(t, client, event, client.Now().Add(-time.Minute))
+}
+
+// boardPath is where a kiosk reads the leaderboard for one of its turns.
+func boardPath(session uuid.UUID) string {
+	return photoSessionsPath + "/" + session.String() + "/leaderboard"
 }
 
 func leaderboard(t *testing.T, client *laraveltest.Client, event int64) []int64 {
@@ -214,13 +232,10 @@ func TestTheKioskGetsTheTopFiveAndTheGuestsOfItsTurn(t *testing.T) {
 		}
 	}
 	tests.FakeFaces(client, photos...)
-	var last url.Values
-	for range photos {
-		last = photoUploadFields(client, event.ID)
-		client.Upload(photoUploadPath, last, webtest.FakeImage("photo", "photo.png", 64, 48)).AssertOK()
-	}
+	uploadPhotos(t, client, event.ID, len(photos)-1)
+	last := turn(t, client, event.ID)
 
-	client.GetJSON(boardPath(event.ID)+"?photos=not-a-uuid,"+last.Get("client_photo_id")).AssertOK().
+	client.GetJSON(boardPath(last)).AssertOK().
 		AssertJSONCount("data", 5).
 		AssertJSONPath("total", 6).
 		AssertJSONPath("data.0.rank", 1).
@@ -238,11 +253,9 @@ func TestOfTiedGuestsTheOnePhotographedLastRanksHigher(t *testing.T) {
 	)
 	uploadPhotos(t, client, event.ID, 1)
 	// Taken half an hour after the first, so capture time breaks the tie, not upload order...
-	last := photoUploadFields(client, event.ID)
-	last.Set("captured_at", client.Now().UTC().Add(-30*time.Minute).Format(time.RFC3339))
-	client.Upload(photoUploadPath, last, webtest.FakeImage("photo", "photo.png", 64, 48)).AssertOK()
+	last := turnAt(t, client, event.ID, client.Now().Add(-30*time.Minute))
 
-	client.GetJSON(boardPath(event.ID)+"?photos="+last.Get("client_photo_id")).AssertOK().
+	client.GetJSON(boardPath(last)).AssertOK().
 		AssertJSONPath("in_photos.0.rank", 1)
 }
 
@@ -255,20 +268,46 @@ func TestTheKioskPagesThroughTheWholeLeaderboard(t *testing.T) {
 		photos = append(photos, []faces.Face{clearFace(fingerprint(embedding...))})
 	}
 	tests.FakeFaces(client, photos...)
-	uploadPhotos(t, client, event.ID, len(photos))
+	uploadPhotos(t, client, event.ID, len(photos)-1)
+	last := turn(t, client, event.ID)
 
-	client.GetJSON(boardPath(event.ID)+"?offset=10&limit=10").AssertOK().
+	client.GetJSON(boardPath(last)+"?offset=10&limit=10").AssertOK().
 		AssertJSONPath("total", 12).
 		AssertJSONCount("data", 2).
 		AssertJSONPath("data.0.rank", 11).
 		AssertJSONPath("data.1.rank", 12)
 }
 
-func TestTheLeaderboardIgnoresPhotoIDsItDoesNotKnow(t *testing.T) {
-	client, event := kioskAtEvent(t)
+func TestATurnNobodyWasRecognizedInShowsTheBoardWithoutThem(t *testing.T) {
+	client, event := kioskAtEvent(t, laraveltest.FakeDisk())
+	tests.FakeFaces(client, []faces.Face{clearFace(fingerprint(1))}, nil)
+	uploadPhotos(t, client, event.ID, 1)
 
-	client.GetJSON(boardPath(event.ID)+"?photos=not-a-uuid,"+uuid.NewV4().String()).AssertOK().
-		AssertJSONCount("in_photos", 0)
+	session := turn(t, client, event.ID)
+
+	client.GetJSON(boardPath(session)).AssertOK().
+		AssertJSONCount("data", 1).
+		AssertJSONCount("in_photos", 0).
+		AssertJSONPath("waiting", 0)
+}
+
+func TestOnlyATurnsPosedPhotoCounts(t *testing.T) {
+	client, event := kioskAtEvent(t, laraveltest.FakeDisk())
+	me := clearFace(fingerprint(1))
+	tests.FakeFaces(client, []faces.Face{me}, []faces.Face{me})
+
+	session := turn(t, client, event.ID)
+
+	assertLeaderboard(t, client, event.ID, 1)
+	client.GetJSON(boardPath(session)).AssertOK().
+		AssertJSONPath("in_photos.0.photos", 1).
+		AssertJSONPath("waiting", 0)
+}
+
+func TestTheBoardOfASessionThatDoesNotExistIsNotFound(t *testing.T) {
+	client, _ := kioskAtEvent(t)
+
+	client.GetJSON(boardPath(uuid.NewV4())).AssertNotFound()
 }
 
 func TestAnyoneCanSeeTheLeaderboard(t *testing.T) {
@@ -291,17 +330,16 @@ func TestTheLeaderboardOfAnEventThatDoesNotExistIsNotFound(t *testing.T) {
 func TestOnlyKiosksReadTheLeaderboardAPI(t *testing.T) {
 	client := tests.New(t)
 
-	client.GetJSON("/api/v1/events/7/leaderboard").AssertUnauthorized()
+	client.GetJSON(boardPath(uuid.NewV4())).AssertUnauthorized()
 }
 
 func TestThePublicLeaderboardNeverAnswersWithAKiosksTurn(t *testing.T) {
 	kiosk, event := kioskAtEvent(t, laraveltest.FakeDisk())
 	tests.FakeFaces(kiosk, []faces.Face{clearFace(fingerprint(1))})
-	fields := photoUploadFields(kiosk, event.ID)
-	kiosk.Upload(photoUploadPath, fields, webtest.FakeImage("photo", "photo.png", 64, 48)).AssertOK()
+	session := turn(t, kiosk, event.ID)
 
 	// ...and asking it for JSON gets nothing more than the page.
-	response := kiosk.GetJSON(fmt.Sprintf("/events/%d/leaderboard?photos=%s", event.ID, fields.Get("client_photo_id")))
+	response := kiosk.GetJSON(fmt.Sprintf("/events/%d/leaderboard?session=%s", event.ID, session))
 
 	for _, leak := range []string{"in_photos", "waiting"} {
 		if strings.Contains(response.Body, leak) {
@@ -310,21 +348,28 @@ func TestThePublicLeaderboardNeverAnswersWithAKiosksTurn(t *testing.T) {
 	}
 }
 
-func TestAKioskReadsOnlyTheLeaderboardOfItsOwnEvent(t *testing.T) {
-	client, event := kioskAtEvent(t)
-	other := models.Event{Name: "Elsewhere", StartsAt: event.StartsAt, EndsAt: event.EndsAt}
-	if err := model.Create(client.Context(), &other); err != nil {
+func TestAKioskReadsOnlyTheBoardsOfItsOwnTurns(t *testing.T) {
+	client, event := kioskAtEvent(t, laraveltest.FakeDisk())
+	session := turn(t, client, event.ID)
+
+	client.GetJSON(boardPath(session)).AssertOK()
+	newSecondKiosk(t, client, event.ID).GetJSON(boardPath(session)).AssertForbidden()
+}
+
+func TestATurnsBoardStillShowsWhenTheKioskLeavesTheEvent(t *testing.T) {
+	client, event := kioskAtEvent(t, laraveltest.FakeDisk())
+	session := turn(t, client, event.ID)
+	if _, err := model.Query[models.KioskAssignment]().Delete(client.Context()); err != nil {
 		t.Fatal(err)
 	}
 
-	client.GetJSON(boardPath(event.ID)).AssertOK()
-	client.GetJSON(boardPath(other.ID)).AssertForbidden()
+	client.GetJSON(boardPath(session)).AssertOK()
 }
 
 func TestAGuestCountsOncePerPhotoTheyAreIn(t *testing.T) {
 	client, event := kioskAtEvent(t, laraveltest.FakeDisk())
 	me := clearFace(fingerprint(1))
-	// A turn where the guest stepped out of the second photo, then a turn they are in both photos of...
+	// One photo with the guest and one without, then two with them...
 	tests.FakeFaces(client, []faces.Face{me}, nil, []faces.Face{me}, []faces.Face{me})
 
 	uploadPhotos(t, client, event.ID, 2)
@@ -336,13 +381,15 @@ func TestAGuestCountsOncePerPhotoTheyAreIn(t *testing.T) {
 
 func TestTheKioskLearnsWhichOfItsPhotosAreStillWaiting(t *testing.T) {
 	client, event := kioskAtEvent(t, laraveltest.FakeDisk(), laraveltest.Env(map[string]string{"QUEUE_CONNECTION": "database"}))
-	fields := photoUploadFields(client, event.ID)
-	client.Upload(photoUploadPath, fields, webtest.FakeImage("photo", "photo.png", 64, 48)).AssertOK()
-	path := boardPath(event.ID) + "?photos=" + fields.Get("client_photo_id")
+	session := turn(t, client, event.ID)
+	path := boardPath(session)
 
+	// The first photo is never recognized, so only the posed one waits...
 	client.GetJSON(path).AssertOK().AssertJSONPath("waiting", 1)
 
-	photo, err := model.Query[models.Photo]().WhereEq("client_photo_id", fields.Get("client_photo_id")).First(client.Context())
+	photo, err := model.Query[models.Photo]().
+		WhereEq("photo_session_id", session).
+		WhereEq("position", models.LeaderboardPosition).First(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -394,14 +441,14 @@ func hugePNG() []byte {
 func TestAPhotoTooBigToDecodeIsSkipped(t *testing.T) {
 	client, event := kioskAtEvent(t, laraveltest.FakeDisk())
 	tests.FakeFaces(client, []faces.Face{clearFace(fingerprint(1))})
-	fields := photoUploadFields(client, event.ID)
+	session := newSession(t, client, event.ID)
 
-	client.Upload(photoUploadPath, fields, webtest.File{Field: "photo", Name: "huge.png", Content: hugePNG()}).AssertOK()
+	uploadSessionPhoto(client, session, models.LeaderboardPosition, webtest.File{Field: "photo", Name: "huge.png", Content: hugePNG()}).AssertOK()
 
 	if got := guestCount(t, client); got != 0 {
 		t.Fatalf("an oversized photo made %d guests", got)
 	}
-	client.GetJSON(boardPath(event.ID)+"?photos="+fields.Get("client_photo_id")).AssertOK().
+	client.GetJSON(boardPath(session)).AssertOK().
 		AssertJSONPath("waiting", 0)
 }
 
@@ -411,14 +458,11 @@ func TestOfTiedGuestsTheOneCapturedLastRanksHigher(t *testing.T) {
 		[]faces.Face{clearFace(fingerprint(1))},
 		[]faces.Face{clearFace(fingerprint(0, 1))},
 	)
-	first := photoUploadFields(client, event.ID)
-	client.Upload(photoUploadPath, first, webtest.FakeImage("photo", "photo.png", 64, 48)).AssertOK()
+	first := turnAt(t, client, event.ID, client.Now().Add(-time.Hour))
 	// Uploaded later, but taken earlier: a kiosk catching up after losing its connection...
-	late := photoUploadFields(client, event.ID)
-	late.Set("captured_at", client.Now().UTC().Add(-3*time.Hour).Format(time.RFC3339))
-	client.Upload(photoUploadPath, late, webtest.FakeImage("photo", "photo.png", 64, 48)).AssertOK()
+	turnAt(t, client, event.ID, client.Now().Add(-3*time.Hour))
 
-	client.GetJSON(boardPath(event.ID)+"?photos="+first.Get("client_photo_id")).AssertOK().
+	client.GetJSON(boardPath(first)).AssertOK().
 		AssertJSONPath("in_photos.0.rank", 1)
 }
 

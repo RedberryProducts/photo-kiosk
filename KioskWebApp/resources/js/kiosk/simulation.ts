@@ -5,12 +5,12 @@ export const NORMAL_SIMULATION: Simulation = {
     printerOnline: true,
     galleryFails: false,
     failNextCapture: false,
-    uploads: false,
 };
 
 export interface KioskQuery {
     simulation: Simulation;
     liveCamera: boolean;
+    liveGallery: boolean;
     developer: boolean;
 }
 
@@ -21,9 +21,9 @@ export function readKioskQuery(search: string): KioskQuery {
             ...NORMAL_SIMULATION,
             sensorAvailable: params.get('sensor') !== 'off',
             printerOnline: params.get('printer') !== 'off',
-            uploads: params.get('upload') !== 'off',
         },
         liveCamera: params.get('camera') !== 'demo',
+        liveGallery: params.get('gallery') !== 'demo',
         developer: params.has('dev'),
     };
 }

@@ -59,8 +59,8 @@ interface Session {
 }
 
 interface Board {
-    /** The turn's photos, which the server places this round's guests by. */
-    photos: string[];
+    /** The turn's photo session, which the server places this round's guests by. */
+    session: string;
     top: Leader[];
     inPhotos: Leader[];
     total: number;
@@ -94,13 +94,13 @@ async function loadFaces(faces: Map<string, HTMLImageElement>, leaders: Leader[]
 }
 
 async function loadBoard(
-    photos: string[],
+    session: string,
     { guests, total, inPhotos }: Leaderboard,
     faces = new Map<string, HTMLImageElement>(),
 ): Promise<Board> {
     const top = guests.slice(0, BOARD_ROWS);
     await loadFaces(faces, [...top, ...inPhotos]);
-    return { photos, top, inPhotos, total, faces, page: null, wanted: null, nav: 0, pages: new Map() };
+    return { session, top, inPhotos, total, faces, page: null, wanted: null, nav: 0, pages: new Map() };
 }
 
 type Box = readonly [number, number, number, number];
@@ -282,7 +282,7 @@ export class Kiosk {
     /** Reads a page; `browsing` says a guest asked for it, which keeps the leaderboard on screen. */
     private async loadPage(s: Session, board: Board, page: number, nav: number, browsing = true): Promise<void> {
         const next = await this.devices
-            .leaderboard(board.photos, { offset: page * PAGE_ROWS, limit: PAGE_ROWS }, s.abort.signal)
+            .leaderboard(board.session, { offset: page * PAGE_ROWS, limit: PAGE_ROWS }, s.abort.signal)
             .catch(() => null);
         const current = () => this.session === s && board.nav === nav;
         if (!next || !current()) return;
@@ -424,9 +424,9 @@ export class Kiosk {
             this.dispatch({ type: 'galleryFailed', session: s.id });
             return;
         }
-        const { url } = delivered;
+        const { url, session } = delivered;
         s.url = url;
-        void this.followBoard(s, delivered.photos);
+        if (session) void this.followBoard(s, session);
         const scoreA = 5 + Math.floor(Math.random() * 11);
         const scoreB = 10 + Math.floor(Math.random() * 36);
         const job = this.devices.print({ packet: s.packet, scores: [scoreA, scoreB], url });
@@ -442,25 +442,22 @@ export class Kiosk {
     }
 
     /**
-     * Keeps the turn's leaderboard up to date while the photos upload and the server recognizes them, which takes a
-     * few seconds: the top guests show at once and this round's guests join them when they're known.
+     * Keeps the turn's leaderboard up to date while the server recognizes the posed photo, which takes a few seconds:
+     * the top guests show at once and this round's guests join them when they're known.
      */
-    private async followBoard(s: Session, uploaded: Promise<string[]>) {
+    private async followBoard(s: Session, session: string) {
         s.boardPending = true;
         try {
-            const photos = await Promise.race([uploaded, sleep(BUDGET.boardWaitMs).then(() => [])]);
-            if (!photos.length) return;
-            // A slow upload doesn't shorten the time the server has to recognize the photos.
             const until = performance.now() + BUDGET.boardWaitMs;
             while (this.session === s && performance.now() < until) {
                 // A request that hangs ends with the wait, so the pickup is never held past it...
                 const request = abortWithin(s.abort.signal, until - performance.now());
                 const board = await this.devices
-                    .leaderboard(photos, { offset: 0, limit: BOARD_ROWS }, request.signal)
+                    .leaderboard(session, { offset: 0, limit: BOARD_ROWS }, request.signal)
                     .catch(() => null)
                     .finally(request.done);
                 if (this.session !== s) return;
-                if (board?.guests.length) await this.updateBoard(s, photos, board);
+                if (board?.guests.length) await this.updateBoard(s, session, board);
                 // A read that failed says nothing about the recognition, so only a board with nothing waiting ends it.
                 if (board && !board.waiting) return;
                 await sleep(1000);
@@ -470,8 +467,8 @@ export class Kiosk {
         }
     }
 
-    private async updateBoard(s: Session, photos: string[], board: Leaderboard) {
-        const next = await loadBoard(photos, board, s.board?.faces).catch(() => undefined);
+    private async updateBoard(s: Session, session: string, board: Leaderboard) {
+        const next = await loadBoard(session, board, s.board?.faces).catch(() => undefined);
         if (!next || this.session !== s) return;
         if (!s.board) {
             s.board = next;
