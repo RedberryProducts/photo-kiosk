@@ -39,7 +39,7 @@ func TestTheSessionLinkOpensTheGalleryPage(t *testing.T) {
 func TestTheSessionLinkServesItsPhotosFromTheGalleryOrigin(t *testing.T) {
 	gallery := newCompletedSession(t)
 
-	gallery.client.Get(gallery.path + "/photos/1").AssertOK().AssertHeader("Content-Type", "image/png")
+	gallery.client.Get(gallery.path+"/photos/1").AssertOK().AssertHeader("Content-Type", "image/png")
 	gallery.client.Get(gallery.path + "/photos/3").AssertNotFound()
 	gallery.client.Get("/s/UNKNOWN/photos/1").AssertNotFound()
 }
