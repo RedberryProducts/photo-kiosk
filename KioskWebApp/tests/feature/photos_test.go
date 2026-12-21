@@ -174,7 +174,38 @@ func TestTheLeaderboardOfAKioskWithoutAServer(t *testing.T) {
 
 func TestAnUnreachableLeaderboardIsABadGateway(t *testing.T) {
 	client := tests.New(t, serverEnv)
-	httpclienttest.New(client).Respond("server.test/*", httpclienttest.Status(http.StatusInternalServerError))
+	assignedServer(client).Respond("server.test/api/v1/events/*", httpclienttest.Status(http.StatusInternalServerError))
 
 	client.GetJSON("/api/leaderboard").AssertStatus(http.StatusBadGateway)
+}
+
+func TestAKioskMovedToAnotherEventSendsItsPhotosThere(t *testing.T) {
+	client := tests.New(t, serverEnv)
+	server := httpclienttest.New(client).
+		Respond("server.test/api/v1/kiosk/me", httpclienttest.NewSequence(
+			httpclienttest.JSON(map[string]any{"kiosk_id": 1, "event_id": 7}),
+			httpclienttest.JSON(map[string]any{"kiosk_id": 1, "event_id": 8}),
+		)).
+		Respond("server.test/api/v1/photos", httpclienttest.NewSequence(
+			httpclienttest.Status(http.StatusForbidden),
+			httpclienttest.Status(http.StatusOK),
+			httpclienttest.Status(http.StatusOK),
+		))
+
+	client.Upload("/api/photos", turnFields(), turnPhotos()...).AssertNoContent()
+
+	server.AssertSent(func(req *httpclienttest.Request) bool {
+		return req.Method == http.MethodPost && req.HasFile("photo", "b.png") && req.Data()["event_id"] == "8"
+	})
+}
+
+func TestATurnWhoseCountingPhotoIsStoredStillShowsItsBoard(t *testing.T) {
+	client := tests.New(t, serverEnv)
+	// The posed photo goes first and is stored; the candid one is refused...
+	assignedServer(client).Respond("server.test/api/v1/photos", httpclienttest.NewSequence(
+		httpclienttest.Status(http.StatusOK),
+		httpclienttest.Status(http.StatusUnprocessableEntity),
+	))
+
+	client.Upload("/api/photos", turnFields(), turnPhotos()...).AssertNoContent()
 }

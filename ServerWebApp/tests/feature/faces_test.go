@@ -237,7 +237,9 @@ func TestOfTiedGuestsTheOnePhotographedLastRanksHigher(t *testing.T) {
 		[]faces.Face{clearFace(fingerprint(0, 1))},
 	)
 	uploadPhotos(t, client, event.ID, 1)
+	// Taken half an hour after the first, so capture time breaks the tie, not upload order...
 	last := photoUploadFields(client, event.ID)
+	last.Set("captured_at", client.Now().UTC().Add(-30*time.Minute).Format(time.RFC3339))
 	client.Upload(photoUploadPath, last, webtest.FakeImage("photo", "photo.png", 64, 48)).AssertOK()
 
 	client.GetJSON(boardPath(event.ID)+"?photos="+last.Get("client_photo_id")).AssertOK().
@@ -501,4 +503,20 @@ func TestTwoWaitingFacesOfOnePhotoNeverJoinOneGuest(t *testing.T) {
 	uploadPhotos(t, client, event.ID, 2)
 
 	assertLeaderboard(t, client, event.ID, 2)
+}
+
+func TestWaitingFacesOfOnePhotoGoToTheGuestsTheyMatchBest(t *testing.T) {
+	client, event := kioskAtEvent(t, laraveltest.FakeDisk())
+	tests.FakeFaces(client,
+		// Two poor faces: the first is 0.70 like A and 0.60 like B, the second 0.90 like A and nothing like B...
+		[]faces.Face{
+			{Embedding: fingerprint(0.7, 0.6, 0, 0.387), Score: 0.9, Quality: "blurry"},
+			{Embedding: fingerprint(0.9, 0, 0.436), Score: 0.9, Quality: "turned"},
+		},
+		[]faces.Face{clearFace(fingerprint(1)), clearFace(fingerprint(0, 1))},
+	)
+
+	uploadPhotos(t, client, event.ID, 2)
+
+	assertLeaderboard(t, client, event.ID, 2, 2)
 }

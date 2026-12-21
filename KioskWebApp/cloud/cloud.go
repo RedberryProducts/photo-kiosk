@@ -110,13 +110,28 @@ type Photo struct {
 
 // Upload stores a photo on the server, which then recognizes the people in it.
 func (c *Client) Upload(ctx context.Context, photo Photo) error {
+	err := c.upload(ctx, photo)
+	status, refused := errors.AsType[*httpclient.StatusError](err)
+	if refused && status.Response.Status < http.StatusInternalServerError {
+		// The kiosk may have been moved to another event, so it asks again...
+		c.forget()
+		if status.Response.Status == http.StatusForbidden {
+			err = c.upload(ctx, photo)
+		}
+	}
+
+	return err
+}
+
+func (c *Client) upload(ctx context.Context, photo Photo) error {
 	eventID, err := c.event(ctx)
 	if err != nil {
 		return err
 	}
 
-	// Sending a photo again is safe: the server stores a photo ID once.
-	res, err := httpclient.Token(c.token).
+	// Sending a photo again is safe: the server stores a photo ID once. Retry
+	// makes any refusal an error.
+	_, err = httpclient.Token(c.token).
 		Timeout(uploadTimeout).
 		Retry(3, time.Second, 3*time.Second).
 		RetryWhen(stumbled).
@@ -131,10 +146,6 @@ func (c *Client) Upload(ctx context.Context, photo Photo) error {
 		}).
 		Post(ctx, c.url+"/api/v1/photos")
 	if err != nil {
-		return fmt.Errorf("cloud: uploading a photo: %w", err)
-	}
-	if err := res.EnsureSuccessful(); err != nil {
-		c.forget()
 		return fmt.Errorf("cloud: uploading a photo: %w", err)
 	}
 

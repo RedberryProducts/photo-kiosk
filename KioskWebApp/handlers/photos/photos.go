@@ -54,7 +54,11 @@ func Store(r *web.Request) *web.Response {
 		if errors.Is(err, cloud.ErrNotConfigured) || errors.Is(err, cloud.ErrNoEvent) {
 			return web.JSON(map[string]string{"message": "This kiosk has no server, or no event on now."}).WithStatus(http.StatusServiceUnavailable)
 		}
-		if err != nil {
+		if err != nil && !shot.leaderboard {
+			// The turn counted with its posed photo, so the booth still shows its leaderboard; only the gallery
+			// misses the candid one...
+			slog.WarnContext(r, "The booth couldn't upload a turn's candid photo.", "error", err)
+		} else if err != nil {
 			slog.WarnContext(r, "The booth couldn't upload a photo.", "error", err)
 
 			return web.JSON(map[string]string{"message": "The server didn't take the photo."}).WithStatus(http.StatusBadGateway)

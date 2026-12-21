@@ -33,3 +33,18 @@ func TestABrightPhotoIsLeftAlone(t *testing.T) {
 		t.Fatal("a bright photo was changed")
 	}
 }
+
+func TestAnEmptyFingerprintStaysEmptyRatherThanNaN(t *testing.T) {
+	v, norm := normalize(make([]float32, 4))
+	if norm != 0 {
+		t.Fatalf("norm %v, want 0", norm)
+	}
+	for _, x := range v {
+		if x != 0 {
+			t.Fatalf("normalized %v, want zeros", v)
+		}
+	}
+	if s := Similarity(v, []float32{1, 0, 0, 0}); s != 0 {
+		t.Fatalf("an empty fingerprint is %v like another, want 0", s)
+	}
+}

@@ -29,10 +29,13 @@ func (p *page) Rules() validation.Rules {
 	)
 }
 
+// maxPhotos is the most turn photos one request may name; a turn has two.
+const maxPhotos = 10
+
 func (p *page) photoIDs() []uuid.UUID {
 	var ids []uuid.UUID
 	for _, part := range strings.Split(p.Photos, ",") {
-		if id, err := uuid.Parse(strings.TrimSpace(part)); err == nil {
+		if id, err := uuid.Parse(strings.TrimSpace(part)); err == nil && len(ids) < maxPhotos {
 			ids = append(ids, id)
 		}
 	}
@@ -58,25 +61,10 @@ func Show(r *web.Request) *web.Response {
 	if err := r.QueryInto(&query); err != nil {
 		return web.Fail(err)
 	}
-	guests, err := actions.Leaderboard(r, eventID, query.Offset, query.Limit)
-	if err != nil {
-		return web.Fail(err)
-	}
-	total, err := actions.LeaderboardSize(r, eventID)
-	if err != nil {
-		return web.Fail(err)
-	}
-	// Waiting comes first: a recognition that ends between the two reads then shows up in the guests, rather than
-	// both saying the turn is done and nobody is in it...
-	photos := query.photoIDs()
-	waiting, err := actions.PhotosWaiting(r, eventID, photos)
-	if err != nil {
-		return web.Fail(err)
-	}
-	inPhotos, err := actions.GuestsInPhotos(r, eventID, photos)
+	answer, err := actions.KioskBoard(r, eventID, query.Offset, query.Limit, query.photoIDs())
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	return web.JSON(map[string]any{"data": guests, "total": total, "in_photos": inPhotos, "waiting": waiting})
+	return web.JSON(answer)
 }

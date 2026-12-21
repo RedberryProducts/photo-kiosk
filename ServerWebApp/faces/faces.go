@@ -85,9 +85,25 @@ type Recognizer struct {
 	embedding *ort.Tensor[float32]
 }
 
+// destroy frees the sessions, then the tensors they were bound to.
+func (r *Recognizer) destroy() {
+	for _, session := range []*ort.AdvancedSession{r.detector, r.embedder} {
+		if session != nil {
+			session.Destroy()
+		}
+	}
+	tensors := append(append(append([]*ort.Tensor[float32]{r.detectInput, r.faceInput, r.embedding}, r.scores...), r.boxes...), r.landmarks...)
+	for _, tensor := range tensors {
+		if tensor != nil {
+			tensor.Destroy()
+		}
+	}
+	*r = Recognizer{}
+}
+
 // New loads the ONNX Runtime library and both models. It takes a few
 // seconds, so build one Recognizer and share it.
-func New(libraryPath, modelsDir string) (*Recognizer, error) {
+func New(libraryPath, modelsDir string) (_ *Recognizer, err error) {
 	ort.SetSharedLibraryPath(libraryPath)
 	if !ort.IsInitialized() {
 		if err := ort.InitializeEnvironment(); err != nil {
@@ -96,7 +112,13 @@ func New(libraryPath, modelsDir string) (*Recognizer, error) {
 	}
 
 	r := &Recognizer{}
-	var err error
+	// Sessions and tensors live outside Go's heap, so a load that fails halfway
+	// frees what it made; the next job tries again from nothing.
+	defer func() {
+		if err != nil {
+			r.destroy()
+		}
+	}()
 
 	if r.detectInput, err = ort.NewEmptyTensor[float32](ort.NewShape(1, 3, detectSize, detectSize)); err != nil {
 		return nil, err
@@ -108,9 +130,9 @@ func New(libraryPath, modelsDir string) (*Recognizer, error) {
 	for _, kind := range []int{1, 4, 10} {
 		for _, stride := range strides {
 			cells := (detectSize / stride) * (detectSize / stride) * 2
-			tensor, err := ort.NewEmptyTensor[float32](ort.NewShape(int64(cells), int64(kind)))
-			if err != nil {
-				return nil, err
+			tensor, tensorErr := ort.NewEmptyTensor[float32](ort.NewShape(int64(cells), int64(kind)))
+			if tensorErr != nil {
+				return nil, tensorErr
 			}
 			outputs = append(outputs, tensor)
 			switch kind {
@@ -610,6 +632,9 @@ func normalize(v []float32) ([]float32, float64) {
 
 	norm := float32(math.Sqrt(sum))
 	out := make([]float32, len(v))
+	if norm == 0 {
+		return out, 0 // Left as it is rather than divided into NaN, which matches nobody and can't be stored
+	}
 	for i, x := range v {
 		out[i] = x / norm
 	}

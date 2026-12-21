@@ -82,14 +82,15 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 			return err
 		}
 
-		guests, err := eventGuests(ctx, photo.EventID)
+		// The guests are read once, now that no other recognition of the event can change them...
+		guests, err := loadRoster(ctx, photo.EventID)
 		if err != nil {
 			return err
 		}
 
 		var touched []int64
 		var waiting []waitingFace
-		for i, placement := range faces.Place(gallery(guests), found) {
+		for i, placement := range faces.Place(guests.gallery(), found) {
 			face := found[i]
 			row := models.PhotoFace{
 				PhotoID:    photo.ID,
@@ -105,10 +106,8 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 			case faces.Known:
 				row.GuestID = &placement.Guest
 				if face.Quality == "" {
-					guest := guests[slices.IndexFunc(guests, func(g models.Guest) bool { return g.ID == placement.Guest })]
-					if err := model.Update(ctx, &guest, db.Values{
-						"embeddings": db.JSON[[][]float32]{V: faces.Keep(guest.Embeddings.V, face.Embedding)},
-					}); err != nil {
+					i := guests.find(placement.Guest)
+					if err := guests.setGallery(ctx, i, faces.Keep(guests.list[i].Embeddings.V, face.Embedding)); err != nil {
 						return err
 					}
 				}
@@ -117,6 +116,7 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 				if err != nil {
 					return err
 				}
+				guests.list = append(guests.list, guest)
 				row.GuestID = &guest.ID
 			case faces.Unclear:
 				until := date.Now(ctx).Add(faces.PendingFor)
@@ -135,22 +135,22 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 
 		// Waiting faces go to the guests they now match first, new ones from this photo included;
 		// only the faces still unplaced are paired with each other...
-		if err := placePending(ctx, photo.EventID); err != nil {
+		if err := placePending(ctx, guests, photo.EventID); err != nil {
 			return err
 		}
-		paired, err := pairWaiting(ctx, photo, portraits, waiting)
+		paired, err := pairWaiting(ctx, photo, guests, portraits, waiting)
 		if err != nil {
 			return err
 		}
 		touched = append(touched, paired...)
 		// ...and a waiting face may match a guest the pairing just made.
 		if len(paired) > 0 {
-			if err := placePending(ctx, photo.EventID); err != nil {
+			if err := placePending(ctx, guests, photo.EventID); err != nil {
 				return err
 			}
 		}
 
-		return mergeGuests(ctx, photo.EventID, touched)
+		return mergeGuests(ctx, guests, touched)
 	})
 }
 
@@ -189,39 +189,49 @@ func Leaderboard(ctx context.Context, eventID int64, offset, limit int) ([]Leade
 		limit ? offset ?`, eventID, limit, offset)
 }
 
-// PhotosWaiting is how many of the given photos, which a kiosk names by the
-// IDs it gave them, are stored but not recognized yet.
-func PhotosWaiting(ctx context.Context, eventID int64, clientPhotoIDs []uuid.UUID) (int64, error) {
-	if len(clientPhotoIDs) == 0 {
-		return 0, nil
-	}
-
-	return db.SelectOne[int64](ctx, `
-		select count(*) from photos
-		where event_id = ? and recognized_at is null and client_photo_id::text in (?)`,
-		eventID, db.In(idStrings(clientPhotoIDs)))
+// TurnBoard is what a kiosk shows when a turn ends: a page of the event's
+// leaderboard, how many guests it holds, the places of the guests in the
+// turn's photos and how many of those photos aren't recognized yet.
+type TurnBoard struct {
+	Guests   db.JSON[[]LeaderboardEntry] `json:"data"`
+	Total    int64                       `json:"total"`
+	InPhotos db.JSON[[]LeaderboardEntry] `json:"in_photos"`
+	Waiting  int64                       `json:"waiting"`
 }
 
-// LeaderboardSize is how many guests an event's leaderboard holds.
-func LeaderboardSize(ctx context.Context, eventID int64) (int64, error) {
-	return db.SelectOne[int64](ctx, `
-		select count(distinct guest_id) from photo_faces where event_id = ? and guest_id is not null`, eventID)
-}
-
-// GuestsInPhotos returns the places of the guests recognized in the given
-// photos, which a kiosk names by the IDs it gave them.
-func GuestsInPhotos(ctx context.Context, eventID int64, clientPhotoIDs []uuid.UUID) ([]LeaderboardEntry, error) {
-	if len(clientPhotoIDs) == 0 {
-		return []LeaderboardEntry{}, nil
+// KioskBoard reads a TurnBoard for the turn photos a kiosk names by the IDs
+// it gave them. It is one statement, so all of it comes from one moment: a
+// recognition or merge that ends meanwhile can't put a guest at one place in
+// the page and another in the turn, or say the turn is done while the page
+// doesn't have it yet.
+func KioskBoard(ctx context.Context, eventID int64, offset, limit int, clientPhotoIDs []uuid.UUID) (TurnBoard, error) {
+	turn := idStrings(clientPhotoIDs)
+	if len(turn) == 0 {
+		turn = []string{""} // Matches no photo
 	}
-	return db.Select[LeaderboardEntry](ctx, ranked+`
-		where b.guest_id in (
-			select f.guest_id
-			from photo_faces f
-			join photos p on p.id = f.photo_id
-			where p.event_id = ? and p.client_photo_id::text in (?)
+
+	return db.SelectOne[TurnBoard](ctx, `
+		with page as (`+ranked+`
+			order by b.rank
+			limit ? offset ?
+		), mine as (`+ranked+`
+			where b.guest_id in (
+				select f.guest_id
+				from photo_faces f
+				join photos p on p.id = f.photo_id
+				where p.event_id = ? and p.client_photo_id::text in (?)
+			)
 		)
-		order by b.rank`, eventID, eventID, db.In(idStrings(clientPhotoIDs)))
+		select
+			coalesce((select json_agg(page order by rank) from page), '[]') as guests,
+			(select count(distinct guest_id) from photo_faces where event_id = ? and guest_id is not null) as total,
+			coalesce((select json_agg(mine order by rank) from mine), '[]') as in_photos,
+			(select count(*) from photos
+				where event_id = ? and recognized_at is null and client_photo_id::text in (?)) as waiting`,
+		eventID, limit, offset,
+		eventID, eventID, db.In(turn),
+		eventID,
+		eventID, db.In(turn))
 }
 
 // idStrings spells photo IDs out, since the database driver doesn't match
@@ -252,6 +262,37 @@ func gallery(guests []models.Guest) []faces.Guest {
 	return out
 }
 
+// roster is an event's guests, read once a recognition holds the event's
+// lock and kept up to date as it makes, learns and merges guests, rather than
+// read again, galleries and all, at every step.
+type roster struct {
+	list []models.Guest
+}
+
+func loadRoster(ctx context.Context, eventID int64) (*roster, error) {
+	guests, err := eventGuests(ctx, eventID)
+
+	return &roster{list: guests}, err
+}
+
+func (r *roster) gallery() []faces.Guest {
+	return gallery(r.list)
+}
+
+// find is the index of the guest with the ID, or -1.
+func (r *roster) find(id int64) int {
+	return slices.IndexFunc(r.list, func(g models.Guest) bool { return g.ID == id })
+}
+
+func (r *roster) setGallery(ctx context.Context, i int, embeddings [][]float32) error {
+	if err := model.Update(ctx, &r.list[i], db.Values{"embeddings": db.JSON[[][]float32]{V: embeddings}}); err != nil {
+		return err
+	}
+	r.list[i].Embeddings.V = embeddings
+
+	return nil
+}
+
 func newGuest(ctx context.Context, eventID int64, portraits *faces.Portraits, face faces.Face, more ...[]float32) (models.Guest, error) {
 	var thumbnail bytes.Buffer
 	if err := jpeg.Encode(&thumbnail, portraits.Thumbnail(face), &jpeg.Options{Quality: 85}); err != nil {
@@ -276,7 +317,7 @@ type waitingFace struct {
 // another photo that clearly agree, when neither resembles any guest: two
 // poor photos of one person are as good as a clear one, and a guest seen
 // only turned or blurred would otherwise never be counted.
-func pairWaiting(ctx context.Context, photo models.Photo, portraits *faces.Portraits, waiting []waitingFace) ([]int64, error) {
+func pairWaiting(ctx context.Context, photo models.Photo, roster *roster, portraits *faces.Portraits, waiting []waitingFace) ([]int64, error) {
 	var made []int64
 	for _, w := range waiting {
 		row, err := model.Find[models.PhotoFace](ctx, w.row.ID)
@@ -286,10 +327,7 @@ func pairWaiting(ctx context.Context, photo models.Photo, portraits *faces.Portr
 		if row.GuestID != nil {
 			continue // Placed with a guest it now matches
 		}
-		guests, err := eventGuests(ctx, photo.EventID)
-		if err != nil {
-			return nil, err
-		}
+		guests := roster.list
 		if resemblesGuest(guests, w.face.Embedding) {
 			continue
 		}
@@ -319,6 +357,7 @@ func pairWaiting(ctx context.Context, photo models.Photo, portraits *faces.Portr
 		if err != nil {
 			return nil, err
 		}
+		roster.list = append(roster.list, guest)
 		for _, face := range []*models.PhotoFace{&row, match} {
 			if err := model.Update(ctx, face, db.Values{
 				"guest_id":      guest.ID,
@@ -348,7 +387,7 @@ func resemblesGuest(guests []models.Guest, embedding []float32) bool {
 
 // placePending credits waiting faces to a guest they now clearly match,
 // never to one already in the same photo.
-func placePending(ctx context.Context, eventID int64) error {
+func placePending(ctx context.Context, roster *roster, eventID int64) error {
 	waiting, err := model.Query[models.PhotoFace]().
 		WhereEq("event_id", eventID).
 		WhereNull("guest_id").
@@ -358,10 +397,7 @@ func placePending(ctx context.Context, eventID int64) error {
 		return err
 	}
 
-	guests, err := eventGuests(ctx, eventID)
-	if err != nil {
-		return err
-	}
+	guests := roster.list
 	photoIDs := make([]int64, len(waiting))
 	for i, face := range waiting {
 		photoIDs[i] = face.PhotoID
@@ -378,30 +414,41 @@ func placePending(ctx context.Context, eventID int64) error {
 		inPhoto[face.PhotoID] = append(inPhoto[face.PhotoID], *face.GuestID)
 	}
 
+	// A photo's waiting faces are placed together, the most confident match
+	// first, as a new photo's faces are, among the guests not in it yet...
+	byPhoto := map[int64][]models.PhotoFace{}
+	var order []int64
 	for _, face := range waiting {
-		var best *models.Guest
-		bestSimilarity := faces.SameGuest
-		for i, guest := range guests {
-			if slices.Contains(inPhoto[face.PhotoID], guest.ID) {
-				continue
-			}
-			if s := faces.ClosestPair([][]float32{face.Embedding.V}, guest.Embeddings.V); s >= bestSimilarity {
-				best, bestSimilarity = &guests[i], s
+		if _, seen := byPhoto[face.PhotoID]; !seen {
+			order = append(order, face.PhotoID)
+		}
+		byPhoto[face.PhotoID] = append(byPhoto[face.PhotoID], face)
+	}
+	for _, photoID := range order {
+		var candidates []faces.Guest
+		for _, guest := range guests {
+			if !slices.Contains(inPhoto[photoID], guest.ID) {
+				candidates = append(candidates, faces.Guest{ID: guest.ID, Gallery: guest.Embeddings.V})
 			}
 		}
-		if best == nil {
-			continue
+		rows := byPhoto[photoID]
+		found := make([]faces.Face, len(rows))
+		for i, row := range rows {
+			found[i] = faces.Face{Embedding: row.Embedding.V}
 		}
 
-		if err := model.Update(ctx, &face, db.Values{
-			"guest_id":      best.ID,
-			"similarity":    bestSimilarity,
-			"pending_until": nil,
-		}); err != nil {
-			return err
+		for i, placement := range faces.Place(candidates, found) {
+			if placement.Verdict != faces.Known {
+				continue
+			}
+			if err := model.Update(ctx, &rows[i], db.Values{
+				"guest_id":      placement.Guest,
+				"similarity":    placement.Similarity,
+				"pending_until": nil,
+			}); err != nil {
+				return err
+			}
 		}
-		// ...so another waiting face of the same photo can't join them too.
-		inPhoto[face.PhotoID] = append(inPhoto[face.PhotoID], best.ID)
 	}
 
 	return nil
@@ -410,18 +457,15 @@ func placePending(ctx context.Context, eventID int64) error {
 // mergeGuests joins each touched guest with any guest whose fingerprints
 // prove them the same person, unless the two were ever in one photo. The
 // older guest stays and is checked again, until no duplicates are left.
-func mergeGuests(ctx context.Context, eventID int64, touched []int64) error {
+func mergeGuests(ctx context.Context, roster *roster, touched []int64) error {
 	// A merged gallery keeps every fingerprint until the merging is done: the
 	// one that links a third duplicate mustn't make way for the second's.
 	var grown []int64
 	for len(touched) > 0 {
 		id := touched[0]
 		touched = touched[1:]
-		guests, err := eventGuests(ctx, eventID)
-		if err != nil {
-			return err
-		}
-		i := slices.IndexFunc(guests, func(g models.Guest) bool { return g.ID == id })
+		guests := roster.list
+		i := roster.find(id)
 		if i < 0 {
 			continue // Already merged into another guest
 		}
@@ -450,14 +494,14 @@ func mergeGuests(ctx context.Context, eventID int64, touched []int64) error {
 				Update(ctx, db.Values{"guest_id": keep.ID}); err != nil {
 				return err
 			}
-			if err := model.Update(ctx, &keep, db.Values{
-				"embeddings": db.JSON[[][]float32]{V: append(keep.Embeddings.V, drop.Embeddings.V...)},
-			}); err != nil {
+			merged := append(slices.Clone(keep.Embeddings.V), drop.Embeddings.V...)
+			if err := roster.setGallery(ctx, roster.find(keep.ID), merged); err != nil {
 				return err
 			}
 			if err := model.Delete(ctx, &drop); err != nil {
 				return err
 			}
+			roster.list = slices.Delete(roster.list, roster.find(drop.ID), roster.find(drop.ID)+1)
 
 			// The guest who stays has a bigger gallery now, which may prove another duplicate...
 			touched = append(touched, keep.ID)

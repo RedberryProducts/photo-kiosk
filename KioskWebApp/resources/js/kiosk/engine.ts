@@ -2,6 +2,7 @@ import type { Assets, Sound } from './assets';
 import type { Camera, Moment, Photo } from './camera';
 import { capture, drawCover } from './camera';
 import type { RoastPacket } from './content';
+import { abortWithin } from './signals';
 import { BUDGET, COPY, LAYOUT, STAGE, TIMING } from './content';
 import type { Devices, Leader, Leaderboard, Simulation } from './devices';
 import type { Head } from './heads';
@@ -86,7 +87,8 @@ async function loadFaces(faces: Map<string, HTMLImageElement>, leaders: Leader[]
             const img = new Image();
             img.src = thumbnail;
             faces.set(thumbnail, img);
-            await img.decode();
+            // A thumbnail that won't decode draws as an empty circle rather than sinking the whole board...
+            await img.decode().catch(() => undefined);
         }),
     );
 }
@@ -277,7 +279,8 @@ export class Kiosk {
         await this.loadPage(s, board, page, nav);
     }
 
-    private async loadPage(s: Session, board: Board, page: number, nav: number): Promise<void> {
+    /** Reads a page; `browsing` says a guest asked for it, which keeps the leaderboard on screen. */
+    private async loadPage(s: Session, board: Board, page: number, nav: number, browsing = true): Promise<void> {
         const next = await this.devices
             .leaderboard(board.photos, { offset: page * PAGE_ROWS, limit: PAGE_ROWS }, s.abort.signal)
             .catch(() => null);
@@ -288,7 +291,7 @@ export class Kiosk {
             board.total = next.total;
             const last = this.pageCount(board) - 1;
             board.wanted = last >= 0 && last < page ? last : null;
-            if (board.wanted !== null) return this.loadPage(s, board, board.wanted, nav);
+            if (board.wanted !== null) return this.loadPage(s, board, board.wanted, nav, browsing);
             board.page = null;
             return;
         }
@@ -297,7 +300,7 @@ export class Kiosk {
         board.pages.set(page, next.guests);
         board.total = next.total;
         board.page = page;
-        this.since = performance.now();
+        if (browsing) this.since = performance.now();
     }
 
     setService(on: boolean) {
@@ -450,9 +453,12 @@ export class Kiosk {
             // A slow upload doesn't shorten the time the server has to recognize the photos.
             const until = performance.now() + BUDGET.boardWaitMs;
             while (this.session === s && performance.now() < until) {
+                // A request that hangs ends with the wait, so the pickup is never held past it...
+                const request = abortWithin(s.abort.signal, until - performance.now());
                 const board = await this.devices
-                    .leaderboard(photos, { offset: 0, limit: BOARD_ROWS }, s.abort.signal)
-                    .catch(() => null);
+                    .leaderboard(photos, { offset: 0, limit: BOARD_ROWS }, request.signal)
+                    .catch(() => null)
+                    .finally(request.done);
                 if (this.session !== s) return;
                 if (board?.guests.length) await this.updateBoard(s, photos, board);
                 // A read that failed says nothing about the recognition, so only a board with nothing waiting ends it.
@@ -479,7 +485,7 @@ export class Kiosk {
         s.board.pages.clear();
         if (shown && s.board.page !== null) s.board.pages.set(s.board.page, shown);
         const nav = ++s.board.nav;
-        if (s.board.wanted !== null) void this.loadPage(s, s.board, s.board.wanted, nav);
+        if (s.board.wanted !== null) void this.loadPage(s, s.board, s.board.wanted, nav, false);
     }
 
     /** When the pickup's offer of the leaderboard started counting down. */
@@ -605,7 +611,7 @@ export class Kiosk {
             guests.forEach((leader, i) =>
                 this.drawLeader(leader, i < BOARD_ROWS ? 170 : 730, 290 + (i % BOARD_ROWS) * 84, mine, board.faces, 32),
             );
-            const first = board.page * PAGE_ROWS + 1;
+            const first = Math.min(board.page * PAGE_ROWS + 1, board.total);
             const last = Math.min(first + PAGE_ROWS - 1, board.total);
             ctx.fillStyle = '#fff';
             ctx.font = '700 26px Sora';
@@ -712,7 +718,8 @@ export class Kiosk {
         ctx.arc(cx, cy, size / 2, 0, Math.PI * 2);
         ctx.save();
         ctx.clip();
-        if (img) ctx.drawImage(img, cx - size / 2, cy - size / 2, size, size);
+        // A broken image throws when drawn...
+        if (img?.complete && img.naturalWidth) ctx.drawImage(img, cx - size / 2, cy - size / 2, size, size);
         ctx.restore();
         ctx.lineWidth = width;
         ctx.strokeStyle = ring;
