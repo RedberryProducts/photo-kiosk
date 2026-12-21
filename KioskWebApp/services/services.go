@@ -8,6 +8,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
+	"app/camera"
 	"app/cloud"
 	"app/printer"
 )
@@ -16,6 +17,7 @@ type Services struct {
 	Server  Server
 	Cloud   *cloud.Client
 	Printer *printer.Printer
+	Camera  *camera.Camera
 }
 
 type Server struct {
@@ -45,6 +47,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		Server:  server,
 		Cloud:   cloud.NewClient(server.URL, server.Token),
 		Printer: printer.New(env.String("PRINTER_DEVICE", "/dev/usb/lp0"), env.String("PRINTER_QUEUE", "")),
+		Camera:  camera.New(env.String("CAMERA_COMMAND", "gphoto2")),
 	}
 }
 

@@ -277,7 +277,7 @@ export class Kiosk {
                 this.options.sim.failNextCapture = false;
                 throw new Error('Simulated capture failure');
             }
-            const photo = await capture(this.camera, moment);
+            const photo = await capture(this.camera, moment, s.abort.signal);
             if (this.session !== s) return photo.bitmap.close();
             s.photos[slot] = photo;
             if (slot === 'b') this.dispatch({ type: 'portraitTaken', session: s.id });
@@ -522,16 +522,17 @@ export class Kiosk {
         return [x + this.side(s) * 72, y + 90];
     }
 
+    // The DSLR fires a moment after the flash, so guests keep seeing themselves until its photo is back...
+    private portraitReady(s: Session) {
+        return !this.camera.still || !!s.photos.b;
+    }
+
     private drawRun(s: Session, t: number) {
         const { ctx } = this;
         const less = this.options.reduced;
 
-        if (t >= TIMING.portrait) {
+        if (t >= TIMING.portrait && this.portraitReady(s)) {
             this.drawPair(s, 'prep');
-            if (!less && t < TIMING.portrait + TIMING.flash) {
-                ctx.fillStyle = `rgba(255,255,255,${1 - (t - TIMING.portrait) / TIMING.flash})`;
-                ctx.fillRect(0, 0, STAGE.width, STAGE.height);
-            }
         } else if (t < TIMING.turn) {
             this.drawBlow(s, t);
         } else if (t < TIMING.hit) {
@@ -562,7 +563,12 @@ export class Kiosk {
             tape(ctx, COPY.smile, 641, 640, 78, -4);
         } else {
             this.drawCamera('pose');
-            tape(ctx, String(TIMING.portrait - Math.floor(t)), 604, 657, 115, -4);
+            if (t < TIMING.portrait) tape(ctx, String(TIMING.portrait - Math.floor(t)), 604, 657, 115, -4);
+        }
+
+        if (!less && t >= TIMING.portrait && t < TIMING.portrait + TIMING.flash) {
+            ctx.fillStyle = `rgba(255,255,255,${1 - (t - TIMING.portrait) / TIMING.flash})`;
+            ctx.fillRect(0, 0, STAGE.width, STAGE.height);
         }
 
         if (this.canDiscard()) this.drawButton(COPY.discard, 144);

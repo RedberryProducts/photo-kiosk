@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/camerashots"
 	"app/handlers/photosessions"
 	"app/handlers/printedreceipts"
 	"app/handlers/roasts"
@@ -16,6 +17,8 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
 	route.Post("/roasts", roasts.Store).
 		Middleware(middleware.ThrottlePerMinute(10).WithBucket("roasts").Globally())
+	route.Post("/camera-shots", camerashots.Store).
+		Middleware(middleware.ThrottlePerMinute(30).WithBucket("camera-shots").Globally())
 	route.Post("/photo-sessions", photosessions.Store).
 		Limits(web.Limits{Files: 2, Uploads: 21 << 20}).
 		Middleware(middleware.ThrottlePerMinute(10).WithBucket("photo-sessions").Globally())
