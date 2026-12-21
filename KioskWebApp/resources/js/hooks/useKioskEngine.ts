@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Assets } from '@/kiosk/assets';
 import { loadAssets } from '@/kiosk/assets';
 import type { Camera } from '@/kiosk/camera';
-import { demoCamera, liveCamera, withDslr } from '@/kiosk/camera';
+import { demoCamera, dslrCamera, liveCamera } from '@/kiosk/camera';
 import type { Simulation } from '@/kiosk/devices';
 import { simulatedDevices } from '@/kiosk/devices';
 import { Kiosk } from '@/kiosk/engine';
@@ -33,8 +33,7 @@ async function openCamera(
     dslr: boolean,
     tracking?: { current: boolean },
 ): Promise<Camera> {
-    const preview = live ? await liveCamera() : demoCamera(assets);
-    const camera = dslr ? withDslr(preview) : preview;
+    const camera = dslr ? dslrCamera() : live ? await liveCamera() : demoCamera(assets);
     if (!tracking) return camera;
     const crowns = camera.crowns.bind(camera);
     return { ...camera, crowns: () => (tracking.current ? crowns() : []) };

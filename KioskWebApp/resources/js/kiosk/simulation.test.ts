@@ -23,7 +23,7 @@ describe('readKioskQuery', () => {
         expect(readKioskQuery('').dslrCamera).toBe(false);
     });
 
-    it('takes photos with the DSLR and keeps the webcam preview with ?camera=dslr', () => {
+    it('uses the DSLR for the preview and the photos with ?camera=dslr', () => {
         expect(readKioskQuery('?camera=dslr')).toMatchObject({ dslrCamera: true, liveCamera: true });
     });
 });

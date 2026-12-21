@@ -11,7 +11,7 @@ import (
 
 const fakeJPEG = "\xff\xd8\xff\xe0 a photo \xff\xd9"
 
-const shotCommand = "gphoto2 --set-config-value imageformat=L --capture-image-and-download --stdout"
+const shotCommand = "gphoto2 --set-config-value imageformat=S2 --capture-image-and-download --stdout"
 
 func TestTheBoothGetsTheCamerasPhoto(t *testing.T) {
 	client := tests.New(t)

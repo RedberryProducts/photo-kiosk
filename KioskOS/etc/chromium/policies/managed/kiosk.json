@@ -13,5 +13,5 @@
   "DefaultPopupsSetting": 2,
   "ExtensionInstallBlocklist": ["*"],
   "URLBlocklist": ["*"],
-  "URLAllowlist": ["file:///opt/dashboard/"]
+  "URLAllowlist": ["file:///opt/dashboard/", "http://localhost:8010"]
 }

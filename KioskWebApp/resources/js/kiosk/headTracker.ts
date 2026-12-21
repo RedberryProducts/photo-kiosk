@@ -11,7 +11,17 @@ export interface HeadTracker {
 
 const SAMPLE_MS = 200;
 
-export function startHeadTracker(video: HTMLVideoElement): HeadTracker {
+type Frame = HTMLVideoElement | ImageBitmap;
+
+function frameSize(frame: Frame | null): [number, number] {
+    if (!frame) return [0, 0];
+    if (frame instanceof HTMLVideoElement) {
+        return frame.readyState < 2 ? [0, 0] : [frame.videoWidth, frame.videoHeight];
+    }
+    return [frame.width, frame.height];
+}
+
+export function startHeadTracker(current: () => Frame | null): HeadTracker {
     let seen: SeenHead[] = [];
     let active = true;
     let busy = false;
@@ -26,12 +36,14 @@ export function startHeadTracker(video: HTMLVideoElement): HeadTracker {
         .catch((error: unknown) => console.warn('Face detection unavailable', error));
 
     const sample = async () => {
-        if (busy || !active || !detector || video.readyState < 2 || !video.videoWidth) return;
-        const scale = detector.size / Math.max(video.videoWidth, video.videoHeight);
-        const frame = { width: Math.round(video.videoWidth * scale), height: Math.round(video.videoHeight * scale) };
+        const source = current();
+        const [width, height] = frameSize(source);
+        if (busy || !active || !detector || !source || !width) return;
+        const scale = detector.size / Math.max(width, height);
+        const frame = { width: Math.round(width * scale), height: Math.round(height * scale) };
         busy = true;
         try {
-            const bitmap = await createImageBitmap(video, {
+            const bitmap = await createImageBitmap(source, {
                 resizeWidth: frame.width,
                 resizeHeight: frame.height,
                 resizeQuality: 'low',

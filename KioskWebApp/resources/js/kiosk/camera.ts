@@ -1,6 +1,7 @@
 import type { Assets } from './assets';
 import { BUDGET, LAYOUT, STAGE } from './content';
 import { startHeadTracker } from './headTracker';
+import { readMjpeg } from './mjpeg';
 
 export type Moment = 'blow' | 'look' | 'reaction' | 'pose';
 
@@ -10,7 +11,6 @@ export interface Camera {
     crowns(): [number, number][];
     track(on: boolean): void;
     stop(): void;
-    /** A separate camera that takes the photos, while `source` keeps showing the preview. */
     still?(signal: AbortSignal): Promise<ImageBitmap>;
 }
 
@@ -55,7 +55,7 @@ export async function liveCamera(): Promise<Camera> {
         stream.getTracks().forEach((track) => track.stop());
         throw error;
     }
-    const heads = startHeadTracker(video);
+    const heads = startHeadTracker(() => video);
 
     return {
         live: true,
@@ -69,9 +69,64 @@ export async function liveCamera(): Promise<Camera> {
     };
 }
 
-// The DSLR is driven by the kiosk's Go server through gphoto2; the browser only asks for each photo.
-export function withDslr(camera: Camera): Camera {
-    return { ...camera, still: dslrShot };
+const PREVIEW_URL = '/api/camera-preview';
+const RECONNECT_MS = 1000;
+const KEPT_FRAMES = 8;
+
+export function dslrCamera(): Camera {
+    const abort = new AbortController();
+    const frames: ImageBitmap[] = [];
+    let pending: Uint8Array | null = null;
+    let decoding = false;
+
+    const decode = async () => {
+        if (decoding) return;
+        decoding = true;
+        while (pending && !abort.signal.aborted) {
+            const jpeg = pending;
+            pending = null;
+            try {
+                frames.push(await createImageBitmap(new Blob([jpeg as BlobPart], { type: 'image/jpeg' })));
+                while (frames.length > KEPT_FRAMES) frames.shift()?.close();
+            } catch (error) {
+                console.warn('Camera preview frame unreadable', error);
+            }
+        }
+        decoding = false;
+    };
+
+    const watch = async () => {
+        while (!abort.signal.aborted) {
+            try {
+                const response = await fetch(PREVIEW_URL, { cache: 'no-store', signal: abort.signal });
+                if (!response.ok || !response.body) throw new Error(`Camera preview failed with ${response.status}`);
+                await readMjpeg(response.body, (jpeg) => {
+                    pending = jpeg;
+                    void decode();
+                });
+            } catch (error) {
+                if (!abort.signal.aborted) console.warn('Camera preview interrupted', error);
+            }
+            await new Promise((resolve) => setTimeout(resolve, RECONNECT_MS));
+        }
+    };
+    void watch();
+
+    const latest = () => frames.at(-1) ?? null;
+    const heads = startHeadTracker(latest);
+
+    return {
+        live: true,
+        source: latest,
+        crowns: () => heads.heads(),
+        track: (on) => heads.track(on),
+        stop() {
+            abort.abort();
+            heads.stop();
+            frames.splice(0).forEach((frame) => frame.close());
+        },
+        still: dslrShot,
+    };
 }
 
 async function dslrShot(signal: AbortSignal): Promise<ImageBitmap> {

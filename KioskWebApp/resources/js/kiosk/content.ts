@@ -72,6 +72,7 @@ export const TIMING = {
     lineDuration: 0.66,
     candid: 10.5,
     clear: 12,
+    liveBeforeSmile: 1,
     counts: [13, 14, 15],
     portrait: 16,
     flash: 0.17,

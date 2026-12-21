@@ -17,4 +17,4 @@ exec dbus-run-session -- cage -- chromium \
     --noerrdialogs \
     --disable-session-crashed-bubble \
     --user-data-dir=/tmp/chromium \
-    file:///opt/dashboard/index.html
+    'http://localhost:8010/?camera=dslr'

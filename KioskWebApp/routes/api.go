@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/camerapreview"
 	"app/handlers/camerashots"
 	"app/handlers/photosessions"
 	"app/handlers/printedreceipts"
@@ -17,6 +18,7 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
 	route.Post("/roasts", roasts.Store).
 		Middleware(middleware.ThrottlePerMinute(10).WithBucket("roasts").Globally())
+	route.Get("/camera-preview", camerapreview.Show)
 	route.Post("/camera-shots", camerashots.Store).
 		Middleware(middleware.ThrottlePerMinute(30).WithBucket("camera-shots").Globally())
 	route.Post("/photo-sessions", photosessions.Store).
