@@ -4,6 +4,7 @@ import { GALLERY_COPY } from '../../gallery/copy';
 import { socialLinks } from '../../gallery/socialLinks';
 import type { View } from '../../gallery/types';
 import type { GalleryDialog } from '../../gallery/useGallery';
+import { useLatest } from '../../gallery/useLatest';
 import { useModal } from '../../gallery/useModal';
 import { Icon } from './Icon';
 
@@ -29,12 +30,13 @@ export function GalleryDialogs(props: Props) {
         story: GALLERY_COPY.instagramStories,
         report: GALLERY_COPY.damageReport,
     };
+    const shown = useLatest(props.dialog);
 
     return (
-        <Modal open={props.dialog !== null} title={props.dialog ? titles[props.dialog] : ''} onClose={props.onClose}>
-            {props.dialog === 'share' && <ShareContent {...props} />}
-            {props.dialog === 'story' && <StoryContent {...props} />}
-            {props.dialog === 'report' && <ReportContent {...props} />}
+        <Modal open={props.dialog !== null} title={shown ? titles[shown] : ''} onClose={props.onClose}>
+            {shown === 'share' && <ShareContent {...props} />}
+            {shown === 'story' && <StoryContent {...props} />}
+            {shown === 'report' && <ReportContent {...props} />}
         </Modal>
     );
 }

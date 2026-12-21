@@ -7,6 +7,7 @@ import { saveFile } from './files';
 import type { GalleryProps, View } from './types';
 import { reportDate, reportTime } from './reportDate';
 import { useFramedImages } from './useFramedImages';
+import { useLatest } from './useLatest';
 import { useObjectUrl } from './useObjectUrl';
 import { useToast } from './useToast';
 
@@ -28,8 +29,9 @@ export function useGallery({ photos, roast, report, damage }: GalleryProps) {
 
     const images = framed.state.status === 'ready' ? framed.state.images : null;
     const closeDialog = useCallback(() => setDialog(null), []);
-    const storyUrl = useObjectUrl(dialog === 'story' ? (images?.story[view] ?? null) : null);
-    const receiptUrl = useObjectUrl(dialog === 'report' ? receipt.ready : null);
+    const shownDialog = useLatest(dialog);
+    const storyUrl = useObjectUrl(shownDialog === 'story' ? (images?.story[view] ?? null) : null);
+    const receiptUrl = useObjectUrl(shownDialog === 'report' ? receipt.ready : null);
 
     const openDialog = (next: GalleryDialog) => {
         setDialogFeedback('');

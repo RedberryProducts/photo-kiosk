@@ -38,7 +38,7 @@ export default function Gallery(props: GalleryProps) {
                 <section className="wb-detail">
                     <figure className="wb-preview">
                         {gallery.framed.status === 'ready' && gallery.previewUrl && (
-                            <img src={gallery.previewUrl} alt={`${photoName}, ${title}`} />
+                            <img key={gallery.view} src={gallery.previewUrl} alt={`${photoName}, ${title}`} />
                         )}
                         {gallery.framed.status === 'loading' && (
                             <div className="wb-preview-state" role="status">

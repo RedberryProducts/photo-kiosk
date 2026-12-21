@@ -8,8 +8,10 @@ import type { Simulation } from '@/kiosk/devices';
 import { simulatedDevices } from '@/kiosk/devices';
 import { Kiosk } from '@/kiosk/engine';
 import { fitCanvasToBox } from '@/kiosk/stage';
+import type { StartupProblem, StartupStep } from '@/kiosk/startup';
+import { startupProblem } from '@/kiosk/startup';
 
-export type BoothStatus = 'loading' | 'ready' | 'error';
+export type BoothStatus = 'loading' | 'ready' | { problem: StartupProblem };
 
 interface Booth {
     engine: Kiosk;
@@ -69,12 +71,16 @@ export function useKioskEngine({
         let stopped = false;
         let stopCamera = () => {};
 
+        let step: StartupStep = 'assets';
+
         const start = async () => {
             const assets = await loadAssets();
             if (stopped) return;
+            step = 'camera';
             const camera = await openCamera(assets, live, tracking);
             stopCamera = () => camera.stop();
             if (stopped) return stopCamera();
+            step = 'engine';
             const engine = new Kiosk(ctx, assets, camera, simulatedDevices(simulation, liveGallery), {
                 reduced: prefersReducedMotion(),
                 sim: simulation,
@@ -95,7 +101,7 @@ export function useKioskEngine({
 
         start().catch((error: unknown) => {
             console.error(error);
-            setStatus('error');
+            setStatus({ problem: startupProblem(step, error) });
         });
 
         return () => {

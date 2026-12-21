@@ -20,10 +20,27 @@ export function useModal(open: boolean, onClose: () => void) {
     useEffect(() => {
         const dialog = ref.current;
         const closeUnlessReopened = () => !dialog?.open && onClose();
+        const closeOnBackdrop = (event: MouseEvent) => {
+            if (dialog && event.target === dialog && outside(dialog, event)) {
+                onClose();
+            }
+        };
         dialog?.addEventListener('close', closeUnlessReopened);
+        dialog?.addEventListener('click', closeOnBackdrop);
 
-        return () => dialog?.removeEventListener('close', closeUnlessReopened);
+        return () => {
+            dialog?.removeEventListener('close', closeUnlessReopened);
+            dialog?.removeEventListener('click', closeOnBackdrop);
+        };
     }, [onClose]);
 
     return ref;
+}
+
+function outside(dialog: HTMLDialogElement, event: MouseEvent): boolean {
+    const box = dialog.getBoundingClientRect();
+
+    return (
+        event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom
+    );
 }
