@@ -63,7 +63,6 @@ jobs:
             GOARCH=$ARCH go build -trimpath -ldflags "-s -w" -o "dist/$ARCH/kiosk" .
             cp -r public "dist/$ARCH/public"
             tar -czf "release/$NAME.tar.gz" -C "dist/$ARCH" .
-            (cd release && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
           done
 
       - name: Upload to release
