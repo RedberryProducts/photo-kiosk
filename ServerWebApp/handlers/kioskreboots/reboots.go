@@ -6,7 +6,6 @@ import (
 
 	"go.laravel.com/broadcast"
 	"go.laravel.com/inertia"
-	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/handlers/kiosk"
@@ -18,7 +17,7 @@ import (
 const Event = "kiosk.reboot"
 
 func Store(r *web.Request) *web.Response {
-	target, err := model.Query[models.Kiosk]().FromRoute(r, "kiosk")
+	target, err := models.Kiosks().FromRoute(r, "kiosk")
 	if err != nil {
 		return web.Fail(err)
 	}
