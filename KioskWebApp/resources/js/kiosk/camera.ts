@@ -1,6 +1,7 @@
 import type { Assets } from './assets';
-import { LAYOUT, STAGE } from './content';
+import { BUDGET, LAYOUT, STAGE } from './content';
 import { startHeadTracker } from './headTracker';
+import { readMjpeg } from './mjpeg';
 
 export type Moment = 'blow' | 'look' | 'reaction' | 'pose';
 
@@ -10,6 +11,7 @@ export interface Camera {
     crowns(): [number, number][];
     track(on: boolean): void;
     stop(): void;
+    still?(signal: AbortSignal): Promise<ImageBitmap>;
 }
 
 export interface Photo {
@@ -53,7 +55,7 @@ export async function liveCamera(): Promise<Camera> {
         stream.getTracks().forEach((track) => track.stop());
         throw error;
     }
-    const heads = startHeadTracker(video);
+    const heads = startHeadTracker(() => video);
 
     return {
         live: true,
@@ -65,6 +67,76 @@ export async function liveCamera(): Promise<Camera> {
             stream.getTracks().forEach((track) => track.stop());
         },
     };
+}
+
+const PREVIEW_URL = '/api/camera-preview';
+const RECONNECT_MS = 1000;
+const KEPT_FRAMES = 8;
+
+export function dslrCamera(): Camera {
+    const abort = new AbortController();
+    const frames: ImageBitmap[] = [];
+    let pending: Uint8Array | null = null;
+    let decoding = false;
+
+    const decode = async () => {
+        if (decoding) return;
+        decoding = true;
+        while (pending && !abort.signal.aborted) {
+            const jpeg = pending;
+            pending = null;
+            try {
+                frames.push(await createImageBitmap(new Blob([jpeg as BlobPart], { type: 'image/jpeg' })));
+                while (frames.length > KEPT_FRAMES) frames.shift()?.close();
+            } catch (error) {
+                console.warn('Camera preview frame unreadable', error);
+            }
+        }
+        decoding = false;
+    };
+
+    const watch = async () => {
+        while (!abort.signal.aborted) {
+            try {
+                const response = await fetch(PREVIEW_URL, { cache: 'no-store', signal: abort.signal });
+                if (!response.ok || !response.body) throw new Error(`Camera preview failed with ${response.status}`);
+                await readMjpeg(response.body, (jpeg) => {
+                    pending = jpeg;
+                    void decode();
+                });
+            } catch (error) {
+                if (!abort.signal.aborted) console.warn('Camera preview interrupted', error);
+            }
+            await new Promise((resolve) => setTimeout(resolve, RECONNECT_MS));
+        }
+    };
+    void watch();
+
+    const latest = () => frames.at(-1) ?? null;
+    const heads = startHeadTracker(latest);
+
+    return {
+        live: true,
+        source: latest,
+        crowns: () => heads.heads(),
+        track: (on) => heads.track(on),
+        stop() {
+            abort.abort();
+            heads.stop();
+            frames.splice(0).forEach((frame) => frame.close());
+        },
+        still: dslrShot,
+    };
+}
+
+async function dslrShot(signal: AbortSignal): Promise<ImageBitmap> {
+    const response = await fetch('/api/camera-shots', {
+        method: 'POST',
+        headers: { Accept: 'image/jpeg' },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(BUDGET.shotMs)]),
+    });
+    if (!response.ok) throw new Error(`Camera shot failed with ${response.status}`);
+    return createImageBitmap(await response.blob());
 }
 
 function size(source: CanvasImageSource): [number, number] {
@@ -98,8 +170,17 @@ export function drawCover(
     ctx.restore();
 }
 
-export async function capture(camera: Camera, moment: Moment): Promise<Photo> {
-    const source = camera.source(moment);
+export async function capture(camera: Camera, moment: Moment, signal: AbortSignal): Promise<Photo> {
+    if (!camera.still) return frame(camera.source(moment), camera.live);
+    const still = await camera.still(signal);
+    try {
+        return await frame(still, false);
+    } finally {
+        still.close();
+    }
+}
+
+async function frame(source: CanvasImageSource | null, mirrored: boolean): Promise<Photo> {
     if (!source) throw new Error('Camera frame unavailable');
     const [sw] = size(source);
     const width = Math.min(1800, sw);
@@ -107,7 +188,7 @@ export async function capture(camera: Camera, moment: Moment): Promise<Photo> {
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas unavailable');
-    drawCover(ctx, source, camera.live, [0, 0, width, height]);
+    drawCover(ctx, source, mirrored, [0, 0, width, height]);
     const blob = await canvas.convertToBlob({
         type: 'image/jpeg',
         quality: 0.94,

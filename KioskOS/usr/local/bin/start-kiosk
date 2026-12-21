@@ -23,4 +23,4 @@ exec dbus-run-session -- cage -- chromium \
     --noerrdialogs \
     --disable-session-crashed-bubble \
     --user-data-dir=/tmp/chromium \
-    "$url/"
+    "$url/?camera=dslr"

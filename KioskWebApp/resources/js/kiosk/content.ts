@@ -72,6 +72,7 @@ export const TIMING = {
     lineDuration: 0.66,
     candid: 10.5,
     clear: 12,
+    liveBeforeSmile: 1,
     counts: [13, 14, 15],
     portrait: 16,
     flash: 0.17,
@@ -82,6 +83,7 @@ export const TIMING = {
 export const BUDGET = {
     emptyFrameMs: 5000,
     galleryMs: 8000,
+    shotMs: 7000,
     printerAckMs: 5000,
     pickupMs: 3000,
     qrMs: 20000,

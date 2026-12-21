@@ -115,3 +115,26 @@ apk cache sync
 
 lbu commit
 sync
+
+
+#---- DSLR camera (Canon EOS 1200D) for the booth -----
+# gphoto2 drives the camera; the kiosk web app runs it for the preview and the photos.
+apk add gphoto2
+
+# Let the "camera" group open the Canon on USB, and put the kiosk-web user (created by install-kiosk.sh) in it.
+addgroup -S camera
+addgroup kiosk-web camera
+# etc/udev/rules.d/90-photo-camera.rules from this repo:
+nano /etc/udev/rules.d/90-photo-camera.rules
+udevadm control --reload
+udevadm trigger --subsystem-match=usb
+
+# Check: the camera is found, and the app user can take a photo.
+gphoto2 --auto-detect
+su -s /bin/sh kiosk-web -c 'gphoto2 --capture-image-and-download --stdout > /tmp/test.jpg'
+rc-service kiosk-web restart
+
+# The launcher opens the booth with the DSLR (http://127.0.0.1:8080/?camera=dslr).
+lbu include /etc/udev/rules.d/90-photo-camera.rules
+apk cache sync
+lbu commit
