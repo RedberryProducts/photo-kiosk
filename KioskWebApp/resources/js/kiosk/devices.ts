@@ -2,6 +2,7 @@ import { DEMO_GALLERY_URL } from './content';
 import type { RoastPacket } from './content';
 import { BUDGET } from './content';
 import type { Seed } from './roast';
+import { failureText, responseFailure } from './failure';
 import { printReceipt } from './receiptPrinter';
 import { requestRoast, roastText } from './roast';
 
@@ -20,6 +21,7 @@ export interface Receipt {
 export interface PrintJob {
     accepted: Promise<void>;
     delivered: Promise<void>;
+    failure(): string | null;
 }
 
 export interface Devices {
@@ -57,7 +59,7 @@ export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSi
         body: form,
         signal,
     });
-    if (!response.ok) throw new Error(`Photo delivery failed with ${response.status}`);
+    if (!response.ok) throw await responseFailure(response, 'Photo delivery');
     const { url } = (await response.json()) as { url?: unknown };
     if (typeof url !== 'string' || url === '') throw new Error('Photo delivery returned no gallery link');
     return url;
@@ -79,17 +81,23 @@ export function simulatedDevices(sim: Simulation, liveGallery = false, livePrint
         print(receipt) {
             if (!sim.printerOnline) {
                 const never = new Promise<void>(() => {});
-                return { accepted: never, delivered: never };
+                return {
+                    accepted: never,
+                    delivered: never,
+                    failure: () => 'Printer offline (simulated with ?printer=off)',
+                };
             }
+            let failure: string | null = null;
             // A failed print never resolves, so the booth shows the printer-offline screen after its ack budget.
             // The job's own deadline ends just before that, so a late job can't print once the booth gave up.
             const accepted = livePrinter
                 ? printReceipt(receipt, AbortSignal.timeout(BUDGET.printerAckMs - 500)).catch((error: unknown) => {
                       console.error(error);
+                      failure = failureText(error);
                       return new Promise<void>(() => {});
                   })
                 : wait(700);
-            return { accepted, delivered: accepted.then(() => wait(3500)) };
+            return { accepted, delivered: accepted.then(() => wait(3500)), failure: () => failure };
         },
     };
 }

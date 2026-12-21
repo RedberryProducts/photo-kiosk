@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { useAutoReplay } from '@/hooks/useAutoReplay';
 import { BoothMessage } from '@/components/kiosk/BoothMessage';
+import { FailureDetail } from '@/components/kiosk/FailureDetail';
 import { ClickBursts } from '@/components/kiosk/ClickBursts';
 import { PanelButton } from '@/components/kiosk/PanelButton';
 import { ToggleList } from '@/components/kiosk/ToggleList';
@@ -15,6 +16,7 @@ import { useSimulation } from '@/hooks/useSimulation';
 import { useStageTap } from '@/hooks/useStageTap';
 import { useToggleKey } from '@/hooks/useToggleKey';
 import { readKioskQuery, SENSOR_BANDS } from '@/kiosk/simulation';
+import { showsFailure } from '@/kiosk/failure';
 
 const PANEL_KEY = 'd';
 
@@ -49,6 +51,7 @@ export default function Kiosk() {
                     className="block touch-none"
                 />
                 <BoothMessage status={status} className="absolute font-[Sora] text-lg font-bold text-[#F8E655]" />
+                <FailureDetail text={engine && showsFailure(screen) ? engine.failure : null} />
                 {panelOpen && engine && (
                     <aside className="absolute bottom-3 left-3 flex max-w-[95vw] cursor-auto flex-wrap items-center gap-2 border border-[#736b31] bg-black/85 p-2 font-[Sora] text-[#F8E655]">
                         <span className="px-1 text-xs font-bold">{screen}</span>

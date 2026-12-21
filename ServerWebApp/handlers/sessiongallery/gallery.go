@@ -2,6 +2,7 @@
 package sessiongallery
 
 import (
+	"fmt"
 	"strings"
 	"time"
 	"uuid"
@@ -34,10 +35,7 @@ type gallery struct {
 // Show answers 404 for unknown, unfinished and expired links alike, so a token's existence never leaks.
 func Show(r *web.Request) *web.Response {
 	now := date.Now(r).UTC()
-	session, err := model.Query[models.PhotoSession]().
-		WhereEq("share_token", r.PathValue("share_token")).
-		WhereEq("status", models.PhotoSessionCompleted).
-		Where("gallery_expires_at", ">", now).First(r)
+	session, err := actions.SharedPhotoSession(r, r.PathValue("share_token"))
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -72,7 +70,7 @@ func Show(r *web.Request) *web.Response {
 		return web.JSON(response)
 	}
 
-	return inertia.Render("Gallery", galleryPageProps(response))
+	return inertia.Render("Gallery", galleryPageProps(r.PathValue("share_token"), response))
 }
 
 type sharedPhoto struct {
@@ -88,10 +86,13 @@ type sharedReport struct {
 
 var photoFilenames = map[int16]string{1: "before.jpg", 2: "after.jpg"}
 
-func galleryPageProps(session gallery) inertia.Props {
+func galleryPageProps(shareToken string, session gallery) inertia.Props {
 	photos := make([]sharedPhoto, 0, len(session.Photos))
 	for _, photo := range session.Photos {
-		photos = append(photos, sharedPhoto{URL: photo.URL, Filename: photoFilenames[photo.Position]})
+		photos = append(photos, sharedPhoto{
+			URL:      fmt.Sprintf("/s/%s/photos/%d", shareToken, photo.Position),
+			Filename: photoFilenames[photo.Position],
+		})
 	}
 
 	report := sharedReport{Venue: session.EventName}
@@ -111,9 +112,15 @@ func galleryPageProps(session gallery) inertia.Props {
 }
 
 func roastLines(roast *string) []string {
-	if roast == nil || strings.TrimSpace(*roast) == "" {
-		return []string{}
+	lines := []string{}
+	if roast == nil {
+		return lines
+	}
+	for line := range strings.Lines(*roast) {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
 	}
 
-	return strings.Split(*roast, "\n")
+	return lines
 }

@@ -82,7 +82,7 @@ export default function Gallery(props: GalleryProps) {
                         {roast.length > 0 && (
                             <blockquote className="wb-roast">
                                 {roast.map((line, index) => (
-                                    <p key={line}>{index === roast.length - 1 ? <b>{line}</b> : line}</p>
+                                    <p key={index}>{index === roast.length - 1 ? <b>{line}</b> : line}</p>
                                 ))}
                                 <button
                                     type="button"

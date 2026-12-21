@@ -10,8 +10,9 @@ import { Kiosk } from '@/kiosk/engine';
 import { fitCanvasToBox } from '@/kiosk/stage';
 import type { StartupProblem, StartupStep } from '@/kiosk/startup';
 import { startupProblem } from '@/kiosk/startup';
+import { failureText } from '@/kiosk/failure';
 
-export type BoothStatus = 'loading' | 'ready' | { problem: StartupProblem };
+export type BoothStatus = 'loading' | 'ready' | { problem: StartupProblem; detail: string };
 
 interface Booth {
     engine: Kiosk;
@@ -103,7 +104,7 @@ export function useKioskEngine({
 
         start().catch((error: unknown) => {
             console.error(error);
-            setStatus({ problem: startupProblem(step, error) });
+            setStatus({ problem: startupProblem(step, error), detail: `${step}: ${failureText(error)}` });
         });
 
         return () => {

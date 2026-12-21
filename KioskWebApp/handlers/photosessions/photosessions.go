@@ -45,7 +45,8 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		slog.WarnContext(r, "The booth shows no gallery link.", "error", err)
 
-		return web.JSON(map[string]string{"message": "No gallery link this time."}).WithStatus(http.StatusServiceUnavailable)
+		return web.JSON(map[string]string{"message": "No gallery link this time.", "error": err.Error()}).
+			WithStatus(http.StatusServiceUnavailable)
 	}
 
 	return web.JSON(map[string]string{"url": url})

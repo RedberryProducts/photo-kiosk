@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { DamageReceipt, RECEIPT_WIDTH } from '@/components/receipt/DamageReceipt';
 
 import type { Receipt } from './devices';
+import { responseFailure } from './failure';
 
 // Placeholder until the kiosk knows which event it serves.
 const VENUE = 'Zeche';
@@ -56,5 +57,5 @@ export async function printReceipt(receipt: Receipt, signal: AbortSignal): Promi
         body: form,
         signal,
     });
-    if (!response.ok) throw new Error(`Printing failed with ${response.status}`);
+    if (!response.ok) throw await responseFailure(response, 'Printing');
 }

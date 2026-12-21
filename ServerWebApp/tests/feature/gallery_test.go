@@ -29,17 +29,26 @@ func TestTheSessionLinkOpensTheGalleryPage(t *testing.T) {
 		AssertOK().
 		AssertInertia("Gallery").
 		AssertProp("photos.0.filename", "before.jpg").
+		AssertProp("photos.0.url", gallery.path+"/photos/1").
 		AssertProp("photos.1.filename", "after.jpg").
 		AssertProp("roast", []string{}).
 		AssertProp("report.number", nil).
 		AssertProp("damage", nil)
 }
 
+func TestTheSessionLinkServesItsPhotosFromTheGalleryOrigin(t *testing.T) {
+	gallery := newCompletedSession(t)
+
+	gallery.client.Get(gallery.path + "/photos/1").AssertOK().AssertHeader("Content-Type", "image/png")
+	gallery.client.Get(gallery.path + "/photos/3").AssertNotFound()
+	gallery.client.Get("/s/UNKNOWN/photos/1").AssertNotFound()
+}
+
 func TestTheSessionGalleryPageSplitsTheRoastIntoLines(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
 	sessionID := newSession(t, client, assignment.EventID)
 	uploadSessionPhotos(t, client, sessionID, 1, 2)
-	completed := completeSessionWithRoast(client, sessionID, "You booked a meeting.\nEvery Monday.").AssertOK().JSON[struct {
+	completed := completeSessionWithRoast(client, sessionID, "You booked a meeting.\r\n\nEvery Monday.\n").AssertOK().JSON[struct {
 		SessionGalleryURL string `json:"session_gallery_url"`
 	}]()
 	link, err := url.Parse(completed.SessionGalleryURL)

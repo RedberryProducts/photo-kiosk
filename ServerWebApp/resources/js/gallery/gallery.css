@@ -165,8 +165,10 @@
 }
 
 .wb-meta span {
+    min-width: 0;
     margin-left: auto;
-    white-space: pre;
+    text-align: right;
+    overflow-wrap: anywhere;
 }
 
 .wb-tabs {

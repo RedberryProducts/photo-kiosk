@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { GALLERY_COPY } from './copy';
@@ -96,7 +97,7 @@ export function useGallery({ photos, roast, report, damage }: GalleryProps) {
         time: reportTime(report.captured_at),
         tabs: photos.length > 1 ? (['pair', 'before', 'after'] as View[]) : [],
         framed: framed.state,
-        retry: framed.retry,
+        retry: () => router.reload({ only: ['photos'], onFinish: framed.retry }),
         ready: images !== null,
         previewUrl: framed.state.status === 'ready' ? framed.state.previews[view] : null,
         storyUrl,

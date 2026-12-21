@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { composeFramedImages } from './framedImages';
 import type { FramedImages } from './framedImages';
@@ -12,14 +12,13 @@ type FramedState =
 export function useFramedImages(photos: GalleryPhoto[], baseName: string) {
     const [state, setState] = useState<FramedState>({ status: 'loading' });
     const [attempt, setAttempt] = useState(0);
-    const sources = useMemo(() => photos, [photos]);
 
     useEffect(() => {
         let active = true;
         let previews: string[] = [];
         setState({ status: 'loading' });
 
-        composeFramedImages(sources, baseName)
+        composeFramedImages(photos, baseName)
             .then((images) => {
                 if (!active) {
                     return;
@@ -38,7 +37,7 @@ export function useFramedImages(photos: GalleryPhoto[], baseName: string) {
             active = false;
             previews.forEach((url) => URL.revokeObjectURL(url));
         };
-    }, [sources, baseName, attempt]);
+    }, [photos, baseName, attempt]);
 
     return { state, retry: () => setAttempt((count) => count + 1) };
 }

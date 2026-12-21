@@ -62,7 +62,8 @@ func Store(r *web.Request) *web.Response {
 		}
 		slog.WarnContext(r, "The receipt didn't print.", "error", err)
 
-		return message("The printer isn't reachable.", http.StatusServiceUnavailable)
+		return web.JSON(map[string]string{"message": "The printer isn't reachable.", "error": err.Error()}).
+			WithStatus(http.StatusServiceUnavailable)
 	}
 
 	return web.JSON(map[string]string{"message": "Printed."})
