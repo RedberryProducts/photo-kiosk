@@ -27,6 +27,7 @@ export default function Kiosk() {
         simulation: controls.simulation,
         tracking: controls.tracking,
         liveCamera: query.liveCamera,
+        dslrCamera: query.dslrCamera,
         liveGallery: query.liveGallery,
         livePrinter: query.livePrinter,
         developer: query.developer,

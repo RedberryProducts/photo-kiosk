@@ -47,6 +47,8 @@ interface Session {
     paint: Painter | null;
     photos: { a?: Photo; b?: Photo };
     failed: 'a' | 'b' | null;
+    candidBack: number | null;
+    smileReady: boolean;
     released: boolean;
     abort: AbortController;
     url?: string;
@@ -169,6 +171,8 @@ export class Kiosk {
             paint: null,
             photos: {},
             failed: null,
+            candidBack: null,
+            smileReady: false,
             released: false,
             abort: new AbortController(),
             code:
@@ -208,6 +212,17 @@ export class Kiosk {
 
     private clock(s: Session, now = performance.now()) {
         return ((s.pausedAt ?? now) - s.start - s.pausedTotal) / 1000;
+    }
+
+    private holdForCandid(s: Session, now: number) {
+        if (!this.camera.still || s.smileReady) return;
+        if (s.candidBack !== null && now - s.candidBack >= TIMING.liveBeforeSmile * 1000) {
+            this.resume(s);
+            s.smileReady = true;
+            return;
+        }
+        const holdAt = TIMING.clear - 0.001;
+        if (s.pausedAt === null && this.clock(s, now) >= holdAt) s.pausedAt = s.start + s.pausedTotal + holdAt * 1000;
     }
 
     private pause(s: Session) {
@@ -284,9 +299,10 @@ export class Kiosk {
                 this.options.sim.failNextCapture = false;
                 throw new Error('Simulated capture failure');
             }
-            const photo = await capture(this.camera, moment);
+            const photo = await capture(this.camera, moment, s.abort.signal);
             if (this.session !== s) return photo.bitmap.close();
             s.photos[slot] = photo;
+            if (slot === 'a') s.candidBack = performance.now();
             if (slot === 'b') this.dispatch({ type: 'portraitTaken', session: s.id });
         } catch (error) {
             if (this.session !== s) return;
@@ -336,6 +352,7 @@ export class Kiosk {
 
     frame(now: number) {
         const s = this.session;
+        if (s && this.screen === 'run') this.holdForCandid(s, now);
         if (s && (this.screen === 'run' || this.screen === 'prep')) this.advance(s, this.clock(s, now));
         this.camera.track(this.screen === 'idle' || (this.screen === 'run' && !!s && this.clock(s, now) < TIMING.apex));
         const hold = HOLD[this.screen];
@@ -539,16 +556,16 @@ export class Kiosk {
         return [x + this.side(s) * 72, y + 90];
     }
 
+    private portraitReady(s: Session) {
+        return !this.camera.still || !!s.photos.b;
+    }
+
     private drawRun(s: Session, t: number) {
         const { ctx } = this;
         const less = this.options.reduced;
 
-        if (t >= TIMING.portrait) {
+        if (t >= TIMING.portrait && this.portraitReady(s)) {
             this.drawPair(s, 'prep');
-            if (!less && t < TIMING.portrait + TIMING.flash) {
-                ctx.fillStyle = `rgba(255,255,255,${1 - (t - TIMING.portrait) / TIMING.flash})`;
-                ctx.fillRect(0, 0, STAGE.width, STAGE.height);
-            }
         } else if (t < TIMING.turn) {
             this.drawBlow(s, t);
         } else if (t < TIMING.hit) {
@@ -579,7 +596,12 @@ export class Kiosk {
             tape(ctx, COPY.smile, 641, 640, 78, -4);
         } else {
             this.drawCamera('pose');
-            tape(ctx, String(TIMING.portrait - Math.floor(t)), 604, 657, 115, -4);
+            if (t < TIMING.portrait) tape(ctx, String(TIMING.portrait - Math.floor(t)), 604, 657, 115, -4);
+        }
+
+        if (!less && t >= TIMING.portrait && t < TIMING.portrait + TIMING.flash) {
+            ctx.fillStyle = `rgba(255,255,255,${1 - (t - TIMING.portrait) / TIMING.flash})`;
+            ctx.fillRect(0, 0, STAGE.width, STAGE.height);
         }
 
         if (this.canDiscard()) this.drawButton(COPY.discard, 144);
