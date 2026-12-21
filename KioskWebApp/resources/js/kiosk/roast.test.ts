@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import { FALLBACKS } from './content';
 import { validRoast } from './draw';
-import { AVOID_LIMIT, fallbackFor, roastText, seedFor, THEMES, validPacket } from './roast';
+import { AVOID_LIMIT, fallbackFor, roastText, seedFor, THEMES, toPacket, validPacket } from './roast';
 
 describe('seedFor', () => {
     it('asks for every theme once before repeating one', () => {
@@ -61,6 +61,40 @@ describe('validPacket', () => {
     it('rejects non-objects', () => {
         expect(validPacket(null)).toBe(false);
         expect(validPacket([good])).toBe(false);
+    });
+});
+
+describe('toPacket', () => {
+    const flat = {
+        setup: 'You said it was done.',
+        beat: 'You opened the file.',
+        punchline: 'Then you renamed it final.',
+        item_a: 'late draft',
+        item_b: 'fresh excuse',
+        condition: 'Now the deadline has your draft and your excuse.',
+        repair: 'Print the first page and point at it like the rest is loading.',
+        warranty: 'Void if someone asks for page two.',
+        bright_side: 'You stay calm when everyone else starts counting minutes.',
+    };
+    const { item_a, item_b, condition, ...rest } = flat;
+    const nested = { roast: { ...rest, situation: { item_a, item_b, condition } } };
+
+    it('keeps a flat packet as it is', () => {
+        expect(toPacket(flat)).toEqual(flat);
+    });
+
+    it('flattens the wrapped packet with a nested situation', () => {
+        expect(toPacket(nested)).toEqual(flat);
+    });
+
+    it('rejects a nested packet that misses a situation field', () => {
+        expect(toPacket({ roast: { ...rest, situation: { item_a, item_b } } })).toBeNull();
+    });
+
+    it('rejects anything that is not a packet', () => {
+        expect(toPacket(null)).toBeNull();
+        expect(toPacket({ roast: 'no' })).toBeNull();
+        expect(toPacket([flat])).toBeNull();
     });
 });
 
