@@ -1,10 +1,26 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-mount=/media/mmcblk0p2
-dest=$mount/kiosk-web
-mountpoint -q "$mount" || { echo "$mount must be mounted" >&2; exit 1; }
+dest=/home/kiosk/kiosk-web
+source_env=/home/kiosk/.env
+# Paths are relative to KioskOS in the checkout and absolute on the Pi.
+set -- /etc/init.d/kiosk-web /etc/init.d/kiosk /etc/init.d/bootsplash \
+    /usr/local/bin/start-kiosk /etc/chromium/policies/managed/kiosk.json
+for file do
+    if [ ! -f ".$file" ] || [ ! -r ".$file" ]; then
+        echo "Missing or unreadable $PWD$file. Run the installer from a complete KioskOS checkout." >&2
+        exit 1
+    fi
+done
+if ! grep -Fxq "directory=$dest" etc/init.d/kiosk-web; then
+    echo "The installer and kiosk-web service disagree on the app directory." >&2
+    exit 1
+fi
 id kiosk >/dev/null
+if [ -L "$source_env" ] || [ ! -f "$source_env" ] || [ ! -s "$source_env" ]; then
+    echo "Provide a non-empty regular file at $source_env before deploying." >&2
+    exit 1
+fi
 
 case "$(uname -m)" in
     aarch64|arm64) arch=arm64 ;;
@@ -12,7 +28,7 @@ case "$(uname -m)" in
     *) echo "Unsupported CPU architecture" >&2; exit 1 ;;
 esac
 
-work=$(mktemp -d "$mount/.kiosk-install.XXXXXX")
+work=$(mktemp -d /home/.kiosk-install.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 api=https://api.github.com/repos/RedberryProducts/photo-kiosk/releases/latest
 download() {
@@ -48,7 +64,17 @@ if ! grep -q '^kiosk-web:' /etc/group; then
 fi
 id kiosk-web >/dev/null 2>&1 || adduser -S -D -H -G kiosk-web -s /sbin/nologin kiosk-web
 umask 022
+# Chromium can write its home, but cannot replace the root-owned app directory.
+chown root:kiosk /home/kiosk
+chmod 1771 /home/kiosk
+if [ -L "$dest" ] || { [ -e "$dest" ] && [ "$(stat -c %u "$dest")" != 0 ]; }; then
+    echo "Expected a root-owned directory at $dest" >&2
+    exit 1
+fi
 mkdir -p "$dest"
+chown root:kiosk-web "$dest"
+chmod 750 "$dest"
+install -m 640 -g kiosk-web "$source_env" "$work/.env"
 chmod 755 "$release/kiosk"
 chmod -R a+rX "$release/public"
 mv "$release/kiosk" "$dest/app"
@@ -56,25 +82,20 @@ if [ -d "$dest/public" ]; then
     mv "$dest/public" "$work/old-public"
 fi
 mv "$release/public" "$dest/public"
-if [ ! -f "$dest/.env" ]; then
-    key=$(su -s /bin/sh kiosk-web -c "cd $dest && ./app key:generate --show")
-    [ -n "$key" ]
-    umask 027
-    sed "s|^APP_KEY=.*|APP_KEY=$key|" .env.example > "$dest/.env"
-    umask 022
-fi
-chown root:kiosk-web "$dest/.env"
-chmod 640 "$dest/.env"
+mv "$work/.env" "$dest/.env"
 
-install -m 755 etc/init.d/kiosk-web /etc/init.d/kiosk-web
-install -m 755 etc/init.d/kiosk /etc/init.d/kiosk
-install -D -m 755 usr/local/bin/start-kiosk /usr/local/bin/start-kiosk
-policy=etc/chromium/policies/managed/kiosk.json
-install -D -m 644 "$policy" "/$policy"
+for file do
+    case "$file" in
+        /etc/init.d/*|/usr/local/bin/*) mode=755 ;;
+        *) mode=644 ;;
+    esac
+    install -D -m "$mode" ".$file" "$file"
+done
 
 rc-update add kiosk-web default
 rc-update add kiosk default
 # Diskless Alpine can exclude custom init scripts from the boot overlay.
-lbu include /etc/init.d/kiosk-web /etc/init.d/kiosk /usr/local/bin/start-kiosk "/$policy"
+lbu include /home/kiosk "$@"
 rc-service kiosk-web restart
 rc-service kiosk restart
+echo "Run lbu commit and sync before rebooting to persist the app and both .env files."
