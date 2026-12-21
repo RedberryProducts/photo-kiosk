@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -38,7 +39,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if err := actions.CreateAdmin(r, form); err != nil {
-		return accountError(err)
+		return accountError(r, err)
 	}
 
 	inertia.Flash(r, "user_notice", "User created.")
@@ -101,7 +102,7 @@ func Update(r *web.Request) *web.Response {
 		return user, nil
 	})
 	if err != nil {
-		return accountError(err)
+		return accountError(r, err)
 	}
 
 	if attempt.CurrentPassword != "" {
@@ -175,8 +176,9 @@ func administrators() *model.Builder[models.User] {
 	return model.Query[models.User]().WhereEq("is_admin", true)
 }
 
-func accountError(err error) *web.Response {
+func accountError(r *web.Request, err error) *web.Response {
 	if db.IsUniqueViolation(err) {
+		slog.WarnContext(r, "Could not save the administrator account.", "error", err)
 		return web.Invalid("email", "The email has already been taken.")
 	}
 	return web.Fail(err)
