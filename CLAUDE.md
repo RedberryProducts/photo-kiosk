@@ -42,6 +42,10 @@ The Go side is thin: `routes/web.go` serves two Inertia pages, `/` → `Kiosk` (
 After the second photo, the booth page (`/`) posts both photos and the on-screen roast (setup, beat and punchline, one per line) to the kiosk's own `POST /api/photo-sessions`. The Go handler (`handlers/photosessions`) relays it to the server with `KIOSK_TOKEN`, so the browser never sees the token: it reads the active event from `/api/v1/kiosk/me`, starts the session, uploads both photos at once, completes the session with the roast (cut to 500 characters) and returns the session's gallery URL for the QR code and the receipt. Every step is safe to retry with the same session id. Any failure answers `503` and the booth shows its gallery-failed screen; the timeouts in `cloud/cloud.go` keep the relay inside the booth's 8 s budget and may need tuning on event Wi-Fi.
 
 For real delivery, set `SERVER_URL` and `KIOSK_TOKEN` in `.env` and assign the kiosk to an active event on the server. Use `?gallery=demo` to keep the fake link without a server. The `/flow` page always uses the fake link, so its "Gallery delayed" scenario still works.
+### Web terminal and reboot
+
+`serve` keeps one WebSocket to the server's Reverb through the `kiosk-terminal` tick (`terminal/serve.go`, registered in `bootstrap/app.go`). It subscribes to `private-kiosk.{id}`, runs one shared shell for the admin panel's terminal and reboots on `kiosk.reboot` (`docs/reboot.md`). It needs `SERVER_URL`, `KIOSK_TOKEN` and `REVERB_*` in `.env`; without the first two it stays off. There is no separate `kiosk:terminal` process.
+
 - `hooks/` — React wiring around the engine (`useKioskEngine` builds it; `useKioskKeys` maps keys `0`–`4` to sensor alcohol bands, Space/Enter to a tap and Escape to discard).
 
 Pages compose these hooks; the React tree only adds overlays and panels on top of the canvas.
