@@ -153,6 +153,32 @@ func TestTheShellAnswersPings(t *testing.T) {
 	// No shell, no answer: the browser must see that nothing is running.
 	shell.handle(shellPing, shellPayload{})
 	shell.handle(shellResize, shellPayload{Cols: 100, Rows: 30})
+	shell.handle(shellPing, shellPayload{At: 1234})
+
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case event := <-events:
+			if event.name == shellPong {
+				// Laravel Cloud's Reverb drops client events with empty data, so a pong must carry something.
+				if event.payload.At != 1234 {
+					t.Errorf("the pong carried at=%d, want the ping's 1234", event.payload.At)
+				}
+
+				return
+			}
+		case <-deadline:
+			t.Fatal("the shell did not answer a ping")
+		}
+	}
+}
+
+func TestAPongIsNeverEmpty(t *testing.T) {
+	shell, events := collectShell(context.Background())
+	defer shell.shutdown()
+
+	shell.handle(shellResize, shellPayload{Cols: 100, Rows: 30})
+	// An older browser pings with empty data; the answer still has to get through.
 	shell.handle(shellPing, shellPayload{})
 
 	deadline := time.After(5 * time.Second)
@@ -160,6 +186,10 @@ func TestTheShellAnswersPings(t *testing.T) {
 		select {
 		case event := <-events:
 			if event.name == shellPong {
+				if event.payload.At == 0 {
+					t.Error("the pong was empty")
+				}
+
 				return
 			}
 		case <-deadline:
