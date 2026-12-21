@@ -3,7 +3,7 @@
 description="Photo kiosk web application"
 supervisor=supervise-daemon
 
-directory=/media/mmcblk0p2/kiosk-web
+directory=/home/kiosk/kiosk-web
 command="$directory/app"
 command_user="kiosk-web:kiosk-web"
 

@@ -88,8 +88,8 @@ addgroup kiosk seat
 
 # Fix kiosk user permissions
 mkdir -p /home/kiosk
-chown kiosk:kiosk /home/kiosk
-chmod 700 /home/kiosk
+chown root:kiosk /home/kiosk
+chmod 1771 /home/kiosk
 
 # Check seatd. If not exists, check service and start again
 ls -l /run/seatd.sock
