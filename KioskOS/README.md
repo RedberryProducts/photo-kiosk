@@ -16,11 +16,22 @@ Before deploying, prepare `/home/kiosk/.env` as root with mode 600. For an exist
 
 Every deployment copies `/home/kiosk/.env` over `/home/kiosk/kiosk-web/.env`. Edit the source and rerun the installer to apply changes. A service restart alone reads the deployed copy. The installer stops before downloading if the source is missing, empty or a symlink.
 
-Run as root between sessions. Clone again if a reboot cleared the temporary checkout. Each invocation downloads the matching Linux asset from the [latest GitHub release](https://github.com/RedberryProducts/photo-kiosk/releases/latest), checks GitHub’s SHA-256 digest when supplied, installs the application and restarts both services. No version argument is needed. The installer detects ARM64 on the Pi or AMD64 on an x86_64 VM.
+Run as root between sessions. Clone again if a reboot cleared the temporary checkout. Each invocation downloads the matching Linux asset from the [latest GitHub release](https://github.com/RedberryProducts/photo-kiosk/releases/latest), checks GitHub’s SHA-256 digest when supplied, installs the application, runs `lbu commit` and `sync`, then **automatically reboots the Pi**. OpenRC starts both services at boot. If saving fails, the script exits without rebooting. No version argument is needed. The installer detects ARM64 on the Pi or AMD64 on an x86_64 VM.
 
 ```sh
 cd /tmp/photo-kiosk
+lbu status
+```
+
+Review pending changes since LBU saves all of them, including the contents of `/home/kiosk`. Keep the archive private because it includes credentials.
+
+```sh
 git pull --ff-only && sh KioskOS/install-kiosk.sh
+```
+
+Reconnect after reboot and verify the deployment.
+
+```sh
 rc-service kiosk-web status
 wget -O /dev/null http://127.0.0.1:8080/up
 wget -O /dev/null http://127.0.0.1:8080/
@@ -28,18 +39,7 @@ wget -O /dev/null http://127.0.0.1:8080/
 
 OpenRC runs `app` as `kiosk-web` from `/home/kiosk/kiosk-web/`. That directory contains `app`, `public/` and `.env`. The installer makes `/home/kiosk` root-owned with mode 1771 so Chromium can create files as `kiosk` while the app directory remains protected.
 
-Run the following after every update or configuration change. The LBU archive includes the application, assets and credentials, so keep it private and allow enough space for the larger archive. Review pending changes first because LBU commits all of them.
-
-```sh
-lbu status
-lbu commit
-sync
-tar -tzf "/media/mmcblk0p2/$(hostname).apkovl.tar.gz" | grep -E 'etc/(init[.]d|runlevels/default)/kiosk(-web)?$|home/kiosk/[.]env$|home/kiosk/kiosk-web/(app|[.]env|public/build/manifest[.]json)$'
-```
-
-Before rebooting, confirm the archive contains the binary, both `.env` files and frontend manifest. Check that both `kiosk` and `kiosk-web` appear under both `etc/init.d` and `etc/runlevels/default`. If OpenRC reports that `kiosk-web` does not exist after an older installation, rerun the updated installer and repeat the save and verification steps. Adjust the archive path if your LBU destination differs.
-
-After reboot, check both services with `rc-service kiosk-web status` and `rc-service kiosk status`. Chromium waits for `/up` on each launch. For a recovery test while idle, run the following as root.
+Chromium waits for `/up` on each launch. For a recovery test while idle, run the following as root.
 
 ```sh
 pkill -KILL -u kiosk-web -x app

@@ -98,7 +98,7 @@ ls -l /run/seatd.sock
 apk add curl jq ca-certificates xwayland libinput libinput-udev eudev seatd libinput-tools
 
 # Install the Go application, browser launcher, policy and OpenRC services
-# using the installer described in KioskOS/README.md before committing LBU.
+# using KioskOS/README.md. The installer commits LBU and reboots automatically.
 
 # To troubleshoot
 cat /tmp/kiosk-error.log /tmp/kiosk-web-error.log

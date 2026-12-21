@@ -96,6 +96,8 @@ rc-update add kiosk-web default
 rc-update add kiosk default
 # Diskless Alpine can exclude custom init scripts from the boot overlay.
 lbu include /home/kiosk "$@"
-rc-service kiosk-web restart
-rc-service kiosk restart
-echo "Run lbu commit and sync before rebooting to persist the app and both .env files."
+echo "Saving the deployment with LBU..."
+lbu commit
+sync
+echo "Deployment saved. Rebooting..."
+reboot
