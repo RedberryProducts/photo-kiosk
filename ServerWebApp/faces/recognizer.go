@@ -14,6 +14,7 @@ import (
 	"golang.org/x/image/draw"
 )
 
+// Recognizer finds faces with the InsightFace models, one photo at a time.
 type Recognizer struct {
 	mu sync.Mutex
 

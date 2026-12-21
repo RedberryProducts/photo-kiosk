@@ -2,6 +2,7 @@ package faces
 
 import (
 	"image"
+	"slices"
 	"time"
 )
 
@@ -29,6 +30,7 @@ const (
 	PendingFor = time.Hour
 )
 
+// Verdict is what Judge decides a face is.
 type Verdict string
 
 const (
@@ -86,4 +88,40 @@ func Keep(gallery [][]float32, embeddings ...[]float32) [][]float32 {
 	}
 
 	return kept
+}
+
+// Blend makes one gallery of the galleries of guests who proved to be one
+// person. The first fingerprint of the first gallery that has one (the one
+// the kept guest's thumbnail shows) stays first; the rest are taken newest first from every gallery in
+// turn, so each merged guest stays recognizable, and the newest come last,
+// where Keep drops them last.
+func Blend(galleries ...[][]float32) [][]float32 {
+	var first []float32
+	rest := make([][][]float32, 0, len(galleries))
+	for _, gallery := range galleries {
+		if first == nil && len(gallery) > 0 {
+			first, gallery = gallery[0], gallery[1:]
+		}
+		rest = append(rest, gallery)
+	}
+	if first == nil {
+		return nil
+	}
+
+	var picked [][]float32
+	for round := 0; len(picked) < MaxEmbeddings-1; round++ {
+		took := false
+		for _, gallery := range rest {
+			if round < len(gallery) && len(picked) < MaxEmbeddings-1 {
+				picked = append(picked, gallery[len(gallery)-1-round])
+				took = true
+			}
+		}
+		if !took {
+			break
+		}
+	}
+	slices.Reverse(picked)
+
+	return append([][]float32{first}, picked...)
 }

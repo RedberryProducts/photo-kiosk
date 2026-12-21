@@ -1,6 +1,7 @@
 package leaderboards
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -26,6 +27,10 @@ func Show(r *web.Request) *web.Response {
 	board, err := services.From(r).Cloud.Leaderboard(r, page)
 	if errors.Is(err, cloud.ErrNotConfigured) {
 		return web.JSON(map[string]string{"message": "This kiosk has no server."}).WithStatus(http.StatusServiceUnavailable)
+	}
+	if errors.Is(err, context.Canceled) {
+		// The booth stopped waiting, as it does when a turn ends; nobody reads the answer.
+		return web.JSON(map[string]string{"message": "The booth stopped waiting."}).WithStatus(http.StatusServiceUnavailable)
 	}
 	if err != nil {
 		slog.WarnContext(r, "The booth couldn't fetch the leaderboard.", "error", err)

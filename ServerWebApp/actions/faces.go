@@ -7,6 +7,7 @@ import (
 	"image/jpeg"
 	_ "image/png"
 	"log/slog"
+	"maps"
 	"slices"
 
 	"go.laravel.com/date"
@@ -45,16 +46,14 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 	// compressed file can claim billions of pixels...
 	config, _, err := image.DecodeConfig(bytes.NewReader(contents))
 	if err != nil {
-		return err
+		return skipPhoto(ctx, &photo, "A photo couldn't be read to look for faces in.", "error", err)
 	}
 	if config.Width*config.Height > maxPixels {
-		slog.WarnContext(ctx, "A photo was too big to look for faces in.", "photo", photo.ID, "width", config.Width, "height", config.Height)
-
-		return model.Update(ctx, &photo, db.Values{"recognized_at": date.Now(ctx)})
+		return skipPhoto(ctx, &photo, "A photo was too big to look for faces in.", "width", config.Width, "height", config.Height)
 	}
 	img, _, err := image.Decode(bytes.NewReader(contents))
 	if err != nil {
-		return err
+		return skipPhoto(ctx, &photo, "A photo couldn't be read to look for faces in.", "error", err)
 	}
 
 	finder, err := services.From(ctx).Faces()
@@ -151,6 +150,14 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 
 		return mergeGuests(ctx, guests, touched)
 	})
+}
+
+// skipPhoto marks a photo recognized without looking for faces in it: trying
+// again can't mend the file, and a turn mustn't wait for it.
+func skipPhoto(ctx context.Context, photo *models.Photo, message string, attrs ...any) error {
+	slog.WarnContext(ctx, message, append([]any{"photo", photo.ID}, attrs...)...)
+
+	return model.Update(ctx, photo, db.Values{"recognized_at": date.Now(ctx)})
 }
 
 // LeaderboardEntry is a guest, their place, and how many of the event's
@@ -441,8 +448,16 @@ func placePending(ctx context.Context, roster *roster, eventID int64) error {
 // older guest stays and is checked again, until no duplicates are left.
 func mergeGuests(ctx context.Context, roster *roster, touched []int64) error {
 	// A merged gallery keeps every fingerprint until the merging is done: the
-	// one that links a third duplicate mustn't make way for the second's.
-	var grown []int64
+	// one that links a third duplicate mustn't make way for the second's. Each
+	// merged guest's own gallery is remembered, so the trimming keeps some of
+	// every one of them, and the next photo of any of them still matches.
+	parts := map[int64][][][]float32{}
+	partsOf := func(guest models.Guest) [][][]float32 {
+		if p, ok := parts[guest.ID]; ok {
+			return p
+		}
+		return [][][]float32{guest.Embeddings.V}
+	}
 	for len(touched) > 0 {
 		id := touched[0]
 		touched = touched[1:]
@@ -476,6 +491,9 @@ func mergeGuests(ctx context.Context, roster *roster, touched []int64) error {
 				Update(ctx, db.Values{"guest_id": keep.ID}); err != nil {
 				return err
 			}
+			parts[keep.ID] = append(partsOf(keep), partsOf(drop)...)
+			delete(parts, drop.ID)
+			// Held whole only while merging goes on; trimGalleries blends the parts at the end.
 			merged := append(slices.Clone(keep.Embeddings.V), drop.Embeddings.V...)
 			if err := roster.setGallery(ctx, roster.find(keep.ID), merged); err != nil {
 				return err
@@ -487,31 +505,23 @@ func mergeGuests(ctx context.Context, roster *roster, touched []int64) error {
 
 			// The guest who stays has a bigger gallery now, which may prove another duplicate...
 			touched = append(touched, keep.ID)
-			grown = append(grown, keep.ID)
 
 			break
 		}
 	}
 
-	return trimGalleries(ctx, grown)
+	return trimGalleries(ctx, roster, parts)
 }
 
-// trimGalleries keeps the merged guests' galleries to their usual size.
-func trimGalleries(ctx context.Context, ids []int64) error {
-	if len(ids) == 0 {
-		return nil
-	}
-	guests, err := model.Query[models.Guest]().WhereIn("id", ids).Get(ctx)
-	if err != nil {
-		return err
-	}
-	for _, guest := range guests {
-		if len(guest.Embeddings.V) <= faces.MaxEmbeddings {
+// trimGalleries keeps the merged guests' galleries to their usual size,
+// blending the galleries each was merged from.
+func trimGalleries(ctx context.Context, roster *roster, parts map[int64][][][]float32) error {
+	for _, id := range slices.Sorted(maps.Keys(parts)) {
+		i := roster.find(id)
+		if i < 0 || len(roster.list[i].Embeddings.V) <= faces.MaxEmbeddings {
 			continue
 		}
-		if err := model.Update(ctx, &guest, db.Values{
-			"embeddings": db.JSON[[][]float32]{V: faces.Keep(guest.Embeddings.V)},
-		}); err != nil {
+		if err := roster.setGallery(ctx, i, faces.Blend(parts[id]...)); err != nil {
 			return err
 		}
 	}

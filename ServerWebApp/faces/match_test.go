@@ -2,6 +2,7 @@ package faces_test
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"app/faces"
@@ -104,5 +105,49 @@ func TestKeepDoesNotChangeTheGalleryItWasGiven(t *testing.T) {
 
 	if len(gallery) != 1 {
 		t.Fatalf("the gallery passed in grew to %d", len(gallery))
+	}
+}
+
+func TestBlendKeepsTheNewestFingerprintsOfEveryMergedGuest(t *testing.T) {
+	// Three full galleries, each fingerprint marked by its gallery (the tens) and age (the units)...
+	gallery := func(g int) [][]float32 {
+		var out [][]float32
+		for age := range faces.MaxEmbeddings {
+			out = append(out, vector(float64(10*g+age)/100))
+		}
+		return out
+	}
+
+	blended := faces.Blend(gallery(1), gallery(2), gallery(3))
+
+	if len(blended) != faces.MaxEmbeddings {
+		t.Fatalf("kept %d fingerprints, want %d", len(blended), faces.MaxEmbeddings)
+	}
+	if got := math.Round(float64(blended[0][0]) * 100); got != 10 {
+		t.Fatalf("the first fingerprint is %v, want the first gallery's first (10)", got)
+	}
+	from := map[int]int{}
+	for _, fingerprint := range blended[1:] {
+		from[int(math.Round(float64(fingerprint[0])*100))/10]++
+	}
+	if from[1] != 3 || from[2] != 3 || from[3] != 3 {
+		t.Fatalf("kept %v fingerprints of each gallery, want 3 of each", from)
+	}
+	if got := math.Round(float64(blended[len(blended)-1][0]) * 100); got != 19 {
+		t.Fatalf("the last fingerprint is %v, want the first gallery's newest (19), which Keep drops last", got)
+	}
+	for g := 1; g <= 3; g++ {
+		newest := float32(10*g+faces.MaxEmbeddings-1) / 100
+		if !slices.ContainsFunc(blended, func(f []float32) bool { return f[0] == newest }) {
+			t.Fatalf("gallery %d lost its newest fingerprint", g)
+		}
+	}
+}
+
+func TestBlendKeepsSmallGalleriesWhole(t *testing.T) {
+	blended := faces.Blend([][]float32{vector(1), vector(0.9)}, [][]float32{vector(0, 1)})
+
+	if len(blended) != 3 || blended[0][0] != 1 {
+		t.Fatalf("blended two small galleries into %d fingerprints", len(blended))
 	}
 }

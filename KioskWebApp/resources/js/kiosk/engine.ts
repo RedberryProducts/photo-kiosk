@@ -53,6 +53,8 @@ interface Session {
     board?: Board;
     /** Whether the booth is still waiting for the server to recognize the turn's photos. */
     boardPending: boolean;
+    /** Counts reads of the whole board, so an answer slower than a later read's doesn't replace it. */
+    boardReads: number;
     /** When the pickup started offering the leaderboard. */
     offeredAt?: number;
     code: string;
@@ -228,6 +230,7 @@ export class Kiosk {
             released: false,
             abort: new AbortController(),
             boardPending: false,
+            boardReads: 0,
             code:
                 'WB-' +
                 Array.from({ length: 4 }, () => 'ACDEFGHJKMNPQRTUVWXY2346789'[Math.floor(Math.random() * 27)]).join(''),
@@ -317,10 +320,11 @@ export class Kiosk {
     }
 
     private async refreshBoard(s: Session, session: string) {
+        const read = ++s.boardReads;
         const board = await this.devices
             .leaderboard(session, { offset: 0, limit: BOARD_ROWS }, s.abort.signal)
             .catch(() => null);
-        if (board?.guests.length && this.session === s) await this.updateBoard(s, session, board);
+        if (board?.guests.length && this.session === s) await this.updateBoard(s, session, board, read);
     }
 
     setService(on: boolean) {
@@ -472,12 +476,13 @@ export class Kiosk {
             while (this.session === s && performance.now() < until) {
                 // A request that hangs ends with the wait, so the pickup is never held past it...
                 const request = abortWithin(s.abort.signal, until - performance.now());
+                const read = ++s.boardReads;
                 const board = await this.devices
                     .leaderboard(session, { offset: 0, limit: BOARD_ROWS }, request.signal)
                     .catch(() => null)
                     .finally(request.done);
                 if (this.session !== s) return;
-                if (board?.guests.length) await this.updateBoard(s, session, board);
+                if (board?.guests.length) await this.updateBoard(s, session, board, read);
                 // A read that failed says nothing about the recognition, so only a board with nothing waiting ends it.
                 if (board && !board.waiting) return;
                 await sleep(1000);
@@ -487,9 +492,9 @@ export class Kiosk {
         }
     }
 
-    private async updateBoard(s: Session, session: string, board: Leaderboard) {
+    private async updateBoard(s: Session, session: string, board: Leaderboard, read: number) {
         const next = await loadBoard(session, board, s.board?.faces).catch(() => undefined);
-        if (!next || this.session !== s) return;
+        if (!next || this.session !== s || read !== s.boardReads) return;
         if (!s.board) {
             s.board = next;
             s.offeredAt = performance.now();

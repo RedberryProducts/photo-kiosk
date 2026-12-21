@@ -14,7 +14,9 @@ import (
 
 func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
-	route.Get("/leaderboard", leaderboards.Show)
+	// The booth asks about once a second while the server recognizes a turn, and again for each page.
+	route.Get("/leaderboard", leaderboards.Show).
+		Middleware(middleware.ThrottlePerMinute(120).WithBucket("leaderboard").Globally())
 	route.Post("/roasts", roasts.Store).
 		Middleware(middleware.ThrottlePerMinute(10).WithBucket("roasts").Globally())
 	route.Post("/photo-sessions", photosessions.Store).

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // Files says where the face models and the ONNX Runtime library live.
@@ -120,6 +121,7 @@ func installLibrary(ctx context.Context, target string) error {
 	if err != nil {
 		return err
 	}
+	defer unzipped.Close()
 	files := tar.NewReader(unzipped)
 	for {
 		header, err := files.Next()
@@ -161,13 +163,17 @@ func libraryExtension() string {
 	return ".so"
 }
 
+// downloads gives up on a stalled download rather than hanging a build; the
+// limit leaves room for the 300 MB of models on a slow connection.
+var downloads = &http.Client{Timeout: 30 * time.Minute}
+
 // download fetches url into a temporary file, rewound and ready to read.
 func download(ctx context.Context, url string) (*os.File, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
-	response, err := http.DefaultClient.Do(request)
+	response, err := downloads.Do(request)
 	if err != nil {
 		return nil, err
 	}

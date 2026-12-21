@@ -30,7 +30,7 @@ The database connection comes only from `DATABASE_URL` in `.env` (Postgres drive
 The Go side is thin: `routes/web.go` serves two Inertia pages, `/` → `Kiosk` (the full-screen booth) and `/flow` → `KioskFlow` (a design/QA preview with stage track, scenarios and toggles). The kiosk experience ("Wrecking Ball") is built in the frontend under `resources/js/`:
 
 - `kiosk/engine.ts` — `Kiosk` class: a canvas render loop drawn on a fixed 1200×800 stage (`STAGE` in `content.ts`, scaled by `stage.ts`). It owns the session (timing, crowns/face positions, captured photos, roast) and sends events to the flow reducer.
-- `kiosk/flow.ts` — A pure state machine (`flow(state, event)`) for screens (`idle → run → prep → print → pickup`, plus `qr`, `queued`, `fail`, `retry`, `cleared`, `service`). Events carry a `session` id, so late results from an old session are ignored. This is the part covered by `flow.test.ts`; keep screen logic here, not in the engine.
+- `kiosk/flow.ts` — A pure state machine (`flow(state, event)`) for screens (`idle → run → prep → print → pickup → board`, plus `qr`, `queued`, `fail`, `retry`, `cleared`, `service`). Events carry a `session` id, so late results from an old session are ignored. This is the part covered by `flow.test.ts`; keep screen logic here, not in the engine.
 - `kiosk/content.ts` — All copy, layout, `TIMING` and roast data (`RoastPacket`, `FALLBACKS`, `BUDGET`). Change text and timings here.
 - `kiosk/camera.ts` — `liveCamera()` (getUserMedia) or `demoCamera()` (stock photos from `public/wb/photos`).
 - `kiosk/devices.ts` — The `Devices` interface (alcohol sensor, gallery `deliver`, `leaderboard`, `print`). `simulatedDevices()` fakes the sensor and printer; gallery delivery is real on the booth page (`deliverSession`, see below). Real hardware integrations belong behind this interface.
@@ -44,6 +44,6 @@ After the second photo, the booth page (`/`) posts both photos and the on-screen
 For real delivery, set `SERVER_URL` and `KIOSK_TOKEN` in `.env` and assign the kiosk to an active event on the server. Use `?gallery=demo` to keep the fake link without a server. The `/flow` page always uses the fake link, so its "Gallery delayed" scenario still works.
 
 Once a session is delivered, the pickup shows the event's leaderboard: the booth polls `GET /api/leaderboard?session=` (relayed to the server's `/api/v1/photo-sessions/{session}/leaderboard`) until the server has recognized the posed second photo or `BUDGET.boardWaitMs` runs out. Only that photo counts, so a turn adds one to each guest in it. A demo link has no session, so it shows no leaderboard.
-- `hooks/` — React wiring around the engine (`useKioskEngine` builds it; `useKioskKeys` maps keys `0`–`4` to sensor alcohol bands, Space/Enter to a tap and Escape to discard).
+- `hooks/` — React wiring around the engine (`useKioskEngine` builds it; `useKioskKeys` maps keys `0`–`4` to sensor alcohol bands, Space/Enter to a tap (on the pickup it opens the leaderboard), ArrowLeft/ArrowRight to its pages and Escape to discard).
 
 Pages compose these hooks; the React tree only adds overlays and panels on top of the canvas.

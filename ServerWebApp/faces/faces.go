@@ -45,10 +45,12 @@ var template = [5][2]float64{
 	{70.7299, 92.2041},
 }
 
+// Point is a position in a photo, in pixels.
 type Point struct {
 	X, Y float64
 }
 
+// Face is one face found in a photo, with its fingerprint and how clear it is.
 type Face struct {
 	Box       image.Rectangle
 	Landmarks [5]Point

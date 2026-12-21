@@ -418,6 +418,12 @@ func TestAPhotoKeptOffTheLeaderboardIsNotRecognized(t *testing.T) {
 
 // hugePNG is a tiny file whose header claims a 30000×30000 picture.
 func hugePNG() []byte {
+	return pngHeader(30000, 30000)
+}
+
+// pngHeader is a PNG with a header and no pixels: it passes for a picture
+// of the given size until it is decoded.
+func pngHeader(width, height uint32) []byte {
 	chunk := func(kind string, data []byte) []byte {
 		var out bytes.Buffer
 		binary.Write(&out, binary.BigEndian, uint32(len(data)))
@@ -427,8 +433,8 @@ func hugePNG() []byte {
 		return out.Bytes()
 	}
 	header := make([]byte, 13)
-	binary.BigEndian.PutUint32(header[0:], 30000)
-	binary.BigEndian.PutUint32(header[4:], 30000)
+	binary.BigEndian.PutUint32(header[0:], width)
+	binary.BigEndian.PutUint32(header[4:], height)
 	header[8], header[9] = 8, 2 // 8-bit RGB
 
 	var png bytes.Buffer
@@ -448,6 +454,17 @@ func TestAPhotoTooBigToDecodeIsSkipped(t *testing.T) {
 	if got := guestCount(t, client); got != 0 {
 		t.Fatalf("an oversized photo made %d guests", got)
 	}
+	client.GetJSON(boardPath(session)).AssertOK().
+		AssertJSONPath("waiting", 0)
+}
+
+func TestAPhotoThatWillNotDecodeIsSkipped(t *testing.T) {
+	client, event := kioskAtEvent(t, laraveltest.FakeDisk())
+	session := newSession(t, client, event.ID)
+
+	uploadSessionPhoto(client, session, models.LeaderboardPosition, webtest.File{Field: "photo", Name: "broken.png", Content: pngHeader(40, 30)}).AssertOK()
+
+	// Trying again can't mend the file, so the turn isn't left waiting for it...
 	client.GetJSON(boardPath(session)).AssertOK().
 		AssertJSONPath("waiting", 0)
 }
@@ -511,9 +528,15 @@ func TestOneBridgingPhotoMergesEveryDuplicateEvenWithFullGalleries(t *testing.T)
 	}
 	// Closest to the first guest, so the face joins them, the oldest...
 	photos = append(photos, []faces.Face{clearFace(fingerprint(1.2, 1, 1))})
+	// ...then each of the three again: one gallery still knows them all.
+	photos = append(photos,
+		[]faces.Face{clearFace(fingerprint(1))},
+		[]faces.Face{clearFace(fingerprint(0, 1))},
+		[]faces.Face{clearFace(fingerprint(0, 0, 1))},
+	)
 	tests.FakeFaces(client, photos...)
 
-	uploadPhotos(t, client, event.ID, len(photos)-1)
+	uploadPhotos(t, client, event.ID, 3*faces.MaxEmbeddings)
 	if got := guestCount(t, client); got != 3 {
 		t.Fatalf("%d guests before the bridging photo, want 3", got)
 	}
@@ -522,6 +545,20 @@ func TestOneBridgingPhotoMergesEveryDuplicateEvenWithFullGalleries(t *testing.T)
 	if got := guestCount(t, client); got != 1 {
 		t.Fatalf("%d guests after the bridging photo, want 1", got)
 	}
+	merged, err := model.Query[models.Guest]().First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bridge := fingerprint(1.2, 1, 1)
+	if last := merged.Embeddings.V[len(merged.Embeddings.V)-1]; faces.Similarity(last, bridge) < 0.999 {
+		t.Fatal("the merged gallery lost the fingerprint that linked the guests, or it isn't the newest")
+	}
+
+	uploadPhotos(t, client, event.ID, 3)
+	if got := guestCount(t, client); got != 1 {
+		t.Fatalf("%d guests after another photo of each, want 1", got)
+	}
+	assertLeaderboard(t, client, event.ID, int64(3*faces.MaxEmbeddings+4))
 	guest, err := model.Query[models.Guest]().First(client.Context())
 	if err != nil {
 		t.Fatal(err)
