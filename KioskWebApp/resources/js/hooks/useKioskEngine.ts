@@ -23,6 +23,7 @@ interface Options {
     tracking?: { current: boolean };
     liveCamera?: boolean;
     liveGallery?: boolean;
+    livePrinter?: boolean;
     developer?: boolean;
     fitTo: 'window' | 'container';
 }
@@ -43,6 +44,7 @@ export function useKioskEngine({
     tracking,
     liveCamera: live = false,
     liveGallery = false,
+    livePrinter = false,
     developer = false,
     fitTo,
 }: Options) {
@@ -81,7 +83,7 @@ export function useKioskEngine({
             stopCamera = () => camera.stop();
             if (stopped) return stopCamera();
             step = 'engine';
-            const engine = new Kiosk(ctx, assets, camera, simulatedDevices(simulation, liveGallery), {
+            const engine = new Kiosk(ctx, assets, camera, simulatedDevices(simulation, liveGallery, livePrinter), {
                 reduced: prefersReducedMotion(),
                 sim: simulation,
                 developer,
@@ -111,7 +113,7 @@ export function useKioskEngine({
             removeEventListener('resize', fit);
             stopCamera();
         };
-    }, [simulation, tracking, live, liveGallery, developer, fitTo]);
+    }, [simulation, tracking, live, liveGallery, livePrinter, developer, fitTo]);
 
     return { canvasRef, containerRef, engine: booth?.engine ?? null, assets: booth?.assets ?? null, status };
 }

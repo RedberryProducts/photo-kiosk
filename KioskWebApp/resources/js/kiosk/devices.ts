@@ -1,6 +1,8 @@
 import { DEMO_GALLERY_URL } from './content';
 import type { RoastPacket } from './content';
+import { BUDGET } from './content';
 import type { Seed } from './roast';
+import { printReceipt } from './receiptPrinter';
 import { requestRoast, roastText } from './roast';
 
 export interface Delivery {
@@ -61,7 +63,7 @@ export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSi
     return url;
 }
 
-export function simulatedDevices(sim: Simulation, liveGallery = false): Devices {
+export function simulatedDevices(sim: Simulation, liveGallery = false, livePrinter = false): Devices {
     return {
         get sensorAvailable() {
             return sim.sensorAvailable;
@@ -74,12 +76,19 @@ export function simulatedDevices(sim: Simulation, liveGallery = false): Devices 
             return DEMO_GALLERY_URL;
         },
         roast: requestRoast,
-        print() {
+        print(receipt) {
             if (!sim.printerOnline) {
                 const never = new Promise<void>(() => {});
                 return { accepted: never, delivered: never };
             }
-            const accepted = wait(700);
+            // A failed print never resolves, so the booth shows the printer-offline screen after its ack budget.
+            // The job's own deadline ends just before that, so a late job can't print once the booth gave up.
+            const accepted = livePrinter
+                ? printReceipt(receipt, AbortSignal.timeout(BUDGET.printerAckMs - 500)).catch((error: unknown) => {
+                      console.error(error);
+                      return new Promise<void>(() => {});
+                  })
+                : wait(700);
             return { accepted, delivered: accepted.then(() => wait(3500)) };
         },
     };

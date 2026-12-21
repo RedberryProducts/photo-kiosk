@@ -11,11 +11,11 @@ describe('readKioskQuery', () => {
         expect(readKioskQuery('?gallery=demo').liveGallery).toBe(false);
     });
 
-    it('treats the printer as offline when no printer is simulated', () => {
-        expect(readKioskQuery('').simulation.printerOnline).toBe(false);
+    it('prints on the real printer by default', () => {
+        expect(readKioskQuery('').livePrinter).toBe(true);
     });
 
-    it('simulates a printer with ?printer=on', () => {
-        expect(readKioskQuery('?printer=on').simulation.printerOnline).toBe(true);
+    it('fakes the printer with ?printer=demo', () => {
+        expect(readKioskQuery('?printer=demo').livePrinter).toBe(false);
     });
 });

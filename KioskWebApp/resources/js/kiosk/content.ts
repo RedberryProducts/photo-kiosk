@@ -39,6 +39,23 @@ export const COPY = {
     reference: 'YOUR CODE',
 } as const;
 
+export const RECEIPT_COPY = {
+    title: ['WRECKING', 'BALL'],
+    band: 'DAMAGE REPORT',
+    assessment: 'EXPERT ASSESSMENT',
+    breakdown: 'DAMAGE BREAKDOWN',
+    broken: 'BROKEN',
+    intact: 'STILL INTACT',
+    condition: 'CURRENT CONDITION',
+    repair: 'REPAIR PLAN',
+    warranty: 'WARRANTY',
+    brightSide: 'THE GOOD PART',
+    scan: 'SCAN FOR THE EVIDENCE',
+    both: 'Both photos. All the damage.',
+    brand: 'REDBERRY',
+    signoff: ['Whatever broke you is so last year.', 'Here’s to your next big break.'],
+} as const;
+
 export const TIMING = {
     ballAway: 0.52,
     sensorLine: 0.45,

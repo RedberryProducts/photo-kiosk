@@ -11,6 +11,7 @@ export interface KioskQuery {
     simulation: Simulation;
     liveCamera: boolean;
     liveGallery: boolean;
+    livePrinter: boolean;
     developer: boolean;
 }
 
@@ -20,10 +21,11 @@ export function readKioskQuery(search: string): KioskQuery {
         simulation: {
             ...NORMAL_SIMULATION,
             sensorAvailable: params.get('sensor') !== 'off',
-            printerOnline: params.get('printer') === 'on',
+            printerOnline: params.get('printer') !== 'off',
         },
         liveCamera: params.get('camera') !== 'demo',
         liveGallery: params.get('gallery') !== 'demo',
+        livePrinter: params.get('printer') !== 'demo',
         developer: params.has('dev'),
     };
 }

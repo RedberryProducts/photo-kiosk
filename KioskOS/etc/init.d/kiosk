@@ -1,7 +1,7 @@
 #!/sbin/openrc-run
 
-name="Vehicle Dashboard"
-description="Fullscreen vehicle dashboard"
+name="Photo Kiosk"
+description="Fullscreen photo kiosk browser"
 
 supervisor=supervise-daemon
 
@@ -15,7 +15,7 @@ output_log="/tmp/kiosk.log"
 error_log="/tmp/kiosk-error.log"
 
 depend() {
-    need localmount seatd
+    need localmount seatd kiosk-web
     after dbus bootsplash
 }
 

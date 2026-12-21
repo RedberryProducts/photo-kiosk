@@ -26,6 +26,7 @@ export default function Kiosk() {
         tracking: controls.tracking,
         liveCamera: query.liveCamera,
         liveGallery: query.liveGallery,
+        livePrinter: query.livePrinter,
         developer: query.developer,
         fitTo: 'window',
     });
