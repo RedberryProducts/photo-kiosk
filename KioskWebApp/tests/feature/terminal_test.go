@@ -21,6 +21,8 @@ func kioskEnv(extra map[string]string) laraveltest.Option {
 	env := map[string]string{
 		"SERVER_URL":  "https://server.test",
 		"KIOSK_TOKEN": "kiosk-token",
+		// The fake Reverb speaks plain WebSocket, whatever the developer's .env says.
+		"REVERB_SCHEME": "http",
 	}
 	for key, value := range extra {
 		env[key] = value
@@ -168,5 +170,58 @@ func TestListenNamesTheMissingSettings(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "KIOSK_TOKEN") {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestTheTerminalTickWaitsQuietlyWithoutSettings(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{"SERVER_URL": "", "KIOSK_TOKEN": ""}))
+	server := httpclienttest.New(client)
+
+	if err := client.Tick("kiosk-terminal"); err != nil {
+		t.Fatalf("the tick failed: %v", err)
+	}
+
+	server.AssertNothingSent()
+}
+
+func TestStayConnectedReconnectsAfterTheConnectionDrops(t *testing.T) {
+	subscribed := make(chan map[string]string, 2)
+	// The error frame ends each connection, so the kiosk has to come back for a second subscription.
+	reverb, _ := url.Parse(fakeReverb(t, subscribed, reverbEvent{"pusher:error", ""}).URL)
+
+	client := tests.New(t, kioskEnv(map[string]string{
+		"REVERB_HOST":    reverb.Hostname(),
+		"REVERB_PORT":    reverb.Port(),
+		"REVERB_APP_KEY": "app-key",
+	}))
+	httpclienttest.New(client).
+		Respond("*/api/v1/kiosk/me", httpclienttest.JSON(map[string]any{"kiosk_id": 2})).
+		Respond("*/api/v1/kiosk/subscription", httpclienttest.JSON(map[string]any{"auth": "app-key:signature"}))
+
+	ctx, cancel := context.WithCancel(client.Context())
+	defer cancel()
+
+	stopped := make(chan error, 1)
+	go func() { stopped <- terminal.StayConnected(ctx) }()
+
+	wait := time.After(5 * time.Second)
+	for attempt := 1; attempt <= 2; attempt++ {
+		select {
+		case <-subscribed:
+		case err := <-stopped:
+			t.Fatalf("StayConnected stopped early: %v", err)
+		case <-wait:
+			t.Fatalf("subscription %d never came", attempt)
+		}
+	}
+
+	cancel()
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Errorf("StayConnected ended with %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("StayConnected did not stop when its context ended")
 	}
 }

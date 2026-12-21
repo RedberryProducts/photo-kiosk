@@ -6,7 +6,7 @@ setup-dns
 
 # Setup
 setup-ntp
-setup-timezone
+setup-ntp busybox
 setup-apkrepos
 setup-sshd
 
@@ -95,39 +95,17 @@ chmod 700 /home/kiosk
 ls -l /run/seatd.sock
 
 
-# Create kisk page html
-mkdir -p /opt/dashboard
-nano /opt/dashboard/index.html
+apk add curl jq ca-certificates xwayland libinput libinput-udev eudev seatd libinput-tools
 
-
-
-# Create kiosk launcher
-mkdir -p /usr/local/bin
-nano /usr/local/bin/start-kiosk
-
-# make kiosk script executable
-chmod +x /usr/local/bin/start-kiosk
-
-apk add xwayland libinput libinput-udev eudev seatd libinput-tools
-# Try launching it manually
-su -s /bin/sh kiosk -c /usr/local/bin/start-kiosk
-
-# If it fails because of virtual GPU acceleration, try adding this and chromium argument: --disable-gpu
-export WLR_RENDERER=pixman
-
-
-
-#Automatically launch at boot
-nano /etc/init.d/kiosk
-chmod +x /etc/init.d/kiosk
-rc-update add kiosk default
+# Install the Go application, browser launcher, policy and OpenRC services
+# using the installer described in KioskOS/README.md before committing LBU.
 
 # To troubleshoot
-cat /tmp/kiosk-error.log
+cat /tmp/kiosk-error.log /tmp/kiosk-web-error.log
 
 
 # Add everything to LBU
-lbu include /opt/dashboard
+lbu include /etc/init.d/kiosk-web
 lbu include /usr/local/bin/start-kiosk
 lbu include /home/kiosk
 lbu include /etc/init.d/kiosk
@@ -143,10 +121,9 @@ sync
 # gphoto2 drives the camera; the kiosk web app runs it for the preview and the photos.
 apk add gphoto2
 
-# Let the "camera" group open the Canon on USB, and put the user that runs the kiosk web app in it
-# (replace <app-user> with that user).
+# Let the "camera" group open the Canon on USB, and put the kiosk-web user (created by install-kiosk.sh) in it.
 addgroup -S camera
-addgroup <app-user> camera
+addgroup kiosk-web camera
 # etc/udev/rules.d/90-photo-camera.rules from this repo:
 nano /etc/udev/rules.d/90-photo-camera.rules
 udevadm control --reload
@@ -154,9 +131,10 @@ udevadm trigger --subsystem-match=usb
 
 # Check: the camera is found, and the app user can take a photo.
 gphoto2 --auto-detect
-su -s /bin/sh <app-user> -c 'gphoto2 --capture-image-and-download --stdout > /tmp/test.jpg'
+su -s /bin/sh kiosk-web -c 'gphoto2 --capture-image-and-download --stdout > /tmp/test.jpg'
+rc-service kiosk-web restart
 
-# The launcher now opens the booth (http://localhost:8010/?camera=dslr) and the Chromium policy allows it.
+# The launcher opens the booth with the DSLR (http://127.0.0.1:8080/?camera=dslr).
 lbu include /etc/udev/rules.d/90-photo-camera.rules
 apk cache sync
 lbu commit

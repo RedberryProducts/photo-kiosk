@@ -13,5 +13,6 @@
   "DefaultPopupsSetting": 2,
   "ExtensionInstallBlocklist": ["*"],
   "URLBlocklist": ["*"],
-  "URLAllowlist": ["file:///opt/dashboard/", "http://localhost:8010"]
+  "URLAllowlist": ["http://127.0.0.1:8080/"],
+  "VideoCaptureAllowedUrls": ["http://127.0.0.1:8080"]
 }
