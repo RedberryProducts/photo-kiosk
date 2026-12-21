@@ -6,7 +6,7 @@ import type { Camera } from '@/kiosk/camera';
 import { demoCamera, liveCamera } from '@/kiosk/camera';
 import type { Simulation } from '@/kiosk/devices';
 import { simulatedDevices } from '@/kiosk/devices';
-import { createPrintOutbox, sendPrintReport } from '@/kiosk/printOutbox';
+import { browserStorage, createPrintOutbox, sendPrintReport } from '@/kiosk/printOutbox';
 import { Kiosk } from '@/kiosk/engine';
 import { fitCanvasToBox } from '@/kiosk/stage';
 
@@ -71,7 +71,8 @@ export function useKioskEngine({
         let frame = 0;
         let stopped = false;
         let stopCamera = () => {};
-        const printReports = liveGallery ? createPrintOutbox(localStorage, sendPrintReport) : undefined;
+        const storage = liveGallery ? browserStorage() : undefined;
+        const printReports = storage ? createPrintOutbox(storage, sendPrintReport) : undefined;
         const stopPrintReports = printReports?.start();
 
         const start = async () => {

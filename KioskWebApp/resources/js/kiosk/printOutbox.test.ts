@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { OUTBOX_KEY, createPrintOutbox, sendPrintReport } from './printOutbox';
+import { OUTBOX_KEY, browserStorage, createPrintOutbox, sendPrintReport } from './printOutbox';
 
 function memoryStorage(initial: Record<string, string> = {}): Storage {
     const data = new Map(Object.entries(initial));
@@ -121,5 +121,26 @@ describe('sendPrintReport', () => {
         respond(404);
 
         await expect(sendPrintReport('abc')).resolves.toBe(true);
+    });
+});
+
+describe('browserStorage', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('is undefined when the browser refuses storage, so the booth still starts', () => {
+        const refusing = {};
+        Object.defineProperty(refusing, 'localStorage', {
+            get() {
+                throw new DOMException('Storage is disabled', 'SecurityError');
+            },
+        });
+
+        expect(browserStorage(refusing as Window)).toBeUndefined();
+    });
+
+    it('is the window storage when the browser allows it', () => {
+        const storage = memoryStorage();
+
+        expect(browserStorage({ localStorage: storage } as Window)).toBe(storage);
     });
 });

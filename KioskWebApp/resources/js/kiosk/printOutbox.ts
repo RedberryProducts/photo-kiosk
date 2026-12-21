@@ -68,3 +68,13 @@ export async function sendPrintReport(sessionId: string): Promise<boolean> {
         return false;
     }
 }
+
+/** The browser's storage, or undefined when policy disables it: then the booth runs and simply reports no prints. */
+export function browserStorage(scope: Window = window): Storage | undefined {
+    try {
+        return scope.localStorage;
+    } catch (error) {
+        console.error(error);
+        return undefined;
+    }
+}
