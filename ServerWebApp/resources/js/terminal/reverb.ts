@@ -40,6 +40,9 @@ export function connectReverb(kioskId: number, handlers: Handlers): Transport {
     let ping: ReturnType<typeof setInterval> | undefined;
     let waiting: ReturnType<typeof setTimeout> | undefined;
 
+    // Laravel Cloud's Reverb drops client events with empty data, so ping and close carry the time they were sent.
+    const sendPing = () => channel.whisper('shell.ping', { at: Date.now() });
+
     const end = () => {
         if (ended) {
             return;
@@ -63,7 +66,7 @@ export function connectReverb(kioskId: number, handlers: Handlers): Transport {
             handlers.onOpen();
             heard = Date.now();
             // Asked right away, because a shell that is busy with a quiet command prints nothing to go by.
-            channel.whisper('shell.ping', {});
+            sendPing();
             ping = setInterval(() => {
                 if (Date.now() - heard > KIOSK_SILENCE) {
                     handlers.onOutput(new TextEncoder().encode('\r\nKiosk stopped answering.\r\n'));
@@ -71,7 +74,7 @@ export function connectReverb(kioskId: number, handlers: Handlers): Transport {
 
                     return;
                 }
-                channel.whisper('shell.ping', {});
+                sendPing();
             }, PING_EVERY);
             waiting = setTimeout(() => {
                 if (!answered) {
@@ -110,7 +113,7 @@ export function connectReverb(kioskId: number, handlers: Handlers): Transport {
         close: () => {
             // A session that already ended has no shell of its own left; closing would end someone else's.
             if (!ended) {
-                channel.whisper('shell.close', {});
+                channel.whisper('shell.close', { at: Date.now() });
             }
             ended = true;
             clearInterval(ping);

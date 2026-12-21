@@ -44,6 +44,10 @@ After the second photo, the booth page (`/`) posts both photos and the on-screen
 Once the gallery link is back, the booth prints the damage-report receipt with no review step: `kiosk/receiptPrinter.ts` renders `components/receipt/DamageReceipt.tsx` off-screen (576 px wide, one CSS pixel per printer dot for 80 mm paper at 203 dpi), turns it into a PNG with `html-to-image` and posts it to `POST /api/printed-receipts`. The Go handler (`handlers/printedreceipts`) passes it to `printer/`, which dithers it to 1-bit and sends ESC/POS raster bands plus a feed and cut to `PRINTER_DEVICE` (default `/dev/usb/lp0`, Linux `usblp`) or, when `PRINTER_QUEUE` is set, through `lp -o raw` to that CUPS queue. macOS refuses raw queues, so on a Mac create the queue with `-m drv:///sample.drv/generic.ppd`. A failed print shows the printer-offline screen. The `/flow` page keeps the fake printer. The receipt number is a counter in the browser's `localStorage`, and the venue is still a placeholder.
 
 For real delivery, set `SERVER_URL` and `KIOSK_TOKEN` in `.env` and assign the kiosk to an active event on the server. Use `?gallery=demo` to keep the fake link without a server. The `/flow` page always uses the fake link, so its "Gallery delayed" scenario still works.
+### Web terminal and reboot
+
+`serve` keeps one WebSocket to the server's Reverb through the `kiosk-terminal` tick (`terminal/serve.go`, registered in `bootstrap/app.go`). It subscribes to `private-kiosk.{id}`, runs one shared shell for the admin panel's terminal and reboots on `kiosk.reboot` (`docs/reboot.md`). It needs `SERVER_URL`, `KIOSK_TOKEN` and `REVERB_*` in `.env`; without the first two it stays off. There is no separate `kiosk:terminal` process.
+
 - `hooks/` — React wiring around the engine (`useKioskEngine` builds it; `useKioskKeys` maps keys `0`–`4` to sensor alcohol bands, Space/Enter to a tap and Escape to discard).
 
 Pages compose these hooks; the React tree only adds overlays and panels on top of the canvas.

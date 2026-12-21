@@ -37,6 +37,7 @@ type shellPayload struct {
 	Bytes string `json:"d,omitempty"` // base64
 	Cols  uint16 `json:"cols,omitempty"`
 	Rows  uint16 `json:"rows,omitempty"`
+	At    int64  `json:"at,omitempty"` // ping and pong: Laravel Cloud's Reverb drops client events with empty data
 }
 
 // reverbShell runs at most one interactive shell for the browsers on the kiosk's channel.
@@ -83,7 +84,11 @@ func (s *reverbShell) handle(event string, payload shellPayload) {
 	case shellResize:
 		resize(s.session.master, payload.Cols, payload.Rows)
 	case shellPing:
-		_ = s.emit(shellPong, shellPayload{})
+		at := payload.At
+		if at == 0 {
+			at = time.Now().UnixMilli()
+		}
+		_ = s.emit(shellPong, shellPayload{At: at})
 	case shellInput:
 		typed, err := base64.StdEncoding.DecodeString(payload.Bytes)
 		if err != nil {
