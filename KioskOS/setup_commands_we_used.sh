@@ -95,39 +95,17 @@ chmod 700 /home/kiosk
 ls -l /run/seatd.sock
 
 
-# Create kisk page html
-mkdir -p /opt/dashboard
-nano /opt/dashboard/index.html
+apk add curl jq ca-certificates xwayland libinput libinput-udev eudev seatd libinput-tools
 
-
-
-# Create kiosk launcher
-mkdir -p /usr/local/bin
-nano /usr/local/bin/start-kiosk
-
-# make kiosk script executable
-chmod +x /usr/local/bin/start-kiosk
-
-apk add xwayland libinput libinput-udev eudev seatd libinput-tools
-# Try launching it manually
-su -s /bin/sh kiosk -c /usr/local/bin/start-kiosk
-
-# If it fails because of virtual GPU acceleration, try adding this and chromium argument: --disable-gpu
-export WLR_RENDERER=pixman
-
-
-
-#Automatically launch at boot
-nano /etc/init.d/kiosk
-chmod +x /etc/init.d/kiosk
-rc-update add kiosk default
+# Install the Go application, browser launcher, policy and OpenRC services
+# using the installer described in KioskOS/README.md before committing LBU.
 
 # To troubleshoot
-cat /tmp/kiosk-error.log
+cat /tmp/kiosk-error.log /tmp/kiosk-web-error.log
 
 
 # Add everything to LBU
-lbu include /opt/dashboard
+lbu include /etc/init.d/kiosk-web
 lbu include /usr/local/bin/start-kiosk
 lbu include /home/kiosk
 lbu include /etc/init.d/kiosk
