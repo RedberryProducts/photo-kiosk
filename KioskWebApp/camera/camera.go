@@ -140,6 +140,17 @@ func (c *Camera) shoot(ctx context.Context, deadline time.Time) ([]byte, error) 
 	}
 	ctx = context.WithoutCancel(ctx)
 
+	// gphoto2 creates a temporary file in its working directory even with --stdout.
+	dir, err := os.MkdirTemp("", "kiosk-shot-")
+	if err != nil {
+		return nil, fmt.Errorf("camera: create capture directory: %w", err)
+	}
+	defer func() {
+		if err := os.RemoveAll(dir); err != nil {
+			slog.WarnContext(ctx, "Could not remove the capture directory.", "error", err)
+		}
+	}()
+
 	var claimErr error
 	for attempt := 1; ; attempt++ {
 		left := time.Until(deadline)
@@ -150,7 +161,7 @@ func (c *Camera) shoot(ctx context.Context, deadline time.Time) ([]byte, error) 
 
 			return nil, ErrNoTime
 		}
-		res, err := process.Timeout(left).Run(ctx, c.Command,
+		res, err := process.Dir(dir).Timeout(left).Run(ctx, c.Command,
 			"--set-config-value", "imageformat=S2",
 			"--capture-image-and-download", "--stdout",
 		)
