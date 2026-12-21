@@ -11,7 +11,7 @@ import (
 var Photo = factory.New(func(fake *factory.Faker) models.Photo {
 	return models.Photo{
 		KioskID:       1,
-		ClientPhotoID: uuid.NewV4(),
+		ClientPhotoID: new(uuid.NewV4()),
 		StoragePath:   "photos/" + fake.UUID() + ".jpg",
 		ShareToken:    fake.UUID(),
 		MimeType:      "image/jpeg",

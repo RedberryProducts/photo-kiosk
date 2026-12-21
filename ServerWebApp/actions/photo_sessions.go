@@ -1,0 +1,76 @@
+package actions
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"time"
+	"uuid"
+
+	"go.laravel.com/config"
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"app/models"
+)
+
+// StartPhotoSession creates the session unless its ID exists, and returns the stored row either way.
+// A concurrent retry loses the insert instead of failing on the primary key.
+func StartPhotoSession(ctx context.Context, id uuid.UUID, kioskID, eventID int64) (models.PhotoSession, bool, error) {
+	now := date.Now(ctx).UTC()
+	inserted, err := db.Table("photo_sessions").InsertOrIgnore(ctx, db.Values{
+		"id": id, "kiosk_id": kioskID, "event_id": eventID, "status": models.PhotoSessionInProgress,
+		"created_at": now, "updated_at": now,
+	})
+	if err != nil {
+		return models.PhotoSession{}, false, err
+	}
+
+	session, err := model.Find[models.PhotoSession](ctx, id)
+	return session, inserted == 1, err
+}
+
+const sessionGalleryLifetime = 30 * 24 * time.Hour
+
+var ErrPhotoSessionIncomplete = errors.New("photo session is missing photos")
+
+// CompletePhotoSession closes the session once every slot holds a photo and keeps the roast the
+// guest saw. Completing it again returns it unchanged, so a retry gets the same links and roast.
+func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string) (models.PhotoSession, error) {
+	return db.TransactionValue(ctx, func(ctx context.Context) (models.PhotoSession, error) {
+		session, err := model.Query[models.PhotoSession]().WhereEq("id", id).LockForUpdate().First(ctx)
+		if err != nil || session.Status == models.PhotoSessionCompleted {
+			return session, err
+		}
+
+		photos, err := model.Query[models.Photo]().WhereEq("photo_session_id", id).Count(ctx)
+		if err != nil {
+			return session, err
+		}
+		if photos < models.PhotoSessionSize {
+			return session, ErrPhotoSessionIncomplete
+		}
+
+		now := date.Now(ctx).UTC()
+		expiresAt := now.Add(sessionGalleryLifetime)
+		token := rand.Text()
+		session.Status = models.PhotoSessionCompleted
+		session.CompletedAt = &now
+		session.GalleryExpiresAt = &expiresAt
+		session.ShareToken = &token
+		if roast != "" {
+			session.Roast = &roast
+		}
+		return session, model.Save(ctx, &session)
+	})
+}
+
+// Gallery links are printed in QR codes, so they use APP_URL rather than the host the kiosk called.
+func EventGalleryURL(ctx context.Context, event models.Event) string {
+	return config.From(ctx).App.URL + "/gallery/" + event.Slug
+}
+
+func SessionGalleryURL(ctx context.Context, shareToken string) string {
+	return config.From(ctx).App.URL + "/s/" + shareToken
+}

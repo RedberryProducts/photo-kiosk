@@ -40,6 +40,13 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - Scope photos to the requested event before cursor pagination. Preserve descending order by `captured_at` then `id` so equal timestamps have a stable order.
 - Run `go test -count=1 ./tests/feature -run TestEventGallery` after gallery changes. Check the pagination contract in README.md.
 
+## Photo sessions
+
+- The kiosk generates the session UUID. `(photo_session_id, position)` is the retry key for session uploads; a repeat returns the stored photo and never replaces its file.
+- Concurrent inserts use `InsertOrIgnore` (`on conflict do nothing`) and then read the row. Never catch a unique violation: on PostgreSQL it aborts the surrounding transaction, and tests run inside one.
+- Build gallery links from `APP_URL` (`actions.EventGalleryURL`, `actions.SessionGalleryURL`), never from the request host.
+- Run `go test -count=1 ./tests/feature -run 'PhotoSession|SessionGallery|SessionPhoto|Complet'` after session changes.
+
 ## Skills
 
 Load the relevant skill under `.agents/skills/` when working on these areas:

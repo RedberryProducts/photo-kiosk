@@ -25,6 +25,7 @@ export default function Kiosk() {
         simulation: controls.simulation,
         tracking: controls.tracking,
         liveCamera: query.liveCamera,
+        liveGallery: query.liveGallery,
         developer: query.developer,
         fitTo: 'window',
     });
