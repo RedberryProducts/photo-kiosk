@@ -2,12 +2,14 @@ package photosessions
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
 	"uuid"
 
 	"go.laravel.com/date"
+	"go.laravel.com/httpclient"
 	"go.laravel.com/task"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -79,4 +81,28 @@ func deliver(r *web.Request, form StoreSession) (string, error) {
 
 	// Browsers send multipart text with CRLF line breaks; the stored roast keeps the booth's plain ones.
 	return server.CompleteSession(ctx, form.SessionID, strings.ReplaceAll(form.Roast, "\r\n", "\n"))
+}
+
+// Print passes a print report on to the server. The booth keeps the report until this answers 2xx.
+func Print(r *web.Request) *web.Response {
+	session, err := uuid.Parse(r.PathValue("session"))
+	if err != nil {
+		return web.Abort(http.StatusNotFound)
+	}
+
+	ctx, cancel := context.WithTimeout(r, cloud.DeliveryTimeout)
+	defer cancel()
+	if err := services.From(r).Cloud.ReportPrint(ctx, session); err != nil {
+		slog.WarnContext(r, "The server did not take the print report.", "error", err)
+
+		// A session the server refuses for good (another kiosk's, unknown or unfinished) must not stay queued forever.
+		if refused, ok := errors.AsType[*httpclient.StatusError](err); ok &&
+			(httpclient.PermanentStatus(refused.Response.Status) || refused.Response.Status == http.StatusConflict) {
+			return web.JSON(map[string]string{"message": "The server will not count this print."}).WithStatus(http.StatusUnprocessableEntity)
+		}
+
+		return web.JSON(map[string]string{"message": "The print could not be reported."}).WithStatus(http.StatusServiceUnavailable)
+	}
+
+	return web.NoContent()
 }

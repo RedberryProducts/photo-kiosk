@@ -294,8 +294,11 @@ export class Kiosk {
         if (!a || !b) return;
         s.released = true;
         const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), BUDGET.galleryMs));
+        const sessionId = crypto.randomUUID();
         const url = await Promise.race([
-            this.devices.deliver({ a: a.blob, b: b.blob, packet: s.packet }, s.abort.signal).catch(() => null),
+            this.devices
+                .deliver({ sessionId, a: a.blob, b: b.blob, packet: s.packet }, s.abort.signal)
+                .catch(() => null),
             timeout,
         ]);
         if (!url) {
@@ -314,6 +317,7 @@ export class Kiosk {
         }
         if (!this.dispatch({ type: 'printAccepted', session: s.id })) return;
         await job.delivered;
+        this.devices.printed(sessionId);
         this.dispatch({ type: 'printDelivered', session: s.id });
     }
 

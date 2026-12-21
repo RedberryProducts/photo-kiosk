@@ -6,6 +6,7 @@ import type { Camera } from '@/kiosk/camera';
 import { demoCamera, liveCamera } from '@/kiosk/camera';
 import type { Simulation } from '@/kiosk/devices';
 import { simulatedDevices } from '@/kiosk/devices';
+import { createPrintOutbox, sendPrintReport } from '@/kiosk/printOutbox';
 import { Kiosk } from '@/kiosk/engine';
 import { fitCanvasToBox } from '@/kiosk/stage';
 
@@ -68,6 +69,8 @@ export function useKioskEngine({
         let frame = 0;
         let stopped = false;
         let stopCamera = () => {};
+        const printReports = liveGallery ? createPrintOutbox(localStorage, sendPrintReport) : undefined;
+        const stopPrintReports = printReports?.start();
 
         const start = async () => {
             const assets = await loadAssets();
@@ -75,7 +78,7 @@ export function useKioskEngine({
             const camera = await openCamera(assets, live, tracking);
             stopCamera = () => camera.stop();
             if (stopped) return stopCamera();
-            const engine = new Kiosk(ctx, assets, camera, simulatedDevices(simulation, liveGallery), {
+            const engine = new Kiosk(ctx, assets, camera, simulatedDevices(simulation, liveGallery, printReports), {
                 reduced: prefersReducedMotion(),
                 sim: simulation,
                 developer,
@@ -103,6 +106,7 @@ export function useKioskEngine({
             cancelAnimationFrame(frame);
             resize.disconnect();
             removeEventListener('resize', fit);
+            stopPrintReports?.();
             stopCamera();
         };
     }, [simulation, tracking, live, liveGallery, developer, fitTo]);
