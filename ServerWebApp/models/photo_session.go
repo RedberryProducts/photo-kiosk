@@ -23,6 +23,7 @@ type PhotoSession struct {
 	Roast            *string    `json:"-"` // the caption the guest saw on the booth screen
 	GalleryExpiresAt *time.Time `json:"-"`
 	CompletedAt      *time.Time `json:"-"`
+	PrintedAt        *time.Time `json:"-"`
 	CreatedAt        time.Time  `json:"-"`
 	UpdatedAt        time.Time  `json:"-"`
 }

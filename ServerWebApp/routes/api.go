@@ -12,6 +12,7 @@ import (
 	"app/handlers/photos"
 	"app/handlers/photosessions"
 	"app/handlers/photosessions/completion"
+	"app/handlers/photosessions/prints"
 	"app/handlers/roasts"
 )
 
@@ -24,6 +25,9 @@ func API(route *routing.Router, cfg *config.Config) {
 		route.Post("/photo-sessions", photosessions.Store).Name("photo-sessions.store")
 		route.Post("/photo-sessions/{session}/complete", completion.Store).
 			Name("photo-sessions.complete.store").
+			Where("session", routing.UUID)
+		route.Post("/photo-sessions/{session}/print", prints.Store).
+			Name("photo-sessions.print.store").
 			Where("session", routing.UUID)
 		route.Post("/roasts", roasts.Store).
 			Name("roasts.store").

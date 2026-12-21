@@ -12,4 +12,6 @@ var All = []db.Migration{
 	{Name: "2026_12_17_000000_create_kiosks_table", Run: createKiosksTableIfMissing},
 	{Name: "2026_12_18_000000_create_kiosks_and_events", Run: createKiosksAndEvents},
 	{Name: "2026_12_18_100000_add_photo_sessions", Run: addPhotoSessions},
+	{Name: "2026_12_21_000000_add_print_limits", Run: addPrintLimits},
+	{Name: "2026_12_21_000100_make_sms_phones_a_list", Run: makeSMSPhonesAList},
 }
