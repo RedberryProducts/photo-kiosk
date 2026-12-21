@@ -46,3 +46,10 @@ func TestTheBoothCantPrintAReceiptWiderThanThePaper(t *testing.T) {
 	client.Upload("/api/printed-receipts", url.Values{}, webtest.FakeImage("receipt", "receipt.png", 600, 40)).
 		AssertStatus(http.StatusUnprocessableEntity)
 }
+
+func TestTheBoothCantPrintAReceiptLongerThanTheLimit(t *testing.T) {
+	client := tests.New(t)
+
+	client.Upload("/api/printed-receipts", url.Values{}, webtest.FakeImage("receipt", "receipt.png", 576, 4001)).
+		AssertStatus(http.StatusUnprocessableEntity)
+}

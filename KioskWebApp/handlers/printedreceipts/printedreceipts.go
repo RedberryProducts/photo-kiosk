@@ -1,8 +1,10 @@
 package printedreceipts
 
 import (
+	"context"
 	"errors"
 	"image/png"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -36,14 +38,27 @@ func Store(r *web.Request) *web.Response {
 	}
 	defer file.Close()
 
+	size, err := png.DecodeConfig(file)
+	if err != nil {
+		return message("The receipt image can't be read.", http.StatusUnprocessableEntity)
+	}
+	if err := printer.Fits(size.Width, size.Height); err != nil {
+		return message("The receipt doesn't fit the paper.", http.StatusUnprocessableEntity)
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return web.Fail(err)
+	}
+
 	img, err := png.Decode(file)
 	if err != nil {
 		return message("The receipt image can't be read.", http.StatusUnprocessableEntity)
 	}
 
-	if err := services.From(r).Printer.Print(img); err != nil {
-		if errors.Is(err, printer.ErrTooWide) {
-			return message("The receipt is wider than the paper.", http.StatusUnprocessableEntity)
+	if err := services.From(r).Printer.Print(r, img); err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			slog.InfoContext(r, "The booth gave up on the receipt before it printed.")
+
+			return message("Too late to print.", http.StatusRequestTimeout)
 		}
 		slog.WarnContext(r, "The receipt didn't print.", "error", err)
 

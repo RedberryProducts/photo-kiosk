@@ -1,4 +1,5 @@
 import type { RoastPacket } from './content';
+import { BUDGET } from './content';
 import type { Seed } from './roast';
 import { printReceipt } from './receiptPrinter';
 import { requestRoast, roastText } from './roast';
@@ -80,8 +81,9 @@ export function simulatedDevices(sim: Simulation, liveGallery = false, livePrint
                 return { accepted: never, delivered: never };
             }
             // A failed print never resolves, so the booth shows the printer-offline screen after its ack budget.
+            // The job's own deadline ends just before that, so a late job can't print once the booth gave up.
             const accepted = livePrinter
-                ? printReceipt(receipt).catch((error: unknown) => {
+                ? printReceipt(receipt, AbortSignal.timeout(BUDGET.printerAckMs - 500)).catch((error: unknown) => {
                       console.error(error);
                       return new Promise<void>(() => {});
                   })

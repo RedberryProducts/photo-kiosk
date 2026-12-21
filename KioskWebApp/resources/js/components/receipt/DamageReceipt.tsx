@@ -47,12 +47,14 @@ function Section({ title, text }: { title: string; text: string }) {
     );
 }
 
+// The model's labels have no hard length limit, so a long one wraps and the leader and percentage stay on
+// its last line instead of being pushed off the paper.
 function LineItem({ label, value }: { label: string; value: number }) {
     return (
-        <div className="flex text-[23px] leading-[1.3] whitespace-nowrap" style={MONO}>
-            <span>{label}&nbsp;</span>
-            <span className="min-w-0 flex-1 overflow-hidden">{'.'.repeat(60)}</span>
-            <span className="w-[4ch] text-right">{value}%</span>
+        <div className="flex items-end text-[23px] leading-[1.3]" style={MONO}>
+            <span className="min-w-0 break-words">{label}&nbsp;</span>
+            <span className="min-w-[3ch] flex-1 overflow-hidden whitespace-nowrap">{'.'.repeat(60)}</span>
+            <span className="w-[4ch] shrink-0 text-right">{value}%</span>
         </div>
     );
 }

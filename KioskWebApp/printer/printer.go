@@ -3,6 +3,7 @@ package printer
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -17,7 +18,24 @@ const Dots = 576
 // Some printers drop rows from one large raster command, so the image goes out in bands.
 const bandRows = 256
 
-var ErrTooWide = fmt.Errorf("printer: receipts are at most %d dots wide", Dots)
+// MaxRows bounds a receipt to about 50 cm of paper; the booth's receipt is under 2,000 rows.
+const MaxRows = 4000
+
+var (
+	ErrTooWide = fmt.Errorf("printer: receipts are at most %d dots wide", Dots)
+	ErrTooLong = fmt.Errorf("printer: receipts are at most %d rows long", MaxRows)
+)
+
+// Fits checks a receipt's size before it is decoded, so a small file can't expand into a huge image.
+func Fits(width, height int) error {
+	if width > Dots {
+		return ErrTooWide
+	}
+	if height > MaxRows {
+		return ErrTooLong
+	}
+	return nil
+}
 
 // Printer writes to the device file on the kiosk (Linux usblp). Queue, when set, sends the job through
 // a raw CUPS queue instead, which is how a Mac reaches a USB receipt printer.
@@ -30,13 +48,18 @@ func New(device, queue string) *Printer {
 	return &Printer{Device: device, Queue: queue}
 }
 
-func (p *Printer) Print(img image.Image) error {
+// Print skips a job whose context has ended: the booth has already given up on it, and paper that comes
+// out later would land in the next guest's session.
+func (p *Printer) Print(ctx context.Context, img image.Image) error {
 	job, err := Encode(img)
 	if err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if p.Queue != "" {
-		lp := exec.Command("lp", "-d", p.Queue, "-o", "raw")
+		lp := exec.CommandContext(ctx, "lp", "-d", p.Queue, "-o", "raw")
 		lp.Stdin = bytes.NewReader(job)
 		if out, err := lp.CombinedOutput(); err != nil {
 			return fmt.Errorf("printer: lp -d %s: %w: %s", p.Queue, err, bytes.TrimSpace(out))
@@ -62,8 +85,8 @@ func (p *Printer) Print(img image.Image) error {
 // Encode builds the whole print job: reset, the dithered image, a short feed and a partial cut.
 func Encode(img image.Image) ([]byte, error) {
 	bounds := img.Bounds()
-	if bounds.Dx() > Dots {
-		return nil, ErrTooWide
+	if err := Fits(bounds.Dx(), bounds.Dy()); err != nil {
+		return nil, err
 	}
 
 	rows := dither(img)

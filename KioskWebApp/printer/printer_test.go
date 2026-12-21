@@ -2,6 +2,7 @@ package printer_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"image"
 	"image/color"
@@ -64,7 +65,7 @@ func TestPrintSendsTheJobThroughARawQueue(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	if err := printer.New("", "zywell").Print(image.NewRGBA(image.Rect(0, 0, 8, 1))); err != nil {
+	if err := printer.New("", "zywell").Print(context.Background(), image.NewRGBA(image.Rect(0, 0, 8, 1))); err != nil {
 		t.Fatal(err)
 	}
 
@@ -75,5 +76,31 @@ func TestPrintSendsTheJobThroughARawQueue(t *testing.T) {
 	job, _ := os.ReadFile(got)
 	if !bytes.HasPrefix(job, []byte{0x1b, 0x40}) {
 		t.Fatalf("lp got % x", job)
+	}
+}
+
+func TestEncodeRefusesAReceiptLongerThanTheLimit(t *testing.T) {
+	_, err := printer.Encode(image.NewRGBA(image.Rect(0, 0, 8, printer.MaxRows+1)))
+
+	if !errors.Is(err, printer.ErrTooLong) {
+		t.Fatalf("err = %v, want ErrTooLong", err)
+	}
+}
+
+func TestPrintSkipsAJobTheBoothGaveUpOn(t *testing.T) {
+	device := filepath.Join(t.TempDir(), "lp0")
+	if err := os.WriteFile(device, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	err := printer.New(device, "").Print(ctx, image.NewRGBA(image.Rect(0, 0, 8, 1)))
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if job, _ := os.ReadFile(device); len(job) != 0 {
+		t.Fatalf("the printer got % x", job)
 	}
 }

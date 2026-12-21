@@ -43,13 +43,18 @@ async function render(receipt: Receipt): Promise<Blob> {
     }
 }
 
-export async function printReceipt(receipt: Receipt): Promise<void> {
+// The signal ends when the booth stops waiting for the printer, so a slow job is dropped instead of printing
+// later, during the next guest's session.
+export async function printReceipt(receipt: Receipt, signal: AbortSignal): Promise<void> {
+    const image = await render(receipt);
+    signal.throwIfAborted();
     const form = new FormData();
-    form.append('receipt', await render(receipt), 'receipt.png');
+    form.append('receipt', image, 'receipt.png');
     const response = await fetch('/api/printed-receipts', {
         method: 'POST',
         headers: { Accept: 'application/json' },
         body: form,
+        signal,
     });
     if (!response.ok) throw new Error(`Printing failed with ${response.status}`);
 }
