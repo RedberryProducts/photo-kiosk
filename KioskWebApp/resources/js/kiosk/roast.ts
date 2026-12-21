@@ -54,6 +54,19 @@ export function validPacket(value: unknown): value is RoastPacket {
     return FIELDS.every((key) => typeof packet[key] === 'string' && packet[key].trim() !== '');
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+    !!value && typeof value === 'object' && !Array.isArray(value);
+
+// The model may wrap the packet in { roast: ... } and nest item_a, item_b and condition under situation;
+// the booth works with the flat packet either way.
+export function toPacket(value: unknown): RoastPacket | null {
+    const body = isObject(value) && isObject(value.roast) ? value.roast : value;
+    if (!isObject(body)) return null;
+    const packet = isObject(body.situation) ? { ...body.situation, ...body } : body;
+    if (!validPacket(packet)) return null;
+    return Object.fromEntries(FIELDS.map((key) => [key, packet[key]])) as unknown as RoastPacket;
+}
+
 export async function requestRoast(seed: Seed, signal: AbortSignal): Promise<RoastPacket | null> {
     const response = await fetch('/api/roasts', {
         method: 'POST',
@@ -62,8 +75,7 @@ export async function requestRoast(seed: Seed, signal: AbortSignal): Promise<Roa
         signal,
     });
     if (!response.ok) return null;
-    const packet: unknown = await response.json();
-    return validPacket(packet) ? packet : null;
+    return toPacket(await response.json());
 }
 
 // The caption the guest saw on screen, kept with their photos in the gallery.

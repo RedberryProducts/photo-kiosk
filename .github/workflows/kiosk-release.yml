@@ -1,0 +1,73 @@
+name: Kiosk Release Build
+
+# Builds KioskWebApp for Linux (arm64, amd64) and attaches one tar.gz (kiosk + public/) per architecture.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: KioskWebApp
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: KioskWebApp/package-lock.json
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: KioskWebApp/go.mod
+          cache-dependency-path: KioskWebApp/go.sum
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check formatting, lint and types
+        run: npm run check
+
+      - name: Run frontend tests
+        env:
+          # Vitest loads the Vite config in serve mode, which laravel-vite-plugin refuses when CI is set.
+          LARAVEL_BYPASS_ENV_CHECK: '1'
+        run: npm test
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Build and package each architecture
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # arm64: Raspberry Pi (64-bit), amd64: x64 PCs.
+          # 386 (32-bit x86) is left out: go.laravel.com does not compile for 32-bit.
+          mkdir -p release
+          for ARCH in arm64 amd64; do
+            NAME="kiosk-webapp-${TAG#v}-linux-$ARCH"
+            mkdir -p "dist/$ARCH"
+            GOARCH=$ARCH go build -trimpath -ldflags "-s -w" -o "dist/$ARCH/kiosk" .
+            cp -r public "dist/$ARCH/public"
+            tar -czf "release/$NAME.tar.gz" -C "dist/$ARCH" .
+            (cd release && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
+          done
+
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" release/* --clobber

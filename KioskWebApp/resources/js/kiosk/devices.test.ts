@@ -59,16 +59,17 @@ describe('printed', () => {
     it('queues a print report when the booth delivers to a real server', () => {
         const reports = outbox();
 
-        simulatedDevices(sim, true, reports).printed('x');
+        simulatedDevices(sim, true, true, reports).printed('x');
 
         expect(reports.add).toHaveBeenCalledExactlyOnceWith('x');
     });
 
-    it('reports nothing in demo mode or on the flow page', () => {
+    it('reports nothing in demo mode, with the fake printer, or on the flow page', () => {
         const reports = outbox();
 
-        simulatedDevices(sim, false, reports).printed('x');
-        simulatedDevices(sim, true).printed('x');
+        simulatedDevices(sim, false, true, reports).printed('x');
+        simulatedDevices(sim, true, false, reports).printed('x');
+        simulatedDevices(sim, true, true).printed('x');
 
         expect(reports.add).not.toHaveBeenCalled();
     });
@@ -79,6 +80,6 @@ describe('printed', () => {
             throw new DOMException('Quota exceeded', 'QuotaExceededError');
         });
 
-        expect(() => simulatedDevices(sim, true, reports).printed('x')).not.toThrow();
+        expect(() => simulatedDevices(sim, true, true, reports).printed('x')).not.toThrow();
     });
 });

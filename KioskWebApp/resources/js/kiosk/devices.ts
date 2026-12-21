@@ -1,6 +1,8 @@
 import type { RoastPacket } from './content';
+import { BUDGET } from './content';
 import type { Seed } from './roast';
 import type { PrintOutbox } from './printOutbox';
+import { printReceipt } from './receiptPrinter';
 import { requestRoast, roastText } from './roast';
 
 export interface Delivery {
@@ -64,7 +66,12 @@ export async function deliverSession({ sessionId, a, b, packet }: Delivery, sign
     return url;
 }
 
-export function simulatedDevices(sim: Simulation, liveGallery = false, printReports?: PrintOutbox): Devices {
+export function simulatedDevices(
+    sim: Simulation,
+    liveGallery = false,
+    livePrinter = false,
+    printReports?: PrintOutbox,
+): Devices {
     return {
         get sensorAvailable() {
             return sim.sensorAvailable;
@@ -77,17 +84,24 @@ export function simulatedDevices(sim: Simulation, liveGallery = false, printRepo
             return `${location.origin}/gallery/demo-${Math.random().toString(36).slice(2, 10)}`;
         },
         roast: requestRoast,
-        print() {
+        print(receipt) {
             if (!sim.printerOnline) {
                 const never = new Promise<void>(() => {});
                 return { accepted: never, delivered: never };
             }
-            const accepted = wait(700);
+            // A failed print never resolves, so the booth shows the printer-offline screen after its ack budget.
+            // The job's own deadline ends just before that, so a late job can't print once the booth gave up.
+            const accepted = livePrinter
+                ? printReceipt(receipt, AbortSignal.timeout(BUDGET.printerAckMs - 500)).catch((error: unknown) => {
+                      console.error(error);
+                      return new Promise<void>(() => {});
+                  })
+                : wait(700);
             return { accepted, delivered: accepted.then(() => wait(3500)) };
         },
         // Only a real gallery session exists on the server; demo links and the flow page have nothing to count.
         printed(sessionId) {
-            if (!liveGallery) return;
+            if (!liveGallery || !livePrinter) return;
             try {
                 printReports?.add(sessionId);
             } catch (error) {

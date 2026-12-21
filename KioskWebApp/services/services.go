@@ -9,11 +9,13 @@ import (
 	"go.laravel.com/config"
 
 	"app/cloud"
+	"app/printer"
 )
 
 type Services struct {
-	Server Server
-	Cloud  *cloud.Client
+	Server  Server
+	Cloud   *cloud.Client
+	Printer *printer.Printer
 }
 
 type Server struct {
@@ -40,8 +42,9 @@ func New(env *config.Env, app *laravel.App) Services {
 	}
 
 	return Services{
-		Server: server,
-		Cloud:  cloud.NewClient(server.URL, server.Token),
+		Server:  server,
+		Cloud:   cloud.NewClient(server.URL, server.Token),
+		Printer: printer.New(env.String("PRINTER_DEVICE", "/dev/usb/lp0"), env.String("PRINTER_QUEUE", "")),
 	}
 }
 
