@@ -2,6 +2,8 @@ package camera_test
 
 import (
 	"bytes"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -106,6 +108,19 @@ func TestRetriesShareTheShotsTimeLimit(t *testing.T) {
 	}
 	if len(limits) != 2 || limits[0] > camera.ShotTimeout || limits[1] >= limits[0] {
 		t.Fatalf("the attempts got time limits %v, not one shared %v", limits, camera.ShotTimeout)
+	}
+}
+
+func TestAShotWithoutAPhotoSaysWhatGphoto2Said(t *testing.T) {
+	client := tests.New(t)
+	processtest.New(client).
+		Respond(shotCommand, processtest.Result{Output: "For debugging messages, please use the --debug option.\nERROR: Could not capture.\n"}).
+		PreventStrayProcesses()
+
+	_, err := camera.New("gphoto2").Shoot(client.Context())
+
+	if !errors.Is(err, camera.ErrNoJPEG) || !strings.Contains(err.Error(), "ERROR: Could not capture.") {
+		t.Fatalf("the shot failed with %v", err)
 	}
 }
 

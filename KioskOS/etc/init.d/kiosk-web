@@ -28,3 +28,7 @@ start_pre() {
         return 1
     }
 }
+
+stop_post() {
+    pkill -u kiosk-web -x gphoto2 || true
+}
