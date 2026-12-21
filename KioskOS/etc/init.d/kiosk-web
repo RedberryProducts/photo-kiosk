@@ -1,0 +1,30 @@
+#!/sbin/openrc-run
+
+description="Photo kiosk web application"
+supervisor=supervise-daemon
+
+directory=/media/mmcblk0p2/kiosk-web
+command="$directory/app"
+command_user="kiosk-web:kiosk-web"
+
+export SERVER_HOST=127.0.0.1
+export SERVER_PORT=8080
+export APP_URL="http://$SERVER_HOST:$SERVER_PORT"
+
+respawn_delay=2
+respawn_max=0
+
+output_log="/tmp/kiosk-web.log"
+error_log="/tmp/kiosk-web-error.log"
+
+depend() {
+    need localmount
+    after loopback
+}
+
+start_pre() {
+    [ -r "$directory/.env" ] && [ -r "$directory/public/build/manifest.json" ] || {
+        eerror "Missing .env or frontend build in $directory"
+        return 1
+    }
+}
