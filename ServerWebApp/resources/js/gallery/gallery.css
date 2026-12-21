@@ -1,0 +1,813 @@
+@font-face {
+    font-family: 'WB Sora';
+    src: url('./assets/Sora.woff2') format('woff2');
+    font-weight: 100 800;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: Soulcraft;
+    src: url('./assets/Soulcraft.woff') format('woff');
+    font-display: swap;
+}
+
+.wb {
+    --paper: #f8e655;
+    --soft: #c3c3ba;
+    --line: #393931;
+    --space: clamp(16px, 4vw, 64px);
+    --mono: ui-monospace, Menlo, monospace;
+    min-height: 100dvh;
+    background: #000;
+    color: #fff;
+    font:
+        500 14px/1.45 'WB Sora',
+        sans-serif;
+    color-scheme: dark;
+}
+
+.wb *,
+.wb dialog {
+    box-sizing: border-box;
+}
+
+.wb :where(a, button) {
+    display: inline-flex;
+    gap: 9px;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    font: inherit;
+    font-weight: 700;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.wb :where(button) {
+    border: 0;
+    background: none;
+    padding: 0;
+}
+
+.wb :where(button):disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.wb :is(a, button, summary):focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 3px;
+}
+
+.wb :where(img) {
+    display: block;
+    max-width: 100%;
+}
+
+.wb svg {
+    flex: none;
+}
+
+.wb-main {
+    margin: auto;
+    width: min(1280px, 100% - 2 * var(--space));
+}
+
+.wb-header,
+.wb-meta,
+.wb-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.wb-header {
+    height: 80px;
+    border-bottom: 1px solid var(--line);
+    color: var(--paper);
+}
+
+.wb-header img {
+    width: 150px;
+}
+
+.wb-footer {
+    border-top: 1px solid var(--line);
+    margin-top: 40px;
+    padding: 16px 0 40px;
+    font: 700 12px/1.35 'WB Sora';
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--soft);
+}
+
+.wb-detail {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: clamp(36px, 6vw, 90px);
+    max-width: 1040px;
+    margin: 32px auto 56px;
+}
+
+.wb-preview {
+    display: flex;
+    height: clamp(480px, 74svh, 745px);
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+}
+
+.wb-preview img {
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.wb-preview-state {
+    display: grid;
+    place-items: center;
+    gap: 12px;
+    height: 100%;
+    max-width: 100%;
+    aspect-ratio: 9 / 16;
+    background: #161612;
+    color: var(--soft);
+    text-align: center;
+    padding: 24px;
+}
+
+.wb-preview-state button {
+    color: var(--paper);
+    border: 1px solid var(--paper);
+    padding: 0 20px;
+}
+
+.wb-tools {
+    width: 100%;
+    min-width: 0;
+}
+
+.wb-meta {
+    font: 700 12px/1.35 var(--mono);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--soft);
+}
+
+.wb-meta h1 {
+    margin: 0;
+    font: 700 16px/1.3 var(--mono);
+    letter-spacing: 0;
+    color: var(--paper);
+}
+
+.wb-meta span {
+    margin-left: auto;
+    white-space: pre;
+}
+
+.wb-tabs {
+    display: flex;
+    gap: 2px;
+    border: 1px solid #58584d;
+    padding: 3px;
+    margin: 20px 0;
+}
+
+.wb-tabs button {
+    flex: 1;
+    padding: 0 8px;
+    white-space: nowrap;
+    font-size: 14px;
+}
+
+.wb-tabs button[aria-pressed='true'],
+.wb-primary {
+    color: #000;
+    background: var(--paper);
+}
+
+.wb-roast {
+    margin: 32px 0 23px;
+}
+
+.wb-roast p {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font: 700 clamp(18px, 1.9vw, 28px) / 1.35 'WB Sora';
+    letter-spacing: -0.035em;
+}
+
+.wb-roast b {
+    color: var(--paper);
+}
+
+.wb-roast button {
+    font-size: 13px;
+    color: var(--paper);
+    margin-top: 6px;
+}
+
+.wb-primary,
+.wb-secondary {
+    display: flex;
+    min-height: 52px;
+    flex: 1;
+    padding: 0 12px;
+    border: 1px solid var(--paper);
+    text-align: center;
+}
+
+.wb-primary:hover:not(:disabled) {
+    background: #fff699;
+}
+
+.wb-secondary {
+    color: var(--paper);
+}
+
+.wb-ig {
+    width: 100%;
+    gap: 10px;
+    font-size: 15px;
+    margin-bottom: 9px;
+}
+
+.wb-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.wb-actions > button {
+    flex: 1;
+    min-height: 46px;
+    padding: 0 5px;
+    gap: 6px;
+    white-space: nowrap;
+    font-size: 14px;
+    border: 1px solid var(--paper);
+    color: var(--paper);
+}
+
+.wb-actions > .wb-copy-photo {
+    flex: 1.15;
+}
+
+.wb-actions > button:hover:not(:disabled) {
+    color: #fff;
+}
+
+.wb-status {
+    color: var(--paper);
+    font-size: 13px;
+}
+
+.wb-status:not(:empty) {
+    margin-top: 12px;
+}
+
+.wb-status button {
+    min-height: 0;
+    text-decoration: underline;
+}
+
+.wb :where(details) {
+    margin-top: 14px;
+    font-size: 13px;
+    color: var(--paper);
+}
+
+.wb :where(summary) {
+    padding: 12px 0;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.wb-report {
+    border-block: 1px dashed #665f36;
+    margin-top: 18px;
+}
+
+.wb-report summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 53px;
+    list-style: none;
+}
+
+.wb-report summary::-webkit-details-marker {
+    display: none;
+}
+
+.wb-report[open] summary svg {
+    transform: rotate(180deg);
+}
+
+.wb-tools:has(.wb-report[open]) {
+    align-self: start;
+}
+
+.wb-detail:has(.wb-report[open]) .wb-preview {
+    align-self: start;
+    position: sticky;
+    top: 20px;
+}
+
+.wb-tools details + details {
+    margin-top: 2px;
+}
+
+.wb-downloads a,
+.wb-downloads button {
+    padding-right: 20px;
+    text-decoration: underline;
+}
+
+.wb-note {
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--soft);
+    margin: 14px 0 0;
+}
+
+.wb-paper {
+    margin: 4px auto 24px;
+    max-width: 360px;
+    background: #f7f5ec;
+    color: #161512;
+    padding: 0 18px 30px;
+    font: 500 14px/1.3 var(--mono);
+    mask:
+        linear-gradient(#fff, #fff) center / 100% calc(100% - 12px) no-repeat,
+        conic-gradient(from -45deg at 50% 100%, #fff 90deg, transparent 0) bottom / 12px 7px repeat-x,
+        conic-gradient(from 135deg at 50% 0, #fff 90deg, transparent 0) top / 12px 7px repeat-x;
+}
+
+.wb-paper-top,
+.wb-paper-date {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.wb-paper-top {
+    height: 100px;
+    overflow: hidden;
+}
+
+.wb-paper-top strong {
+    font:
+        400 26px/0.95 Soulcraft,
+        sans-serif;
+    letter-spacing: -0.03em;
+}
+
+.wb-paper-top img {
+    width: 80px;
+    margin-top: -51px;
+    filter: grayscale(1);
+}
+
+.wb-paper h2 {
+    margin: 0;
+    font: 700 16px/1.3 'WB Sora';
+    text-align: center;
+    background: #000;
+    color: #fff;
+    padding: 6px 0;
+    text-transform: uppercase;
+}
+
+.wb-paper h3,
+.wb-paper-end {
+    font: 800 13px/1.4 'WB Sora';
+    text-transform: uppercase;
+}
+
+.wb-paper h3 {
+    margin: 0 0 5px;
+}
+
+.wb-paper-date {
+    padding: 9px 0;
+    font-weight: 700;
+}
+
+.wb-paper-section {
+    padding-top: 11px;
+    border-top: 1px dashed;
+    margin-bottom: 12px;
+    white-space: pre-line;
+}
+
+.wb-paper-end {
+    text-align: center;
+    text-transform: none;
+    border-top: 1px dashed;
+    padding-top: 11px;
+}
+
+.wb-paper-end div {
+    font: 700 12px var(--mono);
+    margin: 2px 0 12px;
+}
+
+.wb-report .wb-primary {
+    width: 100%;
+    margin-bottom: 18px;
+}
+
+.wb-report-failed p {
+    color: var(--soft);
+    margin: 0 0 10px;
+}
+
+.wb-nav {
+    display: flex;
+    gap: 14px;
+    justify-content: space-between;
+    border-top: 1px solid var(--line);
+    margin-top: 22px;
+    padding-top: 10px;
+    color: var(--paper);
+}
+
+.wb dialog {
+    color: #fff;
+    background: #10100e;
+    border: 1px solid #555546;
+    padding: 24px;
+    width: min(432px, 100% - 32px);
+    margin: auto;
+    max-height: 92svh;
+    overflow-y: auto;
+}
+
+.wb dialog::backdrop {
+    background: #000b;
+}
+
+.wb dialog h2 {
+    margin: 0;
+    font:
+        400 29px/1 Soulcraft,
+        sans-serif;
+    text-transform: uppercase;
+    color: var(--paper);
+    padding-right: 30px;
+}
+
+.wb dialog p {
+    color: var(--soft);
+}
+
+.wb dialog .wb-primary {
+    width: 100%;
+}
+
+.wb-close {
+    position: absolute;
+    right: 8px;
+    top: 8px;
+    width: 44px;
+}
+
+.wb-share-preview {
+    display: flex;
+    gap: 18px;
+    align-items: center;
+    margin: 20px 0 12px;
+    font-size: 15px;
+}
+
+.wb-share-preview img {
+    width: 83px;
+    max-height: 138px;
+    object-fit: contain;
+    background: #000;
+}
+
+.wb-share-preview span {
+    color: var(--soft);
+    font: 13px var(--mono);
+}
+
+.wb-social {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.wb-social a {
+    border: 1px solid #66643c;
+    color: var(--paper);
+    padding: 0 12px;
+    justify-content: space-between;
+    min-height: 46px;
+    font-size: 14px;
+}
+
+.wb-social a:hover {
+    background: var(--paper);
+    color: #000;
+}
+
+.wb-clipboard {
+    width: 100%;
+    margin-top: 10px;
+    font-size: 14px;
+}
+
+.wb-feedback:not(:empty) {
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--paper);
+}
+
+.wb-story-card {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin: 18px 0;
+}
+
+.wb-story-card img {
+    width: 45%;
+    max-height: 43svh;
+    object-fit: contain;
+    background: #000;
+}
+
+.wb-story-card p {
+    margin: 9px 0;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.wb-story-card span {
+    font: 11px var(--mono);
+    color: var(--soft);
+}
+
+.wb-hold {
+    font-size: 12px;
+    margin: 12px 0 0;
+}
+
+.wb-receipt-image {
+    margin: 18px 0;
+}
+
+.wb-receipt-image img {
+    max-height: 60svh;
+    margin: 0 auto;
+}
+
+.wb-toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #fff;
+    color: #000;
+    font-weight: 700;
+    padding: 12px 18px;
+    z-index: 20;
+}
+
+.wb-toast:empty {
+    display: none;
+}
+
+.wb-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+    .wb-detail {
+        gap: 25px;
+    }
+}
+
+@media (max-width: 740px) {
+    .wb-header {
+        height: 64px;
+    }
+
+    .wb-header img {
+        width: 115px;
+    }
+
+    .wb-header a {
+        font-size: 13px;
+    }
+
+    .wb-detail {
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+        max-width: 530px;
+        margin: 0 auto 22px;
+    }
+
+    .wb-tools {
+        display: contents;
+    }
+
+    .wb-meta {
+        order: 1;
+        width: 100%;
+        margin: 12px 0;
+        gap: 4px;
+        font-size: 10px;
+    }
+
+    .wb-meta h1 {
+        font-size: 14px;
+    }
+
+    .wb-tabs {
+        order: 2;
+        width: 100%;
+        margin: 0;
+    }
+
+    .wb-tabs button {
+        font-size: 12px;
+        padding: 0 10px;
+    }
+
+    .wb-preview {
+        order: 3;
+        width: 100%;
+        height: auto;
+        margin: 12px 0;
+    }
+
+    .wb-preview img {
+        width: 100%;
+        height: auto;
+    }
+
+    .wb-preview-state {
+        width: 100%;
+        height: auto;
+    }
+
+    .wb-detail:has(.wb-report[open]) .wb-preview {
+        position: static;
+    }
+
+    .wb-roast {
+        order: 4;
+        width: 100%;
+        margin: 0 0 12px;
+        position: relative;
+    }
+
+    .wb-roast p {
+        font-size: clamp(15px, 4vw, 20px);
+        line-height: 1.4;
+        max-width: calc(100% - 46px);
+    }
+
+    .wb-roast button {
+        position: absolute;
+        right: 0;
+        top: 0;
+        margin: 0;
+        width: 44px;
+        border: 1px solid #555546;
+    }
+
+    .wb-roast button span {
+        display: none;
+    }
+
+    .wb-ig,
+    .wb-actions,
+    .wb-status,
+    .wb-detail details,
+    .wb-nav {
+        order: 5;
+        width: 100%;
+    }
+
+    .wb-ig {
+        min-height: 48px;
+        font-size: 14px;
+    }
+
+    .wb-actions {
+        gap: 6px;
+    }
+
+    .wb-actions > button {
+        min-height: 44px;
+        font-size: 13px;
+    }
+
+    .wb-report {
+        margin-top: 14px;
+    }
+
+    .wb-report summary {
+        gap: 7px;
+    }
+
+    .wb-paper {
+        font-size: 13px;
+    }
+
+    .wb-paper h2 {
+        font-size: 14px;
+    }
+
+    .wb-nav {
+        margin-top: 18px;
+    }
+
+    .wb-footer {
+        margin-top: 25px;
+        font-size: 10px;
+    }
+}
+
+@media (max-width: 390px) {
+    .wb-actions > button {
+        font-size: 12px;
+        gap: 4px;
+    }
+
+    .wb-actions > .wb-copy-photo svg {
+        display: none;
+    }
+
+    .wb-social a {
+        padding: 0 8px;
+        font-size: 12px;
+    }
+}
+
+@media (max-width: 380px) {
+    .wb {
+        --space: 12px;
+    }
+
+    .wb-tabs button {
+        padding: 0 6px;
+        font-size: 11px;
+    }
+
+    .wb-actions > button {
+        padding: 0 6px;
+        gap: 5px;
+    }
+}
+
+@media (max-width: 370px) {
+    .wb-report summary {
+        font-size: 12px;
+    }
+
+    .wb-paper-top strong {
+        font-size: 22px;
+    }
+
+    .wb-paper-top img {
+        width: 70px;
+    }
+
+    .wb-meta h1 {
+        font-size: 12px;
+    }
+}
+
+@media (max-width: 355px) {
+    .wb dialog {
+        padding: 16px;
+    }
+
+    .wb-story-card {
+        gap: 10px;
+    }
+
+    .wb-story-card p {
+        font-size: 12px;
+    }
+
+    .wb-story-card img {
+        width: 40%;
+    }
+}

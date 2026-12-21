@@ -80,6 +80,12 @@ type sharedPhoto struct {
 	Filename string `json:"filename"`
 }
 
+type sharedReport struct {
+	Number     *string    `json:"number"`
+	Venue      string     `json:"venue"`
+	CapturedAt *time.Time `json:"captured_at"`
+}
+
 var photoFilenames = map[int16]string{1: "before.jpg", 2: "after.jpg"}
 
 func galleryPageProps(session gallery) inertia.Props {
@@ -88,7 +94,20 @@ func galleryPageProps(session gallery) inertia.Props {
 		photos = append(photos, sharedPhoto{URL: photo.URL, Filename: photoFilenames[photo.Position]})
 	}
 
-	return inertia.Props{"photos": photos, "roast": roastLines(session.Roast)}
+	report := sharedReport{Venue: session.EventName}
+	if len(session.Photos) > 0 {
+		report.CapturedAt = &session.Photos[0].CapturedAt
+	}
+
+	return inertia.Props{
+		"photos":      photos,
+		"roast":       roastLines(session.Roast),
+		"report":      report,
+		"damage":      nil,
+		"galleryUrl":  nil,
+		"previousUrl": nil,
+		"nextUrl":     nil,
+	}
 }
 
 func roastLines(roast *string) []string {

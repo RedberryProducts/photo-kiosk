@@ -1,78 +1,164 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { GALLERY_COPY } from './copy';
-import { downloadPhotos } from './downloadPhotos';
-import { canShareFile, shareFile } from './sharePhoto';
-import type { SharedPhoto } from './sharePhoto';
-import { useFramedPair } from './useFramedPair';
-import { usePreparedFile } from './usePreparedFile';
+import { drawDamageReceipt } from './damageReceipt';
+import { copyImage, copyText, shareFile } from './device';
+import { saveFile } from './files';
+import type { GalleryProps, View } from './types';
+import { reportDate, reportTime } from './reportDate';
+import { useFramedImages } from './useFramedImages';
+import { useObjectUrl } from './useObjectUrl';
+import { useToast } from './useToast';
 
-type GalleryTab = {
-    label: string;
-    photo: SharedPhoto;
-    saveLabel: string;
-};
+export type GalleryDialog = 'share' | 'story' | 'report';
 
-export function useGallery(photos: SharedPhoto[], roast: string[]) {
-    const framed = useFramedPair(photos);
-    const tabs = galleryTabs(photos, framed);
-    const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
-    const [help, setHelp] = useState('');
-    const [sharing, setSharing] = useState(false);
-    const selected = tabs.find((tab) => tab.label === selectedLabel) ?? tabs[0];
-    const selectedFile = usePreparedFile(selected.photo);
+type Notice = { kind: 'message'; text: string } | { kind: 'storyMissing' } | null;
 
-    const select = (label: string) => {
-        setSelectedLabel(label);
-        setHelp('');
+export function useGallery({ photos, roast, report, damage }: GalleryProps) {
+    const baseName = report.number ? `WB-${report.number}` : 'wrecking-ball';
+    const framed = useFramedImages(photos, baseName);
+    const receipt = useReceipt({ report, roast, damage }, `${baseName}-damage-report.jpg`);
+    const toast = useToast();
+    const [view, setView] = useState<View>('pair');
+    const [dialog, setDialog] = useState<GalleryDialog | null>(null);
+    const [notice, setNotice] = useState<Notice>(null);
+    const [dialogFeedback, setDialogFeedback] = useState('');
+    const [downloadsOpen, setDownloadsOpen] = useState(false);
+    const [reportOpen, setReportOpen] = useState(false);
+
+    const images = framed.state.status === 'ready' ? framed.state.images : null;
+    const closeDialog = useCallback(() => setDialog(null), []);
+    const storyUrl = useObjectUrl(dialog === 'story' ? (images?.story[view] ?? null) : null);
+    const receiptUrl = useObjectUrl(dialog === 'report' ? receipt.ready : null);
+
+    const openDialog = (next: GalleryDialog) => {
+        setDialogFeedback('');
+        setDialog(next);
     };
 
-    const download = async (shots: SharedPhoto[]) => {
-        setHelp('');
-        await downloadPhotos(shots).catch(() => setHelp(GALLERY_COPY.downloadHelp));
+    const select = (next: View) => {
+        setView(next);
+        setNotice(null);
+        setDownloadsOpen(false);
+    };
+
+    const instagramStories = async () => {
+        if (!images) {
+            return;
+        }
+        setDialog(null);
+        const outcome = await shareFile(images.story[view]);
+        if (outcome === 'cancelled') {
+            setNotice({ kind: 'storyMissing' });
+        }
+        if (outcome === 'unsupported') {
+            openDialog('story');
+        }
     };
 
     const share = async () => {
-        setHelp('');
-        setSharing(true);
-        const outcome = canShareFile(selectedFile) ? await shareFile(selectedFile) : 'unsupported';
-
-        if (outcome === 'unsupported') {
-            await downloadPhotos([selected.photo]).catch(() => undefined);
-            setHelp(GALLERY_COPY.shareHelp);
+        if (!images) {
+            return;
         }
+        const outcome = await shareFile(images.photo[view]);
+        if (outcome === 'unsupported') {
+            openDialog('share');
+        }
+    };
 
-        setSharing(false);
+    const copyPhoto = async (fromDialog: boolean) => {
+        if (!images) {
+            return;
+        }
+        const text = (await copyImage(images.photo[view])) ? GALLERY_COPY.photoCopied : GALLERY_COPY.copyBlocked;
+        if (fromDialog) {
+            setDialogFeedback(text);
+        } else {
+            setNotice({ kind: 'message', text });
+        }
+    };
+
+    const copyRoast = async () => {
+        toast.show((await copyText(roast.join('\n'))) ? GALLERY_COPY.roastCopied : GALLERY_COPY.roastCopyBlocked);
+    };
+
+    const shareReport = async () => {
+        if (receipt.ready && (await shareFile(receipt.ready)) === 'unsupported') {
+            openDialog('report');
+        }
     };
 
     return {
-        tabs: tabs.length > 1 ? tabs : [],
-        selected,
-        roast: selected.label === GALLERY_COPY.after ? [] : roast,
-        canDownloadBoth: photos.length > 1,
-        help,
-        sharing,
-        shareReady: selectedFile !== null,
+        view,
+        date: reportDate(report.captured_at),
+        time: reportTime(report.captured_at),
+        tabs: photos.length > 1 ? (['pair', 'before', 'after'] as View[]) : [],
+        framed: framed.state,
+        retry: framed.retry,
+        ready: images !== null,
+        previewUrl: framed.state.status === 'ready' ? framed.state.previews[view] : null,
+        storyUrl,
+        receiptUrl,
+        receiptReady: receipt.ready !== null,
+        receiptFailed: receipt.failed,
+        retryReceipt: receipt.prepare,
+        dialog,
+        dialogFeedback,
+        notice,
+        toast: toast.message,
+        downloadsOpen,
+        setDownloadsOpen,
+        reportOpen,
+        toggleReport: (open: boolean) => {
+            setReportOpen(open);
+            if (open) {
+                receipt.prepare();
+            }
+        },
+        pageUrl: typeof window === 'undefined' ? '' : window.location.href,
         select,
+        closeDialog,
+        openStoryHelp: () => openDialog('story'),
+        instagramStories,
         share,
-        save: () => download([selected.photo]),
-        downloadBoth: () => download(photos.slice(0, 2)),
+        copyPhoto,
+        copyRoast,
+        shareReport,
+        save: () => images && saveFile(images.photo[view]),
+        saveSingle: (single: 'before' | 'after') => images && saveFile(images.photo[single]),
+        saveStory: () => images && saveFile(images.story[view]),
+        saveReport: () => receipt.ready && saveFile(receipt.ready),
     };
 }
 
-function galleryTabs(photos: SharedPhoto[], framed: SharedPhoto | null): GalleryTab[] {
-    const [before, after] = photos;
+function useReceipt({ report, roast, damage }: Pick<GalleryProps, 'report' | 'roast' | 'damage'>, name: string) {
+    const [ready, setReady] = useState<File | null>(null);
+    const [requested, setRequested] = useState(false);
+    const [failed, setFailed] = useState(false);
 
-    if (!after) {
-        return [{ label: GALLERY_COPY.save, photo: before, saveLabel: GALLERY_COPY.save }];
-    }
+    useEffect(() => {
+        if (!requested || !damage) {
+            return;
+        }
+        let active = true;
+        drawDamageReceipt({ report, roast, damage }, name)
+            .then((file) => active && setReady(file))
+            .catch(() => {
+                if (active) {
+                    setFailed(true);
+                    setRequested(false);
+                }
+            });
 
-    const shots = [
-        { label: GALLERY_COPY.before, photo: before, saveLabel: GALLERY_COPY.save },
-        { label: GALLERY_COPY.after, photo: after, saveLabel: GALLERY_COPY.save },
-    ];
+        return () => {
+            active = false;
+        };
+    }, [requested, report, roast, damage, name]);
 
-    return framed
-        ? [{ label: GALLERY_COPY.framed, photo: framed, saveLabel: GALLERY_COPY.saveFramed }, ...shots]
-        : shots;
+    const prepare = () => {
+        setFailed(false);
+        setRequested(true);
+    };
+
+    return { ready, failed, prepare };
 }

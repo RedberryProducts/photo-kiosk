@@ -1,113 +1,226 @@
+import '../gallery/gallery.css';
 import { Head } from '@inertiajs/react';
 
+import { DamageReport } from '../components/gallery/DamageReport';
+import { GalleryDialogs } from '../components/gallery/GalleryDialogs';
+import { Icon } from '../components/gallery/Icon';
+import sign from '../gallery/assets/sign.svg?url';
 import { GALLERY_COPY } from '../gallery/copy';
-import type { SharedPhoto } from '../gallery/sharePhoto';
+import { reportTitle } from '../gallery/damageReceipt';
+import type { GalleryProps } from '../gallery/types';
 import { useGallery } from '../gallery/useGallery';
 
-interface Props {
-    photos: SharedPhoto[];
-    roast: string[];
-}
-
-const BUTTON = 'grid min-h-12 w-full place-items-center border-2 border-[#f8e655] active:scale-[.98]';
-const ACTION = `${BUTTON} px-3 text-[clamp(15px,4.4vw,19px)] lg:text-lg`;
-
-export default function Gallery({ photos, roast }: Props) {
-    const gallery = useGallery(photos, roast);
+export default function Gallery(props: GalleryProps) {
+    const { roast, report, damage, galleryUrl, previousUrl, nextUrl } = props;
+    const gallery = useGallery(props);
+    const title = reportTitle(report);
+    const photoName = GALLERY_COPY.photoNames[gallery.view];
 
     return (
-        <>
+        <div className="wb">
             <Head title={GALLERY_COPY.title}>
                 <meta name="theme-color" content="#000000" />
             </Head>
 
-            <div className="min-h-dvh bg-black">
-                <main className="mx-auto flex min-h-dvh max-w-[480px] flex-col bg-black p-4 pb-8 text-center font-[Sora,sans-serif] font-bold text-[#f8e655] lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_1fr] lg:gap-x-14 lg:px-10 lg:py-10">
-                    <div className="lg:col-start-2 lg:row-start-1">
-                        <header className="mb-4 flex items-center justify-between gap-2">
-                            <img
-                                src="/gallery/redberry.svg"
-                                alt="Redberry"
-                                width={110}
-                                className="h-auto w-[30%] max-w-[120px]"
-                            />
-                            <span className="text-[clamp(12px,3.6vw,16px)]">{GALLERY_COPY.ready}</span>
-                        </header>
+            <main className="wb-main">
+                <header className="wb-header">
+                    {galleryUrl ? (
+                        <a href={galleryUrl}>
+                            <Icon name="prev" />
+                            {GALLERY_COPY.fullGallery}
+                        </a>
+                    ) : (
+                        <span />
+                    )}
+                    <img src={sign} alt={GALLERY_COPY.brand} />
+                </header>
+
+                <section className="wb-detail">
+                    <figure className="wb-preview">
+                        {gallery.framed.status === 'ready' && gallery.previewUrl && (
+                            <img src={gallery.previewUrl} alt={`${photoName}, ${title}`} />
+                        )}
+                        {gallery.framed.status === 'loading' && (
+                            <div className="wb-preview-state" role="status">
+                                {GALLERY_COPY.loading}
+                            </div>
+                        )}
+                        {gallery.framed.status === 'failed' && (
+                            <div className="wb-preview-state" role="alert">
+                                <p>{GALLERY_COPY.failed}</p>
+                                <button type="button" onClick={gallery.retry}>
+                                    {GALLERY_COPY.retry}
+                                </button>
+                            </div>
+                        )}
+                    </figure>
+
+                    <div className="wb-tools">
+                        <div className="wb-meta">
+                            <h1>{title}</h1>
+                            <span>
+                                {report.venue}
+                                {gallery.time && ` / ${gallery.time}`}
+                            </span>
+                        </div>
 
                         {gallery.tabs.length > 0 && (
-                            <nav className="mb-4 flex gap-1.5">
-                                {gallery.tabs.map((tab) => (
+                            <div className="wb-tabs" role="group" aria-label={GALLERY_COPY.photoView}>
+                                {gallery.tabs.map((view) => (
                                     <button
-                                        key={tab.label}
+                                        key={view}
                                         type="button"
-                                        aria-pressed={gallery.selected.label === tab.label}
-                                        onClick={() => gallery.select(tab.label)}
-                                        className={`${BUTTON} px-1 text-[clamp(12px,3.6vw,17px)] whitespace-nowrap lg:text-base aria-pressed:bg-[#f8e655] aria-pressed:text-black`}
+                                        aria-pressed={gallery.view === view}
+                                        onClick={() => gallery.select(view)}
                                     >
-                                        {tab.label}
+                                        {GALLERY_COPY.tabs[view]}
                                     </button>
                                 ))}
-                            </nav>
+                            </div>
                         )}
-                    </div>
 
-                    <img
-                        src={gallery.selected.photo.url}
-                        alt={gallery.selected.label}
-                        className="mx-auto max-h-[min(60dvh,640px)] w-full object-contain lg:sticky lg:top-10 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100dvh-5rem)]"
-                    />
+                        {roast.length > 0 && (
+                            <blockquote className="wb-roast">
+                                {roast.map((line, index) => (
+                                    <p key={line}>{index === roast.length - 1 ? <b>{line}</b> : line}</p>
+                                ))}
+                                <button
+                                    type="button"
+                                    aria-label={GALLERY_COPY.copyRoast}
+                                    onClick={() => void gallery.copyRoast()}
+                                >
+                                    <Icon name="copy" />
+                                    <span>{GALLERY_COPY.copyRoast}</span>
+                                </button>
+                            </blockquote>
+                        )}
 
-                    <div className="flex flex-1 flex-col lg:col-start-2 lg:row-start-2">
-                        {gallery.roast.length > 0 && <RoastLines lines={gallery.roast} />}
+                        <button
+                            type="button"
+                            className="wb-primary wb-ig"
+                            disabled={!gallery.ready}
+                            onClick={() => void gallery.instagramStories()}
+                        >
+                            <Icon name="instagram" size={21} />
+                            {GALLERY_COPY.instagramStories}
+                        </button>
 
-                        <div className="mt-5 flex flex-col gap-3">
-                            <button
-                                type="button"
-                                onClick={() => void gallery.share()}
-                                disabled={gallery.sharing || !gallery.shareReady}
-                                className={`${ACTION} bg-[#f8e655] text-black disabled:opacity-70`}
-                            >
+                        <div className="wb-actions">
+                            <button type="button" disabled={!gallery.ready} onClick={() => void gallery.share()}>
+                                <Icon name="share" />
                                 {GALLERY_COPY.share}
                             </button>
-
-                            <p role="status" className="min-h-0 text-[13px] empty:hidden">
-                                {gallery.help}
-                            </p>
-
-                            <button type="button" onClick={() => void gallery.save()} className={ACTION}>
-                                {gallery.selected.saveLabel}
+                            <button
+                                type="button"
+                                className="wb-copy-photo"
+                                disabled={!gallery.ready}
+                                onClick={() => void gallery.copyPhoto(false)}
+                            >
+                                <Icon name="copy" />
+                                {GALLERY_COPY.copyPhoto}
                             </button>
+                            <button type="button" disabled={!gallery.ready} onClick={gallery.save}>
+                                <Icon name="save" />
+                                {GALLERY_COPY.save}
+                            </button>
+                        </div>
 
-                            {gallery.canDownloadBoth && (
-                                <button type="button" onClick={() => void gallery.downloadBoth()} className={ACTION}>
-                                    {GALLERY_COPY.saveBoth}
+                        <div className="wb-status" role="status">
+                            {gallery.notice?.kind === 'message' && gallery.notice.text}
+                            {gallery.notice?.kind === 'storyMissing' && (
+                                <button type="button" onClick={gallery.openStoryHelp}>
+                                    {GALLERY_COPY.storyMissing}
                                 </button>
                             )}
                         </div>
 
-                        <p className="mt-5 text-[13px] text-white">{GALLERY_COPY.shareConsent}</p>
+                        {damage && (
+                            <DamageReport
+                                report={report}
+                                roast={roast}
+                                damage={damage}
+                                open={gallery.reportOpen}
+                                shareReady={gallery.receiptReady}
+                                failed={gallery.receiptFailed}
+                                onRetry={gallery.retryReceipt}
+                                onToggle={gallery.toggleReport}
+                                onShare={() => void gallery.shareReport()}
+                            />
+                        )}
 
-                        <footer className="mt-auto pt-8 text-xs text-[#a9a9a9]">{GALLERY_COPY.footer}</footer>
+                        {gallery.tabs.length > 0 && (
+                            <details
+                                className="wb-downloads"
+                                open={gallery.downloadsOpen}
+                                onToggle={(event) => gallery.setDownloadsOpen(event.currentTarget.open)}
+                            >
+                                <summary>{GALLERY_COPY.downloadBoth}</summary>
+                                <button
+                                    type="button"
+                                    disabled={!gallery.ready}
+                                    onClick={() => gallery.saveSingle('before')}
+                                >
+                                    {GALLERY_COPY.saveBefore}
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={!gallery.ready}
+                                    onClick={() => gallery.saveSingle('after')}
+                                >
+                                    {GALLERY_COPY.saveAfter}
+                                </button>
+                                <p className="wb-note">{GALLERY_COPY.saveBlocked}</p>
+                            </details>
+                        )}
+
+                        {(previousUrl || nextUrl) && (
+                            <nav className="wb-nav" aria-label={GALLERY_COPY.reportNav}>
+                                {previousUrl ? (
+                                    <a href={previousUrl}>
+                                        <Icon name="prev" />
+                                        {GALLERY_COPY.previous}
+                                    </a>
+                                ) : (
+                                    <span />
+                                )}
+                                {nextUrl && (
+                                    <a href={nextUrl}>
+                                        {GALLERY_COPY.next}
+                                        <Icon name="next" />
+                                    </a>
+                                )}
+                            </nav>
+                        )}
                     </div>
-                </main>
+                </section>
+
+                <footer className="wb-footer">
+                    <span>
+                        {report.venue}
+                        {gallery.date && ` / ${gallery.date}`}
+                    </span>
+                </footer>
+            </main>
+
+            <GalleryDialogs
+                dialog={gallery.dialog}
+                view={gallery.view}
+                reportLabel={title}
+                pageUrl={gallery.pageUrl}
+                previewUrl={gallery.previewUrl}
+                storyUrl={gallery.storyUrl}
+                receiptUrl={gallery.receiptUrl}
+                feedback={gallery.dialogFeedback}
+                onClose={gallery.closeDialog}
+                onInstagram={() => void gallery.instagramStories()}
+                onCopyPhoto={() => void gallery.copyPhoto(true)}
+                onSaveStory={gallery.saveStory}
+                onSaveReport={gallery.saveReport}
+            />
+
+            <div className="wb-toast" role="status">
+                {gallery.toast}
             </div>
-        </>
-    );
-}
-
-function RoastLines({ lines }: { lines: string[] }) {
-    const setup = lines.slice(0, -1);
-    const punchline = lines.at(-1);
-
-    return (
-        <section className="mt-5 border-y-2 border-dashed border-[#f8e655]/60 py-4">
-            <h2 className="mb-2 text-[11px] tracking-[.18em] uppercase">{GALLERY_COPY.assessment}</h2>
-            {setup.map((line) => (
-                <p key={line} className="text-[clamp(15px,4.4vw,18px)] leading-snug text-white">
-                    {line}
-                </p>
-            ))}
-            <p className="mt-1 text-[clamp(20px,6vw,26px)] leading-tight uppercase">{punchline}</p>
-        </section>
+        </div>
     );
 }

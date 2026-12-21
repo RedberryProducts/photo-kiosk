@@ -15,7 +15,11 @@ func TestTheDemoGalleryShowsTheSamplePairAndRoast(t *testing.T) {
 		AssertInertia("Gallery").
 		AssertProp("photos.0.url", "http://example.com/gallery/demo/before.jpg").
 		AssertProp("photos.1.url", "http://example.com/gallery/demo/after.jpg").
-		AssertProp("roast", []string{"You booked a meeting.", "About having fewer meetings.", "Every Monday."})
+		AssertProp("roast", []string{"You booked a meeting.", "About having fewer meetings.", "Every Monday."}).
+		AssertProp("report.number", "0257").
+		AssertProp("report.venue", "Zeche").
+		AssertProp("damage.item_a", "One meeting").
+		AssertProp("galleryUrl", nil)
 }
 
 func TestTheSessionLinkOpensTheGalleryPage(t *testing.T) {
@@ -26,7 +30,9 @@ func TestTheSessionLinkOpensTheGalleryPage(t *testing.T) {
 		AssertInertia("Gallery").
 		AssertProp("photos.0.filename", "before.jpg").
 		AssertProp("photos.1.filename", "after.jpg").
-		AssertProp("roast", []string{})
+		AssertProp("roast", []string{}).
+		AssertProp("report.number", nil).
+		AssertProp("damage", nil)
 }
 
 func TestTheSessionGalleryPageSplitsTheRoastIntoLines(t *testing.T) {
