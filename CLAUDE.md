@@ -48,6 +48,8 @@ For real delivery, set `SERVER_URL` and `KIOSK_TOKEN` in `.env` and assign the k
 
 When the printer finishes a receipt on the booth page, the engine calls `devices.printed(sessionId)`. That puts the session id in a small `localStorage` outbox (`kiosk/printOutbox.ts`), which posts it to the kiosk's own `POST /api/photo-sessions/{session}/print`; the Go relay passes it to the server with `KIOSK_TOKEN`. The outbox keeps an id until the server accepts it, retries every 30 s and at page load, and drops ids the server refuses for good (4xx other than 408/429). The server counts each session once, so repeats are safe. The server adds one to the kiosk's printed count and, once the count reaches `print_limit − print_warn_at`, sends one low-paper SMS to each of the kiosk's numbers (up to 5); an admin sets the limit and SMS numbers and presses "Paper refilled" to reset the count. `?gallery=demo`, `?printer=demo` (a fake printer uses no paper) and the `/flow` page report nothing.
 
+The server sends texts through the framework's `sms` package. Locally `SMS_SENDER=log` only logs them; for real texts set `SMS_SENDER=telnyx`, `TELNYX_KEY` and `SMS_FROM` (or `TELNYX_MESSAGING_PROFILE_ID`) in the ServerWebApp environment, and keep a queue worker running. `GET /admin/kiosks/{kiosk}/test-sms` (the "Send test SMS" button) texts every saved number at once.
+
 - `hooks/` — React wiring around the engine (`useKioskEngine` builds it; `useKioskKeys` maps keys `0`–`4` to sensor alcohol bands, Space/Enter to a tap and Escape to discard).
 
 Pages compose these hooks; the React tree only adds overlays and panels on top of the canvas.
