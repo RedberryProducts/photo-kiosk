@@ -1,0 +1,167 @@
+package adminevents
+
+import (
+	"context"
+	"time"
+
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/inertia"
+	"go.laravel.com/model"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+	"go.laravel.com/web"
+
+	"app/actions"
+	"app/models"
+)
+
+type eventFields struct {
+	Name     string    `json:"name"`
+	StartsAt time.Time `json:"starts_at"`
+	EndsAt   time.Time `json:"ends_at"`
+	KioskIDs []int64   `json:"kiosk_ids"`
+}
+
+func (f *eventFields) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Name, rule.Required, rule.Max(120)),
+		rule.Field(&f.StartsAt, rule.Required),
+		rule.Field(&f.EndsAt, rule.Required, rule.After(&f.StartsAt)),
+		rule.Field(&f.KioskIDs, rule.Max(100)),
+	)
+}
+
+func Index(r *web.Request) *web.Response {
+	events, err := models.Events().Latest("starts_at").Latest("id").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Admin/Events/Index", inertia.Props{"events": events, "now": date.Now(r).UTC()})
+}
+
+func Create(r *web.Request) *web.Response {
+	kiosks, err := actions.AvailableKiosks(r, date.Now(r).UTC())
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Admin/Events/Editor", inertia.Props{"available_kiosks": kiosks})
+}
+
+func Store(r *web.Request) *web.Response {
+	form, err := r.Validate[eventFields]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	event := models.Event{Name: form.Name, StartsAt: form.StartsAt.UTC(), EndsAt: form.EndsAt.UTC()}
+	err = db.Transaction(r, func(ctx context.Context) error {
+		slug, err := models.UniqueEventSlug(ctx, form.Name)
+		if err != nil {
+			return err
+		}
+		event.Slug = slug
+		if err := model.Create(ctx, &event); err != nil {
+			return err
+		}
+
+		return actions.AssignKiosks(ctx, event, form.KioskIDs)
+	})
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.RedirectRoute("admin.events.show", "event", event.ID)
+}
+
+func Show(r *web.Request) *web.Response {
+	event, err := models.Events().FromRoute(r, "event")
+	if err != nil {
+		return web.Fail(err)
+	}
+	now := date.Now(r).UTC()
+	assignments, err := model.Query[models.KioskAssignment]().WhereEq("event_id", event.ID).
+		With("kiosk").Latest("id").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	kiosks, err := actions.AvailableKiosks(r, now)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Admin/Events/Show", inertia.Props{
+		"event": event, "assignments": assignments, "available_kiosks": kiosks, "now": now,
+	})
+}
+
+func Edit(r *web.Request) *web.Response {
+	event, err := models.Events().FromRoute(r, "event")
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Admin/Events/Editor", inertia.Props{"event": event})
+}
+
+func Update(r *web.Request) *web.Response {
+	form, err := r.Validate[eventFields]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	event, err := db.TransactionValue(r, func(ctx context.Context) (models.Event, error) {
+		event, err := models.Events().LockForUpdate().FromRoute(r.WithContext(ctx), "event")
+		if err != nil {
+			return event, err
+		}
+
+		startsAt := form.StartsAt.UTC()
+		endsAt := form.EndsAt.UTC()
+		if err := actions.RescheduleKioskAssignments(ctx, event, startsAt, endsAt); err != nil {
+			return event, err
+		}
+
+		event.Name = form.Name
+		event.StartsAt = startsAt
+		event.EndsAt = endsAt
+		if err := model.Save(ctx, &event); err != nil {
+			return event, err
+		}
+
+		return event, nil
+	})
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.RedirectRoute("admin.events.show", "event", event.ID)
+}
+
+func Destroy(r *web.Request) *web.Response {
+	err := db.Transaction(r, func(ctx context.Context) error {
+		event, err := models.Events().LockForUpdate().FromRoute(r.WithContext(ctx), "event")
+		if err != nil {
+			return err
+		}
+
+		now := date.Now(ctx).UTC()
+		event.DeletedAt = &now
+		if err := model.Save(ctx, &event); err != nil {
+			return err
+		}
+
+		_, err = db.Exec(ctx, `
+			update kiosk_assignments set detached_at = least(expires_at, ?::timestamp)
+			where event_id = ? and detached_at is null
+		`, now, event.ID)
+		return err
+	})
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.RedirectRoute("admin.events.index")
+}

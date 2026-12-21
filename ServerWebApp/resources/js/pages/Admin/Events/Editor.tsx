@@ -1,0 +1,118 @@
+import { useForm } from '@inertiajs/react';
+import type { FormEvent } from 'react';
+import EventDateTimeField from '@/components/admin/EventDateTimeField';
+import KioskPicker from '@/components/admin/KioskPicker';
+import { FieldError, PageHeading, Panel, PanelLink, fieldClass, primaryClass } from '@/components/admin/panel';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import AdminLayout from '@/layouts/AdminLayout';
+import type { EventRecord, Kiosk } from '@/types/admin';
+
+function localInputValue(value?: string) {
+    if (!value) return '';
+    const date = new Date(value);
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+    return local.toISOString().slice(0, 16);
+}
+
+export default function EventEditor({
+    event,
+    available_kiosks,
+}: {
+    event?: EventRecord;
+    available_kiosks?: Kiosk[] | null;
+}) {
+    const form = useForm({
+        name: event?.name ?? '',
+        starts_at: localInputValue(event?.starts_at),
+        ends_at: localInputValue(event?.ends_at),
+        kiosk_ids: [] as number[],
+    });
+    const back = event ? `/admin/events/${event.id}` : '/admin/events';
+    const title = event ? 'Edit event' : 'New event';
+
+    function save(submission: FormEvent<HTMLFormElement>) {
+        submission.preventDefault();
+        const startsAt = new Date(form.data.starts_at);
+        const endsAt = new Date(form.data.ends_at);
+        const errors: Partial<Record<'starts_at' | 'ends_at', string>> = {};
+        if (!Number.isFinite(startsAt.getTime())) errors.starts_at = 'Choose a start date and time.';
+        if (!Number.isFinite(endsAt.getTime())) errors.ends_at = 'Choose an end date and time.';
+        if (Object.keys(errors).length) {
+            form.setError(errors);
+            return;
+        }
+
+        form.transform((values) => ({
+            ...values,
+            starts_at: startsAt.toISOString(),
+            ends_at: endsAt.toISOString(),
+        }));
+        if (event) form.put(back);
+        else form.post('/admin/events');
+    }
+
+    return (
+        <AdminLayout title={title}>
+            <div className="text-sm">
+                <PanelLink href={back}>{event ? 'Back to event' : 'Back to events'}</PanelLink>
+            </div>
+            <PageHeading title={title} />
+            <Panel title="Event details">
+                <form className="grid gap-5 border-t border-[var(--admin-border)] p-5 sm:p-6" onSubmit={save}>
+                    <div className="grid gap-2">
+                        <Label htmlFor="event-name">Event name</Label>
+                        <Input
+                            aria-invalid={Boolean(form.errors.name)}
+                            className={fieldClass}
+                            id="event-name"
+                            maxLength={120}
+                            name="name"
+                            onChange={(change) => form.setData('name', change.target.value)}
+                            required
+                            value={form.data.name}
+                        />
+                        <FieldError>{form.errors.name}</FieldError>
+                    </div>
+                    <div className="grid gap-4 md:grid-cols-2">
+                        <EventDateTimeField
+                            error={form.errors.starts_at}
+                            id="starts-at"
+                            label="Starts at"
+                            onChange={(value) => {
+                                form.setData('starts_at', value);
+                                form.clearErrors('starts_at');
+                            }}
+                            value={form.data.starts_at}
+                        />
+                        <EventDateTimeField
+                            error={form.errors.ends_at}
+                            id="ends-at"
+                            label="Ends at"
+                            onChange={(value) => {
+                                form.setData('ends_at', value);
+                                form.clearErrors('ends_at');
+                            }}
+                            value={form.data.ends_at}
+                        />
+                    </div>
+                    <p className="text-sm text-[var(--admin-muted)]">Dates and times use your local time zone.</p>
+                    {!event && (
+                        <KioskPicker
+                            error={form.errors.kiosk_ids}
+                            kiosks={available_kiosks ?? []}
+                            onChange={(ids) => form.setData('kiosk_ids', ids)}
+                            selected={form.data.kiosk_ids}
+                        />
+                    )}
+                    <div>
+                        <Button className={primaryClass} disabled={form.processing} size="lg" type="submit">
+                            {event ? 'Save changes' : 'Create event'}
+                        </Button>
+                    </div>
+                </form>
+            </Panel>
+        </AdminLayout>
+    );
+}

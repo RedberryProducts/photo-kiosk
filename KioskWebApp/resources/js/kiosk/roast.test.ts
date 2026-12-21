@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import { FALLBACKS } from './content';
 import { validRoast } from './draw';
-import { AVOID_LIMIT, fallbackFor, seedFor, THEMES, validPacket } from './roast';
+import { AVOID_LIMIT, fallbackFor, roastText, seedFor, THEMES, validPacket } from './roast';
 
 describe('seedFor', () => {
     it('asks for every theme once before repeating one', () => {
@@ -61,5 +61,11 @@ describe('validPacket', () => {
     it('rejects non-objects', () => {
         expect(validPacket(null)).toBe(false);
         expect(validPacket([good])).toBe(false);
+    });
+});
+
+describe('roastText', () => {
+    it('joins the lines the guest saw, in their original casing', () => {
+        expect(roastText(FALLBACKS[0])).toBe('You booked a meeting.\nAbout having fewer meetings.\nEvery Monday.');
     });
 });

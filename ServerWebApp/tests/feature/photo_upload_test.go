@@ -2,9 +2,12 @@ package feature_test
 
 import (
 	"bytes"
+	"crypto/rand"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"net/url"
+	"strconv"
 	"testing"
 	"time"
 	"uuid"
@@ -16,28 +19,30 @@ import (
 	"go.laravel.com/webtest"
 
 	"app/models"
+	"app/tests"
 )
 
 const photoUploadPath = "/api/v1/photos"
 
-func photoUploadFields(client *laraveltest.Client) url.Values {
+func photoUploadFields(client *laraveltest.Client, eventID int64) url.Values {
 	return url.Values{
-		"event_id":        {"7"},
+		"event_id":        {strconv.FormatInt(eventID, 10)},
 		"client_photo_id": {uuid.NewV4().String()},
 		"captured_at":     {client.Now().UTC().Add(-time.Hour).Format(time.RFC3339)},
 	}
 }
 
 func TestPhotoCanBeUploaded(t *testing.T) {
-	client := asKiosk(t, laraveltest.FakeDisk())
+	client, assignment := newPhotoUploader(t)
 	file := webtest.FakeImage("photo", "photo.png", 800, 600)
-	fields := photoUploadFields(client)
+	fields := photoUploadFields(client, assignment.EventID)
 
 	response := client.Upload(photoUploadPath, fields, file)
 
 	response.AssertOK().
 		AssertJSONPath("data.client_photo_id", fields.Get("client_photo_id")).
-		AssertJSONPath("data.event_id", 7).
+		AssertJSONPath("data.event_id", assignment.EventID).
+		AssertJSONPath("data.kiosk_id", assignment.KioskID).
 		AssertJSONPath("data.captured_at", fields.Get("captured_at")).
 		AssertJSONPath("data.mime_type", "image/png").
 		AssertJSONPath("data.size_bytes", len(file.Content)).
@@ -52,14 +57,14 @@ func TestPhotoCanBeUploaded(t *testing.T) {
 }
 
 func TestPhotoIsStoredOnDisk(t *testing.T) {
-	client := asKiosk(t, laraveltest.FakeDisk())
+	client, assignment := newPhotoUploader(t)
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, image.NewGray(image.Rect(0, 0, 64, 48)), nil); err != nil {
 		t.Fatal(err)
 	}
 	file := webtest.File{Field: "photo", Name: "photo.jpg", Content: buf.Bytes()}
 
-	client.Upload(photoUploadPath, photoUploadFields(client), file).
+	client.Upload(photoUploadPath, photoUploadFields(client, assignment.EventID), file).
 		AssertOK().AssertJSONPath("data.mime_type", "image/jpeg")
 
 	photo := onlyPhoto(t, client)
@@ -67,8 +72,8 @@ func TestPhotoIsStoredOnDisk(t *testing.T) {
 }
 
 func TestDuplicatePhotoUploadReturnsExistingPhoto(t *testing.T) {
-	client := asKiosk(t, laraveltest.FakeDisk())
-	fields := photoUploadFields(client)
+	client, assignment := newPhotoUploader(t)
+	fields := photoUploadFields(client, assignment.EventID)
 	file := webtest.FakeImage("photo", "photo.png", 64, 48)
 	client.Upload(photoUploadPath, fields, file).AssertOK()
 	original := onlyPhoto(t, client)
@@ -84,19 +89,18 @@ func TestDuplicatePhotoUploadReturnsExistingPhoto(t *testing.T) {
 }
 
 func TestPhotoIsDeletedWhenDatabaseInsertFails(t *testing.T) {
-	client := asKiosk(t, laraveltest.FakeDisk())
+	client, assignment := newPhotoUploader(t)
 	original := webtest.FakeImage("photo", "original.png", 64, 48)
-	client.Upload(photoUploadPath, photoUploadFields(client), original).AssertOK()
+	client.Upload(photoUploadPath, photoUploadFields(client, assignment.EventID), original).AssertOK()
 	stored := onlyPhoto(t, client)
 
 	// Reject the second INSERT inside this test's transaction, after the file is stored.
-	_, err := db.Exec(client.Context(), "ALTER TABLE photos ADD CONSTRAINT reject_test_event CHECK (event_id <> 8)")
+	file := webtest.FakeImage("photo", "new.png", 32, 32)
+	_, err := db.Exec(client.Context(), fmt.Sprintf("ALTER TABLE photos ADD CONSTRAINT reject_test_photo CHECK (size_bytes <> %d)", len(file.Content)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	fields := photoUploadFields(client)
-	fields.Set("event_id", "8")
-	file := webtest.FakeImage("photo", "new.png", 32, 32)
+	fields := photoUploadFields(client, assignment.EventID)
 
 	response := client.Upload(photoUploadPath, fields, file)
 
@@ -105,6 +109,29 @@ func TestPhotoIsDeletedWhenDatabaseInsertFails(t *testing.T) {
 		t.Fatalf("expected the database constraint error, got %v", response.Cause)
 	}
 	assertOnlyPhotoFile(t, client, stored.StoragePath, original.Content)
+}
+
+func newPhotoUploader(t *testing.T, with ...laraveltest.Option) (*laraveltest.Client, models.KioskAssignment) {
+	t.Helper()
+	client := tests.New(t, append([]laraveltest.Option{laraveltest.FakeDisk()}, with...)...)
+	now := client.Now().UTC()
+	token := rand.Text()
+	kiosk := models.Kiosk{Name: "Test kiosk", TokenHash: models.HashKioskToken(token)}
+	event := models.Event{Name: "Test event", Slug: "test-event", StartsAt: now.Add(-48 * time.Hour), EndsAt: now.Add(time.Hour)}
+	if err := model.Create(client.Context(), &kiosk); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Create(client.Context(), &event); err != nil {
+		t.Fatal(err)
+	}
+	assignment := models.KioskAssignment{
+		KioskID: kiosk.ID, EventID: event.ID, AssignedAt: event.StartsAt, ExpiresAt: event.EndsAt,
+	}
+	if err := model.Create(client.Context(), &assignment); err != nil {
+		t.Fatal(err)
+	}
+
+	return client.WithHeader("Authorization", "Bearer "+token), assignment
 }
 
 func onlyPhoto(t *testing.T, client *laraveltest.Client) models.Photo {

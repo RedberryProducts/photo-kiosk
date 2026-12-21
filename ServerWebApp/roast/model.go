@@ -19,11 +19,12 @@ const (
 
 var ErrNotConfigured = errors.New("roast: AI_API_KEY is not set")
 
-// Config picks the AI that writes roasts. An empty Model uses the provider's fast default.
+// Config picks the AI that writes roasts. An empty Model or Reasoning uses the provider's fast default.
 type Config struct {
-	Provider Provider
-	APIKey   string
-	Model    string
+	Provider  Provider
+	APIKey    string
+	Model     string
+	Reasoning string
 }
 
 func ParseProvider(value string) (Provider, error) {
@@ -45,11 +46,16 @@ func model(cfg Config) (provider.LanguageModel, map[string]any) {
 		return unconfigured{id}, nil
 	}
 
-	if cfg.Provider == OpenAI {
-		return openai.Chat(id, openai.WithAPIKey(cfg.APIKey)), map[string]any{"reasoning_effort": "low"}
+	reasoning := cfg.Reasoning
+	if reasoning == "" {
+		reasoning = defaultReasoning(cfg.Provider)
 	}
 
-	return google.Chat(id, google.WithAPIKey(cfg.APIKey)), map[string]any{"google": geminiOptions()}
+	if cfg.Provider == OpenAI {
+		return openai.Chat(id, openai.WithAPIKey(cfg.APIKey)), map[string]any{"reasoning_effort": reasoning}
+	}
+
+	return google.Chat(id, google.WithAPIKey(cfg.APIKey)), map[string]any{"google": geminiOptions(reasoning)}
 }
 
 func defaultModel(p Provider) string {
@@ -61,7 +67,15 @@ func defaultModel(p Provider) string {
 }
 
 // GoAI turns Gemini 3 thinking up to "high" by default; even "low" sometimes stalls past the booth's six-second budget...
-func geminiOptions() map[string]any {
+func defaultReasoning(p Provider) string {
+	if p == OpenAI {
+		return "low"
+	}
+
+	return "minimal"
+}
+
+func geminiOptions(thinking string) map[string]any {
 	categories := []string{
 		"HARM_CATEGORY_HARASSMENT",
 		"HARM_CATEGORY_HATE_SPEECH",
@@ -75,7 +89,7 @@ func geminiOptions() map[string]any {
 	}
 
 	return map[string]any{
-		"thinkingConfig": map[string]any{"thinkingLevel": "minimal"},
+		"thinkingConfig": map[string]any{"thinkingLevel": thinking},
 		"safetySettings": safety,
 	}
 }

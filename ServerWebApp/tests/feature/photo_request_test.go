@@ -1,20 +1,32 @@
 package feature_test
 
 import (
+	"net/http"
 	"net/url"
 	"testing"
 	"time"
 
-	"go.laravel.com/laraveltest"
 	"go.laravel.com/storage"
 	"go.laravel.com/webtest"
 )
 
+func TestPhotoUploadRejectsRequestsOverItsMultipartLimits(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	fields := photoUploadFields(client, assignment.EventID)
+	photo := webtest.FakeImage("photo", "photo.png", 64, 48)
+	extra := webtest.FakeImage("extra", "extra.png", 64, 48)
+
+	client.Upload(photoUploadPath, fields, photo, extra).AssertStatus(http.StatusRequestEntityTooLarge)
+	client.Upload(photoUploadPath, fields, webtest.FakeFile("photo", "oversized.png", 11*1024)).
+		AssertStatus(http.StatusRequestEntityTooLarge)
+	client.AssertDatabaseEmpty("photos")
+}
+
 func TestOfflinePhotoKeepsOriginalCaptureTime(t *testing.T) {
-	client := asKiosk(t, laraveltest.FakeDisk())
+	client, assignment := newPhotoUploader(t)
 	client.FreezeSecond()
 	capturedAt := client.Now().Add(-24 * time.Hour)
-	fields := photoUploadFields(client)
+	fields := photoUploadFields(client, assignment.EventID)
 	fields.Set("captured_at", capturedAt.In(time.FixedZone("GET", 4*60*60)).Format(time.RFC3339))
 	file := webtest.FakeImage("photo", "offline.png", 64, 48)
 
@@ -27,8 +39,8 @@ func TestOfflinePhotoKeepsOriginalCaptureTime(t *testing.T) {
 }
 
 func TestPhotoUploadRejectsFutureCaptureTime(t *testing.T) {
-	client := asKiosk(t, laraveltest.FakeDisk())
-	fields := photoUploadFields(client)
+	client, assignment := newPhotoUploader(t)
+	fields := photoUploadFields(client, assignment.EventID)
 	fields.Set("captured_at", client.Now().Add(2*time.Minute).Format(time.RFC3339))
 	file := webtest.FakeImage("photo", "future.png", 64, 48)
 
@@ -39,8 +51,8 @@ func TestPhotoUploadRejectsFutureCaptureTime(t *testing.T) {
 }
 
 func TestPhotoUploadValidation(t *testing.T) {
-	client := asKiosk(t, laraveltest.FakeDisk())
-	fields := photoUploadFields(client)
+	client, assignment := newPhotoUploader(t)
+	fields := photoUploadFields(client, assignment.EventID)
 	png := webtest.FakeImage("photo", "photo.png", 64, 48)
 
 	client.Upload(photoUploadPath, nil).

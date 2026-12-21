@@ -9,5 +9,7 @@ var All = []db.Migration{
 	{Name: "2026_12_16_090649_create_photos_table", Run: createPhotosTable},
 	{Name: "2026_12_17_000000_add_is_admin_to_users_table", Run: addIsAdminToUsersTable},
 	{Name: "2026_12_17_000001_make_user_emails_case_insensitively_unique", Run: makeUserEmailsCaseInsensitivelyUnique},
-	{Name: "2026_12_17_000000_create_kiosks_table", Run: createKiosksTable},
+	{Name: "2026_12_17_000000_create_kiosks_table", Run: createKiosksTableIfMissing},
+	{Name: "2026_12_18_000000_create_kiosks_and_events", Run: createKiosksAndEvents},
+	{Name: "2026_12_18_100000_add_photo_sessions", Run: addPhotoSessions},
 }
