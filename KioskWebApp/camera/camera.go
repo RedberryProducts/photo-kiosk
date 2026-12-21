@@ -155,7 +155,7 @@ func (c *Camera) shoot(ctx context.Context, deadline time.Time) ([]byte, error) 
 		if err != nil {
 			return nil, fmt.Errorf("camera: %w", err)
 		}
-		if isJPEG(res.Output) {
+		if res.Successful() && isJPEG(res.Output) {
 			return []byte(res.Output), nil
 		}
 		claimErr = failure(res)
