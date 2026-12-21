@@ -147,3 +147,20 @@ func (c *Client) CompleteSession(ctx context.Context, session uuid.UUID, roast s
 
 	return done.SessionGalleryURL, nil
 }
+
+// ReportPrint tells the server a receipt was printed for the session. The server counts each session
+// once, so the booth may repeat a report whose answer it never saw.
+func (c *Client) ReportPrint(ctx context.Context, session uuid.UUID) error {
+	api, err := c.api(requestTimeout)
+	if err != nil {
+		return err
+	}
+
+	_, err = api.URLParameters("session", session.String()).
+		Post(ctx, c.url+"/api/v1/photo-sessions/{session}/print")
+	if err != nil {
+		return fmt.Errorf("cloud: reporting a print: %w", err)
+	}
+
+	return nil
+}

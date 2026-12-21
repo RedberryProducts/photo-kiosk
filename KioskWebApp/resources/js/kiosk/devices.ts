@@ -1,10 +1,12 @@
 import type { RoastPacket } from './content';
 import { BUDGET } from './content';
 import type { Seed } from './roast';
+import type { PrintOutbox } from './printOutbox';
 import { printReceipt } from './receiptPrinter';
 import { requestRoast, roastText } from './roast';
 
 export interface Delivery {
+    sessionId: string;
     a: Blob;
     b: Blob;
     packet: RoastPacket;
@@ -26,6 +28,8 @@ export interface Devices {
     deliver(delivery: Delivery, signal: AbortSignal): Promise<string>;
     roast(seed: Seed, signal: AbortSignal): Promise<RoastPacket | null>;
     print(receipt: Receipt): PrintJob;
+    /** Called once the printer has finished the receipt for this session. */
+    printed(sessionId: string): void;
 }
 
 export interface Simulation {
@@ -44,9 +48,9 @@ const wait = (ms: number, signal?: AbortSignal) =>
         });
     });
 
-export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSignal): Promise<string> {
+export async function deliverSession({ sessionId, a, b, packet }: Delivery, signal: AbortSignal): Promise<string> {
     const form = new FormData();
-    form.append('session_id', crypto.randomUUID());
+    form.append('session_id', sessionId);
     form.append('photo_a', a, 'a.jpg');
     form.append('photo_b', b, 'b.jpg');
     form.append('roast', roastText(packet));
@@ -62,7 +66,12 @@ export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSi
     return url;
 }
 
-export function simulatedDevices(sim: Simulation, liveGallery = false, livePrinter = false): Devices {
+export function simulatedDevices(
+    sim: Simulation,
+    liveGallery = false,
+    livePrinter = false,
+    printReports?: PrintOutbox,
+): Devices {
     return {
         get sensorAvailable() {
             return sim.sensorAvailable;
@@ -89,6 +98,16 @@ export function simulatedDevices(sim: Simulation, liveGallery = false, livePrint
                   })
                 : wait(700);
             return { accepted, delivered: accepted.then(() => wait(3500)) };
+        },
+        // Only a real gallery session exists on the server; demo links and the flow page have nothing to count.
+        printed(sessionId) {
+            if (!liveGallery || !livePrinter) return;
+            try {
+                printReports?.add(sessionId);
+            } catch (error) {
+                // Full or disabled storage must never leave the guest stuck on the print screen.
+                console.error(error);
+            }
         },
     };
 }

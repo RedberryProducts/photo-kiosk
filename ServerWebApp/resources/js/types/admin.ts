@@ -2,6 +2,15 @@ export interface Kiosk {
     id: number;
     name: string;
     created_at: string;
+    print_limit: number | null;
+    print_warn_at: number;
+    sms_phones: string[];
+    printed_count: number;
+}
+
+/** Mirrors `Kiosk.PaperLow` in the Go models: the printed count has reached the warning point. */
+export function paperLow(kiosk: Kiosk): boolean {
+    return kiosk.print_limit !== null && kiosk.printed_count >= kiosk.print_limit - kiosk.print_warn_at;
 }
 
 export interface AdminUser {

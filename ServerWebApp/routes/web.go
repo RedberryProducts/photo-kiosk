@@ -5,6 +5,7 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -16,7 +17,9 @@ import (
 	"app/handlers/events"
 	"app/handlers/kioskassignments"
 	"app/handlers/kioskreboots"
+	"app/handlers/kioskrefills"
 	"app/handlers/kiosks"
+	"app/handlers/kiosktexts"
 	"app/handlers/sessiongallery"
 	"app/handlers/welcome"
 )
@@ -38,7 +41,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 			route.Delete("/users/{user}", adminusers.Destroy).Where("user", routing.Number)
 			route.Get("/kiosks", kiosks.Index).Name("admin.kiosks.index")
 			route.Post("/kiosks", kiosks.Store).Name("admin.kiosks.store")
+			route.Put("/kiosks/{kiosk}", kiosks.Update).Where("kiosk", routing.Number)
 			route.Post("/kiosks/{kiosk}/reboot", kioskreboots.Store).Where("kiosk", routing.Number)
+			route.Post("/kiosks/{kiosk}/refill", kioskrefills.Store).Where("kiosk", routing.Number)
+			route.Get("/kiosks/{kiosk}/test-sms", kiosktexts.Show).Where("kiosk", routing.Number).
+				Middleware(middleware.ThrottlePerMinute(3).WithBucket("test-sms"))
 			route.Get("/events", adminevents.Index).Name("admin.events.index")
 			route.Get("/events/create", adminevents.Create)
 			route.Post("/events", adminevents.Store)
