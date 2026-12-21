@@ -10,6 +10,7 @@ export const NORMAL_SIMULATION: Simulation = {
 export interface KioskQuery {
     simulation: Simulation;
     liveCamera: boolean;
+    liveGallery: boolean;
     developer: boolean;
 }
 
@@ -22,6 +23,7 @@ export function readKioskQuery(search: string): KioskQuery {
             printerOnline: params.get('printer') !== 'off',
         },
         liveCamera: params.get('camera') !== 'demo',
+        liveGallery: params.get('gallery') !== 'demo',
         developer: params.has('dev'),
     };
 }

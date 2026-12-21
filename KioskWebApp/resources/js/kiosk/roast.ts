@@ -65,3 +65,8 @@ export async function requestRoast(seed: Seed, signal: AbortSignal): Promise<Roa
     const packet: unknown = await response.json();
     return validPacket(packet) ? packet : null;
 }
+
+// The caption the guest saw on screen, kept with their photos in the gallery.
+export function roastText(packet: RoastPacket): string {
+    return [packet.setup, packet.beat, packet.punchline].join('\n');
+}

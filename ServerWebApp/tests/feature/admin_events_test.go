@@ -127,7 +127,7 @@ func TestEditingDetachingAndDeletingAnEventUpdatesKioskAccess(t *testing.T) {
 	admin := client.Create(factories.User, func(user *models.User) { user.IsAdmin = true })
 	panel := inertiaAdmin(t, client.ActingAs(&admin))
 	kiosk := models.Kiosk{Name: "Reception", TokenHash: models.HashKioskToken("reception-key")}
-	event := models.Event{Name: "Meetup", StartsAt: now, EndsAt: now.Add(48 * time.Hour)}
+	event := models.Event{Name: "Meetup", Slug: "meetup", StartsAt: now, EndsAt: now.Add(48 * time.Hour)}
 	if err := model.Create(client.Context(), &kiosk); err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestEventAssignmentsRequireTimeToUpload(t *testing.T) {
 	client.AssertDatabaseEmpty("events")
 	client.AssertDatabaseEmpty("kiosk_assignments")
 
-	event := models.Event{Name: "Winter party", StartsAt: startsAt, EndsAt: endsAt}
+	event := models.Event{Name: "Winter party", Slug: "winter-party", StartsAt: startsAt, EndsAt: endsAt}
 	if err := model.Create(client.Context(), &event); err != nil {
 		t.Fatal(err)
 	}
@@ -213,4 +213,63 @@ func inertiaAdmin(t *testing.T, browser *laraveltest.Client) *laraveltest.Client
 		t.Fatal("could not read the dashboard's Inertia asset version")
 	}
 	return browser.WithHeader("X-Inertia", "true").WithHeader("X-Inertia-Version", version[1])
+}
+
+func TestEventGetsSlugFromName(t *testing.T) {
+	client := tests.New(t)
+	panel := adminPanel(t, client)
+
+	event := storeEvent(t, client, panel, "Company Party")
+
+	if event.Slug != "company-party" {
+		t.Errorf("expected slug company-party, got %q", event.Slug)
+	}
+}
+
+func TestEventSlugIsUniqueAndStable(t *testing.T) {
+	client := tests.New(t)
+	panel := adminPanel(t, client)
+	first := storeEvent(t, client, panel, "Company Party")
+	second := storeEvent(t, client, panel, "Company Party")
+	if second.Slug != "company-party-2" {
+		t.Errorf("expected slug company-party-2, got %q", second.Slug)
+	}
+
+	eventURL := fmt.Sprintf("/admin/events/%d", first.ID)
+	panel.PutJSON(eventURL, map[string]any{
+		"name": "Renamed party", "starts_at": first.StartsAt, "ends_at": first.EndsAt,
+	}).AssertRedirect(eventURL).AssertProp("event.name", "Renamed party")
+	client.AssertDatabaseHas("events", db.Values{"id": first.ID, "slug": "company-party"})
+}
+
+func TestEventWithNonLatinNameGetsFallbackSlug(t *testing.T) {
+	client := tests.New(t)
+	panel := adminPanel(t, client)
+
+	event := storeEvent(t, client, panel, "წვეულება")
+
+	if !regexp.MustCompile(`^[a-z0-9-]+$`).MatchString(event.Slug) {
+		t.Errorf("expected an ASCII slug, got %q", event.Slug)
+	}
+}
+
+func adminPanel(t *testing.T, client *laraveltest.Client) *laraveltest.Client {
+	t.Helper()
+	admin := client.Create(factories.User, func(user *models.User) { user.IsAdmin = true })
+	return inertiaAdmin(t, client.ActingAs(&admin))
+}
+
+func storeEvent(t *testing.T, client *laraveltest.Client, panel *laraveltest.Client, name string) models.Event {
+	t.Helper()
+	now := client.Now().UTC().Truncate(time.Second)
+	var id int64
+	panel.PostJSON("/admin/events", map[string]any{
+		"name": name, "starts_at": now.Add(time.Hour), "ends_at": now.Add(2 * time.Hour),
+	}).AssertInertia("Admin/Events/Show").
+		AssertJSONPathWhere("props.event.id", func(value int64) bool { id = value; return id > 0 })
+	event, err := model.Find[models.Event](client.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return event
 }
