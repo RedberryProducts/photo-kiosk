@@ -20,11 +20,13 @@ const (
 	LiveRetry     = 500 * time.Millisecond
 	liveStop      = 2 * time.Second
 	LiveIdle      = 5 * time.Second
+	minShot       = time.Second
 )
 
 var (
 	ErrNoFocus = errors.New("camera: the camera couldn't focus or is busy")
 	ErrNoJPEG  = errors.New("camera: the camera didn't send a JPEG")
+	ErrNoTime  = errors.New("camera: no time left to take the shot")
 )
 
 type Camera struct {
@@ -39,8 +41,9 @@ type Camera struct {
 }
 
 type shot struct {
-	ctx   context.Context
-	reply chan shotResult
+	ctx      context.Context
+	deadline time.Time
+	reply    chan shotResult
 }
 
 type shotResult struct {
@@ -59,11 +62,14 @@ func New(command string) *Camera {
 
 func (c *Camera) Shoot(ctx context.Context) ([]byte, error) {
 	c.run(ctx)
-	req := shot{ctx: ctx, reply: make(chan shotResult, 1)}
+	deadline := time.Now().Add(ShotTimeout)
+	req := shot{ctx: ctx, deadline: deadline, reply: make(chan shotResult, 1)}
 	select {
 	case c.shots <- req:
 	case <-ctx.Done():
 		return nil, ctx.Err()
+	case <-time.After(time.Until(deadline)):
+		return nil, ErrNoTime
 	}
 
 	res := <-req.reply
@@ -110,7 +116,7 @@ func (c *Camera) loop(ctx context.Context) {
 		select {
 		case req := <-c.shots:
 			live = live.stop()
-			photo, err := c.shoot(req.ctx)
+			photo, err := c.shoot(req.ctx, req.deadline)
 			req.reply <- shotResult{photo, err}
 		case <-ended:
 			live.finish(ctx)
@@ -126,14 +132,18 @@ func (c *Camera) loop(ctx context.Context) {
 	}
 }
 
-func (c *Camera) shoot(ctx context.Context) ([]byte, error) {
+func (c *Camera) shoot(ctx context.Context, deadline time.Time) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	ctx = context.WithoutCancel(ctx)
 
 	for attempt := 1; ; attempt++ {
-		res, err := process.Timeout(ShotTimeout).Run(ctx, c.Command,
+		left := time.Until(deadline)
+		if left < minShot {
+			return nil, ErrNoTime
+		}
+		res, err := process.Timeout(left).Run(ctx, c.Command,
 			"--set-config-value", "imageformat=S2",
 			"--capture-image-and-download", "--stdout",
 		)

@@ -84,6 +84,31 @@ func TestTheLiveViewStopsWithoutWatchers(t *testing.T) {
 	}
 }
 
+func TestRetriesShareTheShotsTimeLimit(t *testing.T) {
+	client := tests.New(t)
+	processes := processtest.New(client).
+		Respond(shotCommand, processtest.NewSequence(
+			processtest.Result{ErrorOutput: "*** Error (-53: 'Could not claim the USB device') ***", ExitCode: 1},
+			processtest.Result{Output: photo},
+		)).
+		Respond("killall *", processtest.Result{}).
+		PreventStrayProcesses()
+
+	if _, err := camera.New("gphoto2").Shoot(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	var limits []time.Duration
+	for _, cmd := range processes.Ran() {
+		if cmd.String() == shotCommand {
+			limits = append(limits, cmd.Timeout)
+		}
+	}
+	if len(limits) != 2 || limits[0] > camera.ShotTimeout || limits[1] >= limits[0] {
+		t.Fatalf("the attempts got time limits %v, not one shared %v", limits, camera.ShotTimeout)
+	}
+}
+
 func TestFramesSplitAcrossWrites(t *testing.T) {
 	stream := []byte("noise" + frameA + frameB)
 	var frames [][]byte
