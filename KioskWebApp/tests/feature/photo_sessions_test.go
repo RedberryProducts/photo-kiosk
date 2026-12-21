@@ -147,3 +147,26 @@ func TestTheBoothGetsNoLinkWithoutAServerConfigured(t *testing.T) {
 		AssertStatus(http.StatusServiceUnavailable)
 	server.AssertNothingSent()
 }
+
+func TestTheRelayRejectsAPhotoTheServerWouldRefuse(t *testing.T) {
+	client := connected(t)
+	server := photoServer(client, assigned)
+	oversized := webtest.FakeImage("photo_b", "b.png", 8, 8)
+	oversized.Content = append(oversized.Content, make([]byte, 10<<20)...)
+
+	client.Upload("/api/photo-sessions", deliverPhotos("roast"), photos()[0], oversized).
+		AssertUnprocessable().AssertInvalid("photo_b")
+
+	server.AssertNothingSent()
+}
+
+func TestTheRelayThrottlesDeliveries(t *testing.T) {
+	client := connected(t)
+	photoServer(client, assigned)
+
+	for range 10 {
+		client.Upload("/api/photo-sessions", deliverPhotos("roast"), photos()...).AssertOK()
+	}
+
+	client.Upload("/api/photo-sessions", deliverPhotos("roast"), photos()...).AssertStatus(http.StatusTooManyRequests)
+}

@@ -17,6 +17,9 @@ import (
 	"app/services"
 )
 
+// The server refuses larger photos, so the relay rejects them before it starts a session there.
+const maxPhotoKilobytes = 10 * 1024
+
 type StoreSession struct {
 	SessionID uuid.UUID   `json:"session_id"`
 	PhotoA    *web.Upload `json:"photo_a"`
@@ -27,8 +30,8 @@ type StoreSession struct {
 func (f *StoreSession) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.SessionID, rule.Required),
-		rule.Field(&f.PhotoA, rule.Required, rule.Mimes("image/jpeg", "image/png")),
-		rule.Field(&f.PhotoB, rule.Required, rule.Mimes("image/jpeg", "image/png")),
+		rule.Field(&f.PhotoA, rule.Required, rule.Max(maxPhotoKilobytes), rule.Mimes("image/jpeg", "image/png")),
+		rule.Field(&f.PhotoB, rule.Required, rule.Max(maxPhotoKilobytes), rule.Mimes("image/jpeg", "image/png")),
 	)
 }
 

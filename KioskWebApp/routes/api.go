@@ -16,7 +16,8 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Post("/roasts", roasts.Store).
 		Middleware(middleware.ThrottlePerMinute(10).WithBucket("roasts").Globally())
 	route.Post("/photo-sessions", photosessions.Store).
-		Limits(web.Limits{Files: 2, Uploads: 21 << 20})
+		Limits(web.Limits{Files: 2, Uploads: 21 << 20}).
+		Middleware(middleware.ThrottlePerMinute(10).WithBucket("photo-sessions").Globally())
 }
 
 func version(*web.Request) *web.Response {
