@@ -1,0 +1,55 @@
+import { toBlob } from 'html-to-image';
+import { createElement } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+
+import { DamageReceipt, RECEIPT_WIDTH } from '@/components/receipt/DamageReceipt';
+
+import type { Receipt } from './devices';
+
+// Placeholder until the kiosk knows which event it serves.
+const VENUE = 'Zeche';
+const NUMBER_KEY = 'kiosk:receipt-number';
+
+function nextNumber() {
+    const number = (Number(localStorage.getItem(NUMBER_KEY)) || 0) + 1;
+    localStorage.setItem(NUMBER_KEY, String(number));
+    return number;
+}
+
+async function loaded(node: HTMLElement) {
+    await document.fonts.ready;
+    await Promise.all([...node.querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
+}
+
+// html-to-image needs the receipt in the DOM, so it is drawn off-screen and removed after.
+async function render(receipt: Receipt): Promise<Blob> {
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:-10000px;top:0;pointer-events:none';
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+        const details = { ...receipt, venue: VENUE, number: nextNumber(), date: new Date() };
+        flushSync(() => root.render(createElement(DamageReceipt, { details })));
+        const node = host.firstElementChild as HTMLElement;
+        await loaded(node);
+        // One CSS pixel is one printer dot, so the image must not be scaled up on high-density screens.
+        const image = await toBlob(node, { pixelRatio: 1, width: RECEIPT_WIDTH, backgroundColor: '#ffffff' });
+        if (!image) throw new Error('The receipt could not be drawn.');
+        return image;
+    } finally {
+        root.unmount();
+        host.remove();
+    }
+}
+
+export async function printReceipt(receipt: Receipt): Promise<void> {
+    const form = new FormData();
+    form.append('receipt', await render(receipt), 'receipt.png');
+    const response = await fetch('/api/printed-receipts', {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: form,
+    });
+    if (!response.ok) throw new Error(`Printing failed with ${response.status}`);
+}

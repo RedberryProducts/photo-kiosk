@@ -1,0 +1,58 @@
+package printedreceipts
+
+import (
+	"errors"
+	"image/png"
+	"log/slog"
+	"net/http"
+
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+	"go.laravel.com/web"
+
+	"app/printer"
+	"app/services"
+)
+
+type StoreReceipt struct {
+	Receipt *web.Upload `json:"receipt"`
+}
+
+func (f *StoreReceipt) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Receipt, rule.Required, rule.Max(5*1024), rule.Mimes("image/png")),
+	)
+}
+
+func Store(r *web.Request) *web.Response {
+	form, err := r.Validate[StoreReceipt]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	file, err := form.Receipt.Open()
+	if err != nil {
+		return web.Fail(err)
+	}
+	defer file.Close()
+
+	img, err := png.Decode(file)
+	if err != nil {
+		return message("The receipt image can't be read.", http.StatusUnprocessableEntity)
+	}
+
+	if err := services.From(r).Printer.Print(img); err != nil {
+		if errors.Is(err, printer.ErrTooWide) {
+			return message("The receipt is wider than the paper.", http.StatusUnprocessableEntity)
+		}
+		slog.WarnContext(r, "The receipt didn't print.", "error", err)
+
+		return message("The printer isn't reachable.", http.StatusServiceUnavailable)
+	}
+
+	return web.JSON(map[string]string{"message": "Printed."})
+}
+
+func message(text string, status int) *web.Response {
+	return web.JSON(map[string]string{"message": text}).WithStatus(status)
+}

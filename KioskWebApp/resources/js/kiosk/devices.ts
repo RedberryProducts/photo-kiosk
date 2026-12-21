@@ -1,6 +1,6 @@
 import type { RoastPacket } from './content';
 import type { Seed } from './roast';
-import { showPrintedReceipt } from './printedReceipt';
+import { printReceipt } from './receiptPrinter';
 import { requestRoast, roastText } from './roast';
 
 export interface Delivery {
@@ -61,7 +61,7 @@ export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSi
     return url;
 }
 
-export function simulatedDevices(sim: Simulation, liveGallery = false): Devices {
+export function simulatedDevices(sim: Simulation, liveGallery = false, livePrinter = false): Devices {
     return {
         get sensorAvailable() {
             return sim.sensorAvailable;
@@ -79,8 +79,13 @@ export function simulatedDevices(sim: Simulation, liveGallery = false): Devices 
                 const never = new Promise<void>(() => {});
                 return { accepted: never, delivered: never };
             }
-            showPrintedReceipt(receipt);
-            const accepted = wait(700);
+            // A failed print never resolves, so the booth shows the printer-offline screen after its ack budget.
+            const accepted = livePrinter
+                ? printReceipt(receipt).catch((error: unknown) => {
+                      console.error(error);
+                      return new Promise<void>(() => {});
+                  })
+                : wait(700);
             return { accepted, delivered: accepted.then(() => wait(3500)) };
         },
     };

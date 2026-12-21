@@ -41,7 +41,7 @@ export const COPY = {
 
 export const RECEIPT_COPY = {
     title: ['WRECKING', 'BALL'],
-    band: '2026 DAMAGE REPORT',
+    band: 'DAMAGE REPORT',
     assessment: 'EXPERT ASSESSMENT',
     breakdown: 'DAMAGE BREAKDOWN',
     broken: 'BROKEN',

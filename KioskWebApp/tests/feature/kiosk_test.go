@@ -17,15 +17,3 @@ func TestTheKioskFlowPreviewRenders(t *testing.T) {
 
 	client.Get("/flow").AssertOK().AssertInertia("KioskFlow")
 }
-
-func TestTheReceiptPreviewRenders(t *testing.T) {
-	client := tests.New(t)
-
-	client.Get("/receipt").AssertOK().AssertInertia("ReceiptPreview")
-}
-
-func TestThePrintedReceiptPageRenders(t *testing.T) {
-	client := tests.New(t)
-
-	client.Get("/receipt/print").AssertOK().AssertInertia("PrintedReceipt")
-}

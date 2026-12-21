@@ -15,9 +15,11 @@ export interface ReceiptDetails extends Receipt {
 
 const two = (n: number) => String(n).padStart(2, '0');
 const shortDate = (d: Date) => `${two(d.getDate())}.${two(d.getMonth() + 1)}.${two(d.getFullYear() % 100)}`;
+const time = (d: Date) => `${two(d.getHours())}:${two(d.getMinutes())}`;
 const longDate = (d: Date) => `${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}`;
 
-const MONO = { fontFamily: '"Courier New", Courier, ui-monospace, monospace' };
+// Bold mono: regular Courier strokes are one dot wide and break up on thermal paper.
+const MONO = { fontFamily: '"Courier New", Courier, ui-monospace, monospace', fontWeight: 700 };
 const DISPLAY = { fontFamily: '"Soulcraft Tight", Soulcraft, sans-serif' };
 
 function Rule() {
@@ -25,12 +27,12 @@ function Rule() {
 }
 
 function Heading({ children }: { children: React.ReactNode }) {
-    return <h2 className="mb-1.5 text-[23px] leading-tight font-extrabold tracking-tight">{children}</h2>;
+    return <h2 className="mb-1.5 text-[25px] leading-tight font-extrabold tracking-tight">{children}</h2>;
 }
 
 function Body({ children }: { children: React.ReactNode }) {
     return (
-        <p className="text-[21px] leading-[1.15] whitespace-pre-line" style={MONO}>
+        <p className="text-[24px] leading-[1.2] whitespace-pre-line" style={MONO}>
             {children}
         </p>
     );
@@ -47,7 +49,7 @@ function Section({ title, text }: { title: string; text: string }) {
 
 function LineItem({ label, value }: { label: string; value: number }) {
     return (
-        <div className="flex text-[21px] leading-[1.25] whitespace-nowrap" style={MONO}>
+        <div className="flex text-[23px] leading-[1.3] whitespace-nowrap" style={MONO}>
             <span>{label}&nbsp;</span>
             <span className="min-w-0 flex-1 overflow-hidden">{'.'.repeat(60)}</span>
             <span className="w-[4ch] text-right">{value}%</span>
@@ -97,14 +99,16 @@ export function DamageReceipt({ details }: { details: ReceiptDetails }) {
                 />
             </header>
             <div className="relative bg-black py-2 text-center text-[33px] leading-none text-white" style={DISPLAY}>
-                <span style={{ fontFamily: 'Soulcraft, sans-serif' }}>{RECEIPT_COPY.band}</span>
+                <span style={{ fontFamily: 'Soulcraft, sans-serif' }}>
+                    {RECEIPT_COPY.band} #{String(number).padStart(4, '0')}
+                </span>
             </div>
 
-            <div className="mt-4 flex text-[20px]" style={MONO}>
+            <div className="mt-4 flex text-[22px]" style={MONO}>
                 <span>
-                    {venue.toUpperCase()}&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;{shortDate(date)}
+                    {venue.toUpperCase()} / {shortDate(date)}
                 </span>
-                <span className="ml-auto">#{String(number).padStart(4, '0')}</span>
+                <span className="ml-auto">{time(date)}</span>
             </div>
             <Rule />
 
@@ -121,7 +125,7 @@ export function DamageReceipt({ details }: { details: ReceiptDetails }) {
             <div className="mt-4 h-[22px] border-2 border-black">
                 <div className="h-full bg-black" style={{ width: `${broken}%` }} />
             </div>
-            <p className="mt-4 text-[20px]" style={MONO}>
+            <p className="mt-4 text-[22px]" style={MONO}>
                 {100 - broken}% {RECEIPT_COPY.intact}
             </p>
             <Rule />
@@ -136,12 +140,12 @@ export function DamageReceipt({ details }: { details: ReceiptDetails }) {
             <div className="my-5">
                 <QrCode url={url} size={220} />
             </div>
-            <p className="text-center text-[20px]" style={MONO}>
+            <p className="text-center text-[22px]" style={MONO}>
                 {RECEIPT_COPY.both}
             </p>
             <Rule />
 
-            <p className="text-center text-[20px]" style={MONO}>
+            <p className="text-center text-[22px]" style={MONO}>
                 {RECEIPT_COPY.brand}&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;{longDate(date)}
             </p>
             <p className="mt-4 text-center text-[25px] leading-snug font-bold tracking-tight">
