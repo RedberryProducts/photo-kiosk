@@ -1,5 +1,6 @@
 import type { RoastPacket } from './content';
 import type { Seed } from './roast';
+import { showPrintedReceipt } from './printedReceipt';
 import { requestRoast } from './roast';
 
 export interface Delivery {
@@ -55,11 +56,12 @@ export function simulatedDevices(sim: Simulation): Devices {
             return `${location.origin}/gallery/demo-${Math.random().toString(36).slice(2, 10)}`;
         },
         roast: requestRoast,
-        print() {
+        print(receipt) {
             if (!sim.printerOnline) {
                 const never = new Promise<void>(() => {});
                 return { accepted: never, delivered: never };
             }
+            showPrintedReceipt(receipt);
             const accepted = wait(700);
             return { accepted, delivered: accepted.then(() => wait(3500)) };
         },
