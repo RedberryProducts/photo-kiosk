@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"sync"
 	"time"
@@ -83,9 +84,13 @@ func Listen(ctx context.Context, ready func(kioskID int64), reboot func()) error
 		defer writing.Unlock()
 
 		// A connection that stopped taking bytes must not hold the shell up: give up and let Listen reconnect.
-		conn.SetWriteDeadline(time.Now().Add(writeWithin))
+		if err := conn.SetWriteDeadline(time.Now().Add(writeWithin)); err != nil {
+			conn.Close()
+			return fmt.Errorf("setting the Reverb write deadline: %w", err)
+		}
 		err := websocket.JSON.Send(conn, f)
 		if err != nil {
+			slog.WarnContext(ctx, "Could not send a Reverb event.", "event", f.Event, "error", err)
 			conn.Close()
 		}
 
@@ -102,7 +107,9 @@ func Listen(ctx context.Context, ready func(kioskID int64), reboot func()) error
 	silence := 30 * time.Second
 	for {
 		// Twice the ping interval without a word means the connection is dead.
-		conn.SetReadDeadline(time.Now().Add(2*silence + 5*time.Second))
+		if err := conn.SetReadDeadline(time.Now().Add(2*silence + 5*time.Second)); err != nil {
+			return fmt.Errorf("setting the Reverb read deadline: %w", err)
+		}
 
 		var in frame
 		if err := websocket.JSON.Receive(conn, &in); err != nil {
@@ -157,6 +164,7 @@ func Listen(ctx context.Context, ready func(kioskID int64), reboot func()) error
 		case shellInput, shellResize, shellPing, shellClose:
 			var payload shellPayload
 			if err := in.decode(&payload); err != nil {
+				slog.WarnContext(ctx, "Could not decode a terminal event.", "event", in.Event, "error", err)
 				continue
 			}
 			shell.handle(in.Event, payload)
@@ -186,7 +194,8 @@ func keepAlive(ctx context.Context, every time.Duration, ping func() error) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if ping() != nil {
+			if err := ping(); err != nil {
+				slog.WarnContext(ctx, "Could not send the Reverb heartbeat.", "error", err)
 				return
 			}
 		}

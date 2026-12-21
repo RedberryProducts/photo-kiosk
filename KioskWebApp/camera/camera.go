@@ -5,10 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"go.laravel.com/process"
 )
@@ -115,7 +117,7 @@ func (c *Camera) loop(ctx context.Context) {
 
 		select {
 		case req := <-c.shots:
-			live = live.stop()
+			live = live.stop(ctx)
 			photo, err := c.shoot(req.ctx, req.deadline)
 			req.reply <- shotResult{photo, err}
 		case <-ended:
@@ -126,7 +128,7 @@ func (c *Camera) loop(ctx context.Context) {
 			retry = nil
 		case <-c.changed:
 			if !c.watched() {
-				live = live.stop()
+				live = live.stop(ctx)
 			}
 		}
 	}
@@ -139,7 +141,7 @@ func (c *Camera) shoot(ctx context.Context, deadline time.Time) ([]byte, error) 
 	ctx = context.WithoutCancel(ctx)
 
 	var claimErr error
-	for {
+	for attempt := 1; ; attempt++ {
 		left := time.Until(deadline)
 		if left < minShot {
 			if claimErr != nil {
@@ -153,7 +155,7 @@ func (c *Camera) shoot(ctx context.Context, deadline time.Time) ([]byte, error) 
 			"--capture-image-and-download", "--stdout",
 		)
 		if err != nil {
-			return nil, fmt.Errorf("camera: %w", err)
+			return nil, processFailure(res, err)
 		}
 		if res.Successful() && isJPEG(res.Output) {
 			return []byte(res.Output), nil
@@ -162,12 +164,14 @@ func (c *Camera) shoot(ctx context.Context, deadline time.Time) ([]byte, error) 
 		if !unclaimed(res.ErrorOutput + res.Output) {
 			return nil, claimErr
 		}
+		slog.WarnContext(ctx, "Retrying the camera shot.", "attempt", attempt, "error", failure(res))
 		free(ctx)
 		time.Sleep(min(claimPause, time.Until(deadline)))
 	}
 }
 
 type liveView struct {
+	command string
 	running *process.Running
 	errors  *bytes.Buffer
 }
@@ -181,6 +185,7 @@ func (c *Camera) startLive(ctx context.Context) *liveView {
 		IdleTimeout(LiveIdle).
 		Start(ctx, c.Command, "--capture-movie", "--stdout")
 	if err != nil {
+		slog.WarnContext(ctx, "Could not start the camera preview.", "error", processFailure(nil, err))
 		return nil
 	}
 	go func() {
@@ -188,26 +193,40 @@ func (c *Camera) startLive(ctx context.Context) *liveView {
 		}
 	}()
 
-	return &liveView{running: running, errors: errs}
+	return &liveView{command: c.Command + " --capture-movie --stdout", running: running, errors: errs}
 }
 
-func (l *liveView) stop() *liveView {
+func (l *liveView) stop(ctx context.Context) *liveView {
 	if l == nil {
 		return nil
 	}
-	_ = l.running.Signal(os.Interrupt)
+	if err := l.running.Signal(os.Interrupt); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		slog.WarnContext(ctx, "Could not interrupt the camera preview.", "error", err)
+	}
 	select {
 	case <-l.running.Done():
 	case <-time.After(liveStop):
-		_, _ = l.running.Stop(0)
+		if _, err := l.running.Stop(0); err != nil {
+			slog.WarnContext(ctx, "Could not stop the camera preview.", "error", processFailure(nil, err), "stderr", l.errors.String())
+		}
 	}
-	_, _ = l.running.Wait()
+	if _, err := l.running.Wait(); err != nil {
+		slog.WarnContext(ctx, "Could not wait for the camera preview.", "error", processFailure(nil, err), "stderr", l.errors.String())
+	}
 
 	return nil
 }
 
 func (l *liveView) finish(ctx context.Context) {
-	_, _ = l.running.Wait()
+	res, err := l.running.Wait()
+	details := process.Result{Command: l.command, ExitCode: -1}
+	if res != nil {
+		details = *res
+	}
+	details.ErrorOutput = l.errors.String()
+	if err != nil || details.Failed() || details.ErrorOutput != "" {
+		slog.WarnContext(ctx, "The camera preview ended.", "error", processFailure(&details, err))
+	}
 	if unclaimed(l.errors.String()) {
 		free(ctx)
 	}
@@ -240,7 +259,10 @@ func (c *Camera) publish(frame []byte) {
 }
 
 func free(ctx context.Context) {
-	_, _ = process.Run(ctx, "killall", "-9", "ptpcamerad", "mscamerad-xpc")
+	res, err := process.Run(ctx, "killall", "-9", "ptpcamerad", "mscamerad-xpc")
+	if err != nil || res.Failed() {
+		slog.WarnContext(ctx, "Could not release the camera.", "error", processFailure(res, err))
+	}
 }
 
 func unclaimed(out string) bool {
@@ -250,31 +272,65 @@ func unclaimed(out string) bool {
 func failure(res *process.Result) error {
 	out := res.ErrorOutput + res.Output
 	if strings.Contains(out, "Device Busy") || strings.Contains(out, "I/O in progress") {
-		return ErrNoFocus
+		return errors.Join(ErrNoFocus, processFailure(res, nil))
 	}
 	if unclaimed(out) {
-		return errors.New("camera: another program is holding the camera")
+		return fmt.Errorf("camera: another program is holding the camera: %w", processFailure(res, nil))
 	}
 	if strings.Contains(out, "No camera found") || strings.Contains(out, "*** Error: No camera") {
-		return errors.New("camera: no camera is connected")
+		return fmt.Errorf("camera: no camera is connected: %w", processFailure(res, nil))
 	}
 	if res.Successful() {
-		return fmt.Errorf("%w: %s", ErrNoJPEG, lastLine(out))
+		return errors.Join(ErrNoJPEG, processFailure(res, nil))
 	}
 
-	return fmt.Errorf("camera: gphoto2 exited with %d: %s", res.ExitCode, lastLine(out))
+	return processFailure(res, nil)
 }
 
 func isJPEG(output string) bool {
 	return strings.HasPrefix(output, "\xff\xd8\xff")
 }
 
-func lastLine(out string) string {
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	line := strings.TrimSpace(lines[len(lines)-1])
-	if len(line) > 200 {
-		line = line[:200]
-	}
+// Process errors keep their original type while including all captured diagnostics.
+type commandFailure struct {
+	result *process.Result
+	cause  error
+}
 
-	return strings.ToValidUTF8(line, "?")
+func processFailure(res *process.Result, err error) error {
+	if res == nil {
+		if timeout, ok := errors.AsType[*process.TimeoutError](err); ok {
+			res = timeout.Result
+		}
+		if exited, ok := errors.AsType[*process.ExitError](err); ok {
+			res = exited.Result
+		}
+	}
+	if res == nil {
+		return fmt.Errorf("camera: %w", err)
+	}
+	if err == nil && res.Failed() {
+		err = &process.ExitError{Result: res}
+	}
+	return &commandFailure{result: res, cause: err}
+}
+
+func (e *commandFailure) Error() string {
+	res := e.result
+	stdout := res.Output
+	if !utf8.ValidString(stdout) || strings.ContainsRune(stdout, 0) {
+		stdout = fmt.Sprintf("<%d bytes of binary data; prefix: % x>", len(stdout), []byte(stdout[:min(len(stdout), 16)]))
+	}
+	message := fmt.Sprintf("camera: command %q exited with %d; stderr: %s; stdout: %s", res.Command, res.ExitCode, res.ErrorOutput, stdout)
+	if timeout, ok := errors.AsType[*process.TimeoutError](e.cause); ok {
+		return fmt.Sprintf("%s; timeout: %s; idle: %t", message, timeout.Timeout, timeout.Idle)
+	}
+	if _, ok := errors.AsType[*process.ExitError](e.cause); e.cause != nil && !ok {
+		return fmt.Sprintf("%s; error: %v", message, e.cause)
+	}
+	return message
+}
+
+func (e *commandFailure) Unwrap() error {
+	return e.cause
 }

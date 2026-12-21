@@ -5,7 +5,7 @@
 Use a full checkout on the Pi. The installer assumes Chromium, Cage, seatd, D-Bus, the kiosk user and Alpine LBU are configured. As root, clone once into a temporary directory.
 
 ```sh
-apk add git curl jq ca-certificates gphoto2
+apk add git curl jq ca-certificates gphoto2 libusb
 apk cache sync
 git clone https://github.com/RedberryProducts/photo-kiosk.git /tmp/photo-kiosk
 ```
@@ -50,6 +50,19 @@ wget -O /dev/null http://127.0.0.1:8080/up
 ```
 
 OpenRC retries exited processes indefinitely with a two-second delay. An administrative stop or a hung process will not trigger this recovery. Check `/tmp/kiosk-web-error.log` and `/tmp/kiosk-error.log` for startup failures.
+
+## Hide the pointer on Alpine 3.25
+
+Run `sh KioskOS/remove_mouse.sh` as root from the checkout between sessions. This downloads and verifies Cage 0.3.1, temporarily installs build tools, and builds a separate `/usr/local/bin/cage-no-cursor` against wlroots 0.20. It clears cursor images while leaving mouse and touch input enabled. The script removes the earlier invisible theme, updates the installed launcher, commits LBU and reboots.
+
+The packaged Cage executable stays installed. Rerun the script after changing wlroots versions. To restore the stock pointer, run as root:
+
+```sh
+sed -i 's|-- /usr/local/bin/cage-no-cursor -- chromium|-- cage -- chromium|' /usr/local/bin/start-kiosk
+lbu include -r /usr/local/bin/cage-no-cursor
+rm -f /usr/local/bin/cage-no-cursor
+lbu commit && sync && reboot
+```
 
 ## Build a release asset
 

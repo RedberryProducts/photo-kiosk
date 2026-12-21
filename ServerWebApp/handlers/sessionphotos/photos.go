@@ -2,6 +2,7 @@
 package sessionphotos
 
 import (
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -20,6 +21,7 @@ func Show(r *web.Request) *web.Response {
 	}
 	position, err := strconv.ParseInt(r.PathValue("position"), 10, 16)
 	if err != nil {
+		slog.DebugContext(r, "Could not parse the photo position.", "error", err)
 		return web.Abort(http.StatusNotFound)
 	}
 	photo, err := model.Query[models.Photo]().
