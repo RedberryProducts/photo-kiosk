@@ -171,3 +171,4 @@ Laravel for Go is open-sourced software licensed under the [MIT license](https:/
 - `GET /gallery/{slug}/find?q=` answers `{"url"}` for a report number (`7`, `0007`, `#7`) or words from the roast, or `422` with the message to show.
 - `GET /gallery/{slug}/{number}` opens a visit. With the list's query it keeps "Back to results" and Previous/Next across pages.
 - `/s/{token}/photos/{1|2}?size=card` serves a 720 px copy for cards, made once and kept under `cards/`.
+- `GET /gallery/{slug}/guests/{guest}/visits?exclude={number}` answers a guest's three newest other visits, `total` and the `url` of all of them (`guest=`, Cover-Up), with each face's box as fractions of its photo for the yellow circle. Only while the event's face search is on; an admin turns it on in the event form.

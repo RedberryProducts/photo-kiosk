@@ -17,6 +17,7 @@ import (
 	"app/handlers/events"
 	"app/handlers/gallery/demo"
 	"app/handlers/guestphotos"
+	"app/handlers/guestvisits"
 	"app/handlers/kioskassignments"
 	"app/handlers/kioskreboots"
 	"app/handlers/kiosks"
@@ -62,6 +63,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Where("event", routing.Number)
 	route.Get("/gallery/{event:slug}", publicgallery.Index).Name("gallery.show")
 	route.Get("/gallery/{event:slug}/find", publicgallery.Find).Name("gallery.find")
+	route.Get("/gallery/{event:slug}/guests/{guest}/visits", guestvisits.Index).Name("gallery.guest-visits").
+		Where("guest", routing.Number)
 	route.Get("/gallery/{event:slug}/{number}", publicgallery.Show).Name("gallery.visit").Where("number", routing.Number)
 	route.Get("/s/{share_token}", sessiongallery.Show).Name("session-gallery.show")
 	route.Get("/s/{share_token}/photos/{position}", sessionphotos.Show).

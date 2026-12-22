@@ -48,6 +48,9 @@ export type GalleryProps = {
     fullGalleryUrl: string | null;
     previousUrl: string | null;
     nextUrl: string | null;
+    faces: FacesLinks | null;
+    /** The guest whose visits the page was opened from. */
+    guest: number | null;
 };
 
 export const VIEWS = ['pair', 'before', 'after'] as const;
@@ -66,7 +69,15 @@ export type VisitCard = {
     roast: string[];
     markBefore: FaceMark | null;
     markAfter: FaceMark | null;
+    /** Set in a list by guest when the guest is only in the candid photo. */
+    candidOnly: boolean;
 };
+
+/** Where the visit page finds a guest's other visits; null while the event has face search off. */
+export type FacesLinks = { guestsUrl: string; exclude: number };
+
+/** What a guest's other visits answer. */
+export type GuestVisits = { total: number; visits: VisitCard[]; url: string };
 
 export const SHOTS = ['breakdown', 'coverup'] as const;
 

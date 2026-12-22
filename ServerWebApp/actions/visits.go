@@ -42,6 +42,8 @@ type VisitFilter struct {
 	Words []string
 	// GuestID keeps the visits the guest was recognized in, in either photo.
 	GuestID *int64
+	// Except leaves out the visit with this report number.
+	Except int
 }
 
 // WithoutHour is the filter with every hour.
@@ -60,6 +62,8 @@ type Visit struct {
 	// The guest's face in each photo, for a filter by guest: nil where they aren't in it, or its size isn't known.
 	MarkBefore *db.JSON[FaceMark] `json:"mark_before"`
 	MarkAfter  *db.JSON[FaceMark] `json:"mark_after"`
+	// CandidOnly is set, for a filter by guest, when the guest is only in the candid photo.
+	CandidOnly bool `json:"candid_only"`
 }
 
 // Mark is the guest's face in one of the visit's photos (1 or 2), or nil.
@@ -104,6 +108,10 @@ func visitRows(ctx context.Context, f VisitFilter) (string, []any) {
 		sql += ` and s.roast ilike ?`
 		args = append(args, "%"+escapeLike(word)+"%")
 	}
+	if f.Except != 0 {
+		sql += ` and s.report_number <> ?`
+		args = append(args, f.Except)
+	}
 	if f.GuestID != nil {
 		sql += ` and exists (
 			select 1 from photo_faces f join photos p on p.id = f.photo_id
@@ -136,12 +144,15 @@ func Visits(ctx context.Context, f VisitFilter, page int) ([]Visit, int, error) 
 		return nil, 0, err
 	}
 
-	columns := `s.id as session_id, s.share_token, s.report_number, s.roast, a.captured_at, null::json as mark_before, null::json as mark_after`
+	columns := `s.id as session_id, s.share_token, s.report_number, s.roast, a.captured_at, null::json as mark_before, null::json as mark_after, false as candid_only`
 	var markArgs []any
 	if f.GuestID != nil {
 		columns = `s.id as session_id, s.share_token, s.report_number, s.roast, a.captured_at,
-			` + mark(1) + ` as mark_before, ` + mark(2) + ` as mark_after`
-		markArgs = []any{*f.GuestID, *f.GuestID}
+			` + mark(1) + ` as mark_before, ` + mark(2) + ` as mark_after,
+			not exists (
+				select 1 from photo_faces f join photos p on p.id = f.photo_id
+				where p.photo_session_id = s.id and p.position = 2 and f.guest_id = ?) as candid_only`
+		markArgs = []any{*f.GuestID, *f.GuestID, *f.GuestID}
 	}
 	visits, err := db.Select[Visit](ctx, `select `+columns+rows+` order by `+visitOrder+` limit ? offset ?`,
 		append(append(markArgs, args...), VisitsPerPage, (max(page, 1)-1)*VisitsPerPage)...)

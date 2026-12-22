@@ -639,3 +639,153 @@
         transition: none;
     }
 }
+
+/* "Which one are you?" and "More from your night" under a visit. */
+
+.wb-extra {
+    max-width: 1040px;
+    margin: 0 auto;
+    border-top: 1px solid var(--line);
+    padding-top: 22px;
+    scroll-margin-top: 18px;
+}
+
+.wb-extra h2 {
+    margin: 0;
+    font: 400 26px/1.12 Soulcraft;
+    color: var(--paper);
+    text-transform: uppercase;
+    letter-spacing: -0.03em;
+}
+
+.wb-extra .wb-note {
+    margin: 6px 0 12px;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--soft);
+}
+
+.wb-portraits {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 8px 4px;
+}
+
+.wb .wb-person {
+    width: 78px;
+    height: 78px;
+    padding: 0;
+    border: 2px solid #a6a69d;
+    border-radius: 50%;
+    overflow: hidden;
+    background: #000;
+}
+
+.wb-person img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.wb .wb-person:hover,
+.wb .wb-person[aria-pressed='true'] {
+    outline: 3px solid var(--paper);
+    outline-offset: 3px;
+    border-color: #000;
+}
+
+.wb-portraits:has([aria-pressed='true']) .wb-person[aria-pressed='false'] {
+    opacity: 0.7;
+}
+
+.wb-face-bar {
+    margin-bottom: 14px;
+}
+
+.wb-extra:has(.wb-portraits) .wb-face-bar {
+    margin-top: 17px;
+    border-top: 1px dashed var(--line);
+    padding-top: 20px;
+}
+
+.wb-face-bar h2 {
+    font-size: clamp(19px, 2.5vw, 27px);
+    margin: 2px 0 6px;
+}
+
+.wb-empty-msg {
+    color: var(--soft);
+    padding: 15px 0;
+}
+
+.wb-empty-msg button {
+    display: flex;
+    color: var(--paper);
+    text-decoration: underline;
+}
+
+.wb-loader {
+    height: 5px;
+    background: linear-gradient(90deg, var(--paper) 38%, #36362c 38%);
+    margin: 20px 0;
+}
+
+.wb-related {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.wb-related .wb-pic {
+    overflow: hidden;
+}
+
+.wb-related .wb-card:hover .wb-crop img {
+    transform: none;
+}
+
+.wb-related .wb-caption {
+    font-size: 13px;
+}
+
+.wb .wb-see-all {
+    width: 100%;
+    margin-top: 15px;
+}
+
+@media (max-width: 740px) {
+    .wb-extra {
+        padding-top: 17px;
+    }
+
+    .wb-extra h2 {
+        font-size: 20px;
+    }
+
+    .wb .wb-person {
+        width: clamp(46px, 15.5vw, 70px);
+        height: clamp(46px, 15.5vw, 70px);
+    }
+
+    .wb-portraits {
+        gap: 12px;
+    }
+
+    .wb-face-bar {
+        gap: 10px;
+    }
+
+    .wb-face-bar h2 {
+        font-size: 18px;
+    }
+
+    .wb-related {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px 12px;
+    }
+
+    .wb-related .wb-caption {
+        font-size: 12px;
+    }
+}

@@ -50,6 +50,7 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 ## Public gallery
 
 - `/gallery/{slug}` renders the `PublicGallery` page; JSON clients still get the event gallery. List state lives in the URL (`handlers/gallerylist`), and its query names must match `listUrl` in `resources/js/pages/PublicGallery.tsx`.
+- Faces show only while the event's `face_search` is on (admin event form, off by default): otherwise a visit has no `people`, `faces` is null, `/gallery/{slug}/guests/{guest}/visits` is 404 and a list ignores `guest=`. People go left to right on the posed photo, then candid-only.
 - Visits are numbered in `CompletePhotoSession` under `pg_advisory_xact_lock(7, event_id)`; a retried completion keeps its number.
 - Run `go test -count=1 ./tests/feature -run 'Gallery|Visit|Find|Number'` after changes here.
 

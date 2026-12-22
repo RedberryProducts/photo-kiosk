@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/models"
 )
 
 // The two shots of a visit.
@@ -54,6 +55,14 @@ func FromRequest(r *web.Request) List {
 	}
 
 	return list
+}
+
+// ForEvent drops what the event doesn't allow: a list by guest needs face search on.
+func (l List) ForEvent(event models.Event) List {
+	if !event.FaceSearch {
+		l.Guest = nil
+	}
+	return l
 }
 
 // Searching reports whether the list is a search's results rather than the whole gallery.

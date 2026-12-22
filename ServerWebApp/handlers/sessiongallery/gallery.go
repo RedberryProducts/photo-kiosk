@@ -56,9 +56,12 @@ func Render(r *web.Request, session models.PhotoSession, list gallerylist.List) 
 		return web.Fail(err)
 	}
 
-	people, err := actions.SessionPeople(r, session.ID)
-	if err != nil {
-		return web.Fail(err)
+	// Faces are only shown, and only lead anywhere, while the event has face search on.
+	people := []actions.Person{}
+	if event.FaceSearch {
+		if people, err = actions.SessionPeople(r, session.ID); err != nil {
+			return web.Fail(err)
+		}
 	}
 
 	lifetime := actions.SharedLinkLifetime(r, session)
@@ -85,12 +88,20 @@ func Render(r *web.Request, session models.PhotoSession, list gallerylist.List) 
 		return web.JSON(response)
 	}
 
-	navigation, err := navigate(r, event, session, list)
+	navigation, err := navigate(r, event, session, list.ForEvent(event))
 	if err != nil {
 		return web.Fail(err)
 	}
 	props := galleryPageProps(*session.ShareToken, response)
 	maps.Copy(props, navigation)
+	props["faces"] = nil
+	if event.FaceSearch {
+		exclude := 0
+		if session.ReportNumber != nil {
+			exclude = *session.ReportNumber
+		}
+		props["faces"] = map[string]any{"guestsUrl": "/gallery/" + event.Slug + "/guests", "exclude": exclude}
+	}
 
 	return inertia.Render("Gallery", props)
 }
@@ -120,6 +131,8 @@ func navigate(r *web.Request, event models.Event, session models.PhotoSession, l
 		"fullGalleryUrl": nil,
 		"previousUrl":    link(neighbors.Previous),
 		"nextUrl":        link(neighbors.Next),
+		// The guest a list of someone's visits is about, whose face the page then picks.
+		"guest": list.Guest,
 	}
 	if list.Searching() {
 		props["fullGalleryUrl"] = list.Whole().GalleryURL(event.Slug)
@@ -155,18 +168,13 @@ func galleryPageProps(shareToken string, session gallery) inertia.Props {
 		report.CapturedAt = &session.Photos[0].CapturedAt
 	}
 
-	gallery := "/s/" + shareToken
-
 	return inertia.Props{
-		"photos": photos,
-		"people": session.People,
-		"findYourself": map[string]string{
-			"guestsUrl": gallery + "/guests",
-			"selfieUrl": gallery + "/selfie-searches",
-		},
-		"roast":  roastLines(session.Roast),
-		"report": report,
-		"damage": nil,
+		"photos":       photos,
+		"people":       session.People,
+		"findYourself": nil,
+		"roast":        roastLines(session.Roast),
+		"report":       report,
+		"damage":       nil,
 	}
 }
 

@@ -4,6 +4,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { FindPhotos } from '../components/gallery/FindPhotos';
+import { VisitCardLink } from '../components/gallery/VisitCard';
 import { Icon } from '../components/gallery/Icon';
 import ball from '../gallery/assets/ball.png';
 import chip1 from '../gallery/assets/chip1.png';
@@ -14,14 +15,7 @@ import headline from '../gallery/assets/headline.svg?url';
 import logo from '../gallery/assets/logo.svg?url';
 import stack from '../gallery/assets/stack.svg?url';
 import { GALLERY_COPY } from '../gallery/copy';
-import {
-    type FaceMark,
-    type ListQuery,
-    type PublicGalleryProps,
-    SHOTS,
-    type Shot,
-    type VisitCard,
-} from '../gallery/types';
+import { type ListQuery, type PublicGalleryProps, SHOTS, type Shot } from '../gallery/types';
 
 const COPY = GALLERY_COPY.list;
 
@@ -109,7 +103,7 @@ export default function PublicGallery(props: PublicGalleryProps) {
                 {visits.length > 0 ? (
                     <div className={`wb-grid${search?.kind === 'face' ? ' wb-matches' : ''}`} aria-label={COPY.photos}>
                         {visits.map((card) => (
-                            <Card key={card.number} card={card} view={view} face={search?.kind === 'face'} />
+                            <VisitCardLink key={card.number} card={card} view={view} face={search?.kind === 'face'} />
                         ))}
                     </div>
                 ) : (
@@ -196,59 +190,6 @@ function SearchHeading({
                 </>
             )}
         </section>
-    );
-}
-
-function Card({ card, view, face }: { card: VisitCard; view: Shot; face: boolean }) {
-    const image = view === 'breakdown' ? card.before : card.after;
-    const mark = view === 'breakdown' ? card.markBefore : card.markAfter;
-    const [setup, ...rest] = card.roast;
-    const punchline = rest.pop();
-
-    return (
-        <Link className="wb-card" href={card.url} aria-label={COPY.open(`#${card.number}`, card.time)}>
-            <div className="wb-pic">
-                <div className="wb-crop">
-                    <img src={image} alt="" loading="lazy" />
-                </div>
-                {face && mark && <Mark mark={mark} />}
-                {face && !mark && view === 'coverup' && card.markBefore && (
-                    <span className="wb-where">{COPY.inBreakdown}</span>
-                )}
-            </div>
-            <div className="wb-card-meta">
-                <span className="wb-number">#{card.number}</span>
-                <span className="wb-time">{card.time}</span>
-                <Icon name="next" size={17} />
-            </div>
-            {setup && (
-                <p className="wb-caption">
-                    {[setup, ...rest].map((line, index) => (
-                        <span key={index}>
-                            {line}
-                            <br />
-                        </span>
-                    ))}
-                    {punchline && <b>{punchline}</b>}
-                </p>
-            )}
-        </Link>
-    );
-}
-
-function Mark({ mark }: { mark: FaceMark }) {
-    const size = Math.max(mark.w, mark.h * (2 / 3)) * 1.5;
-
-    return (
-        <span
-            className="wb-mark"
-            aria-hidden="true"
-            style={{
-                left: `${(mark.x + mark.w / 2) * 100}%`,
-                top: `${(mark.y + mark.h / 2) * 100}%`,
-                width: `${size * 100}%`,
-            }}
-        />
     );
 }
 

@@ -26,6 +26,7 @@ import (
 // sharedTurn takes a booth turn, completes it and returns the path of its gallery link.
 func sharedTurn(t *testing.T, client *laraveltest.Client, eventID int64) string {
 	t.Helper()
+	enableFaceSearch(t, client, eventID)
 	session := newSession(t, client, eventID)
 	uploadSessionPhotos(t, client, session, 1, 2)
 	completed := completeSession(client, session).AssertOK().JSON[struct {
@@ -69,9 +70,7 @@ func TestASessionGalleryListsThePeopleInItsPhotos(t *testing.T) {
 	}
 	client.Get(gallery).AssertOK().
 		AssertInertia("Gallery").
-		AssertProp("people.0.guest_id", people[0].GuestID).
-		AssertProp("findYourself.guestsUrl", gallery+"/guests").
-		AssertProp("findYourself.selfieUrl", gallery+"/selfie-searches")
+		AssertProp("people.0.guest_id", people[0].GuestID)
 }
 
 func TestAGalleryNobodyWasRecognizedInListsNobody(t *testing.T) {

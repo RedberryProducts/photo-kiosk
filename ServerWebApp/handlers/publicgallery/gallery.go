@@ -14,7 +14,8 @@ import (
 	"app/models"
 )
 
-type card struct {
+// Card is a visit as a gallery card. The marks and CandidOnly describe the guest a list is filtered by.
+type Card struct {
 	Number     string            `json:"number"`
 	Time       string            `json:"time"`
 	URL        string            `json:"url"`
@@ -23,6 +24,28 @@ type card struct {
 	Roast      []string          `json:"roast"`
 	MarkBefore *actions.FaceMark `json:"markBefore"`
 	MarkAfter  *actions.FaceMark `json:"markAfter"`
+	CandidOnly bool              `json:"candidOnly"`
+}
+
+// Cards makes the cards of a list's visits, each opening its visit within the list.
+func Cards(list gallerylist.List, slug string, visits []actions.Visit) []Card {
+	cards := make([]Card, 0, len(visits))
+	for _, visit := range visits {
+		photos := "/s/" + visit.ShareToken + "/photos/"
+		cards = append(cards, Card{
+			Number:     *actions.ReportLabel(&visit.ReportNumber),
+			Time:       visit.LocalTime().Format("15:04"),
+			URL:        list.VisitURL(slug, visit.ReportNumber),
+			Before:     photos + "1?size=card",
+			After:      photos + "2?size=card",
+			Roast:      lines(visit.Roast),
+			MarkBefore: visit.Mark(1),
+			MarkAfter:  visit.Mark(2),
+			CandidOnly: visit.CandidOnly,
+		})
+	}
+
+	return cards
 }
 
 type eventInfo struct {
@@ -48,7 +71,7 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	list := gallerylist.FromRequest(r)
+	list := gallerylist.FromRequest(r).ForEvent(event)
 	filter := list.Filter(event.ID)
 
 	visits, total, err := actions.Visits(r, filter, list.Page)
@@ -64,25 +87,10 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	cards := make([]card, 0, len(visits))
-	for _, visit := range visits {
-		photos := "/s/" + visit.ShareToken + "/photos/"
-		cards = append(cards, card{
-			Number:     *actions.ReportLabel(&visit.ReportNumber),
-			Time:       visit.LocalTime().Format("15:04"),
-			URL:        list.VisitURL(event.Slug, visit.ReportNumber),
-			Before:     photos + "1?size=card",
-			After:      photos + "2?size=card",
-			Roast:      lines(visit.Roast),
-			MarkBefore: visit.Mark(1),
-			MarkAfter:  visit.Mark(2),
-		})
-	}
-
 	return inertia.Render("PublicGallery", inertia.Props{
 		"event":  eventInfo{Name: event.Name, Slug: event.Slug, Date: event.StartsAt.In(actions.GalleryLocation).Format("02.01.2006")},
 		"query":  query{View: list.View, Hour: list.Hour, Q: list.Q, Guest: list.Guest, Until: list.Until},
-		"visits": cards,
+		"visits": Cards(list, event.Slug, visits),
 		"hours":  hours,
 		"page":   list.Page,
 		"pages":  max(1, (total+actions.VisitsPerPage-1)/actions.VisitsPerPage),

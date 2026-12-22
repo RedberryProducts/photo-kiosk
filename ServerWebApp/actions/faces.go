@@ -68,7 +68,9 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 		if done, err := model.Query[models.Photo]().WhereEq("id", photo.ID).WhereNotNull("recognized_at").Exists(ctx); err != nil || done {
 			return err
 		}
-		if err := model.Update(ctx, &photo, db.Values{"recognized_at": date.Now(ctx)}); err != nil {
+		if err := model.Update(ctx, &photo, db.Values{
+			"recognized_at": date.Now(ctx), "width": img.Bounds().Dx(), "height": img.Bounds().Dy(),
+		}); err != nil {
 			return err
 		}
 

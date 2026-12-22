@@ -2,9 +2,9 @@ import '../gallery/gallery.css';
 import { Head } from '@inertiajs/react';
 
 import { DamageReport } from '../components/gallery/DamageReport';
-import { FindYourself } from '../components/gallery/FindYourself';
 import { GalleryDialogs } from '../components/gallery/GalleryDialogs';
 import { Icon } from '../components/gallery/Icon';
+import { WhichOneAreYou } from '../components/gallery/WhichOneAreYou';
 import sign from '../gallery/assets/sign.svg?url';
 import { GALLERY_COPY } from '../gallery/copy';
 import { reportTitle } from '../gallery/damageReceipt';
@@ -12,7 +12,7 @@ import type { GalleryProps } from '../gallery/types';
 import { useGallery } from '../gallery/useGallery';
 
 export default function Gallery(props: GalleryProps) {
-    const { roast, report, damage, galleryUrl, fullGalleryUrl, previousUrl, nextUrl, people, findYourself } = props;
+    const { roast, report, damage, galleryUrl, fullGalleryUrl, previousUrl, nextUrl, people, faces, guest } = props;
     const gallery = useGallery(props);
     const title = reportTitle(report);
     const photoName = GALLERY_COPY.photoNames[gallery.view];
@@ -198,7 +198,7 @@ export default function Gallery(props: GalleryProps) {
                     </div>
                 </section>
 
-                {findYourself && <FindYourself people={people} links={findYourself} />}
+                {faces && <WhichOneAreYou people={people} links={faces} guest={guest} />}
 
                 <footer className="wb-footer">
                     <span>

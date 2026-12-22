@@ -21,18 +21,24 @@ type Person struct {
 	Thumbnail string `json:"thumbnail"`
 }
 
-// SessionPeople lists the guests recognized in a session's photos.
+// SessionPeople lists the guests recognized in a session's photos the way guests see them: left to right on the
+// posed photo, then those only in the candid one, left to right there.
 func SessionPeople(ctx context.Context, sessionID uuid.UUID) ([]Person, error) {
 	people, err := db.Select[Person](ctx, `
 		select g.id as guest_id,
 			'data:image/jpeg;base64,' || translate(encode(g.thumbnail, 'base64'), E'\n', '') as thumbnail
 		from guests g
-		where g.id in (
-			select f.guest_id from photo_faces f
+		join (
+			select f.guest_id,
+				bool_and(p.position = 1) as candid_only,
+				min((f.box->>0)::int) filter (where p.position = 2) as posed_left,
+				min((f.box->>0)::int) as left_edge
+			from photo_faces f
 			join photos p on p.id = f.photo_id
-			where p.photo_session_id = ?
-		)
-		order by g.id`, sessionID)
+			where p.photo_session_id = ? and f.guest_id is not null
+			group by f.guest_id
+		) seen on seen.guest_id = g.id
+		order by seen.candid_only, coalesce(seen.posed_left, seen.left_edge), g.id`, sessionID)
 	if people == nil {
 		people = []Person{}
 	}
