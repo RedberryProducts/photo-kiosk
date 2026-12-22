@@ -8,15 +8,29 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"io"
 	"os"
 	"os/exec"
+	"sync"
+	"syscall"
+	"time"
 )
 
 // Dots is the printable width of 80 mm paper at 203 dpi.
 const Dots = 576
 
-// Some printers drop rows from one large raster command, so the image goes out in bands.
-const bandRows = 256
+// Cheap receipt printers buffer a whole raster command before printing it and lose bytes when it is bigger
+// than their buffer, so the image goes out in short bands.
+const bandRows = 24
+
+// The device path gets the job in chunks with a pause after each one, a little faster than the paper moves
+// (about 80 KB/s, roughly 140 mm/s), so the printer's small input buffer never overflows. A byte lost
+// inside a raster band makes the printer read the rest of the job, and later jobs, as text.
+var (
+	chunkBytes = 2048
+	chunkPause = 25 * time.Millisecond
+	resetPause = 50 * time.Millisecond
+)
 
 // MaxRows bounds a receipt to about 50 cm of paper; the booth's receipt is under 2,000 rows.
 const MaxRows = 4000
@@ -42,6 +56,9 @@ func Fits(width, height int) error {
 type Printer struct {
 	Device string
 	Queue  string
+
+	// Two jobs written at once would mix their bytes on the device.
+	mu sync.Mutex
 }
 
 func New(device, queue string) *Printer {
@@ -55,6 +72,8 @@ func (p *Printer) Print(ctx context.Context, img image.Image) error {
 	if err != nil {
 		return err
 	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -70,16 +89,38 @@ func (p *Printer) Print(ctx context.Context, img image.Image) error {
 		return errors.New("printer: PRINTER_DEVICE is not set")
 	}
 
-	device, err := os.OpenFile(p.Device, os.O_WRONLY, 0)
+	// Opened in blocking mode on purpose: os.OpenFile puts a pollable device like usblp in non-blocking
+	// mode, and a write that has started must reach the printer whole.
+	fd, err := syscall.Open(p.Device, syscall.O_WRONLY|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		return fmt.Errorf("printer: open %s: %w", p.Device, err)
 	}
-	if _, err := device.Write(job); err != nil {
+	device := os.NewFile(uintptr(fd), p.Device)
+	// The job is never cut short once it has started: half a raster band leaves the printer reading
+	// the next job as text.
+	if err := write(device, job); err != nil {
 		device.Close()
 		return fmt.Errorf("printer: write %s: %w", p.Device, err)
 	}
 
 	return device.Close()
+}
+
+func write(w io.Writer, job []byte) error {
+	reset := min(2, len(job))
+	if _, err := w.Write(job[:reset]); err != nil {
+		return err
+	}
+	time.Sleep(resetPause)
+	for rest := job[reset:]; len(rest) > 0; {
+		n := min(chunkBytes, len(rest))
+		if _, err := w.Write(rest[:n]); err != nil {
+			return err
+		}
+		rest = rest[n:]
+		time.Sleep(chunkPause)
+	}
+	return nil
 }
 
 // Encode builds the whole print job: reset, the dithered image, a short feed and a partial cut.
