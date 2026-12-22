@@ -21,6 +21,8 @@ type eventFields struct {
 	StartsAt time.Time `json:"starts_at"`
 	EndsAt   time.Time `json:"ends_at"`
 	KioskIDs []int64   `json:"kiosk_ids"`
+	// FaceSearch lets guests pick their face or send a selfie to find their photos.
+	FaceSearch bool `json:"face_search"`
 }
 
 func (f *eventFields) Rules() validation.Rules {
@@ -56,7 +58,9 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	event := models.Event{Name: form.Name, StartsAt: form.StartsAt.UTC(), EndsAt: form.EndsAt.UTC()}
+	event := models.Event{
+		Name: form.Name, StartsAt: form.StartsAt.UTC(), EndsAt: form.EndsAt.UTC(), FaceSearch: form.FaceSearch,
+	}
 	err = db.Transaction(r, func(ctx context.Context) error {
 		slug, err := models.UniqueEventSlug(ctx, form.Name)
 		if err != nil {
@@ -127,6 +131,7 @@ func Update(r *web.Request) *web.Response {
 		event.Name = form.Name
 		event.StartsAt = startsAt
 		event.EndsAt = endsAt
+		event.FaceSearch = form.FaceSearch
 		if err := model.Save(ctx, &event); err != nil {
 			return event, err
 		}

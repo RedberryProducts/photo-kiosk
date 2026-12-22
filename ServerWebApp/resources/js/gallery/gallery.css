@@ -653,13 +653,13 @@
     .wb-preview {
         order: 3;
         width: 100%;
-        height: auto;
+        height: clamp(278px, 44svh, 485px);
         margin: 12px 0;
     }
 
     .wb-preview img {
         width: 100%;
-        height: auto;
+        height: 100%;
     }
 
     .wb-preview-state {
@@ -743,6 +743,20 @@
     .wb-footer {
         margin-top: 25px;
         font-size: 10px;
+    }
+}
+
+@media (min-width: 741px) and (max-width: 960px) {
+    .wb-meta {
+        flex-wrap: wrap;
+    }
+
+    .wb-actions > button {
+        font-size: 12px;
+    }
+
+    .wb-actions > .wb-copy-photo svg {
+        display: none;
     }
 }
 
@@ -934,5 +948,41 @@
     .wb details::details-content {
         animation: none !important;
         transition: none !important;
+    }
+}
+
+.wb-headlinks {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+}
+
+.wb-headlinks a + a {
+    padding-left: 14px;
+    position: relative;
+}
+
+.wb-headlinks a + a::before {
+    content: '';
+    background: #5d5d4f;
+    width: 1px;
+    height: 15px;
+    position: absolute;
+    left: 0;
+}
+
+@media (max-width: 455px) {
+    /* Two links take the whole header; one leaves room for the sign. */
+    .wb-headlinks:has(a + a) {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .wb-headlinks:has(a + a) + img {
+        display: none;
+    }
+
+    .wb-headlinks a + a::before {
+        display: none;
     }
 }

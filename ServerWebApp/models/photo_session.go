@@ -20,7 +20,8 @@ type PhotoSession struct {
 	EventID          int64      `json:"-"`
 	Status           string     `json:"status"`
 	ShareToken       *string    `json:"-"`
-	Roast            *string    `json:"-"` // the caption the guest saw on the booth screen
+	Roast            *string    `json:"-"`             // the caption the guest saw on the booth screen
+	ReportNumber     *int       `json:"report_number"` // printed on the receipt; one series per event
 	GalleryExpiresAt *time.Time `json:"-"`
 	CompletedAt      *time.Time `json:"-"`
 	CreatedAt        time.Time  `json:"-"`

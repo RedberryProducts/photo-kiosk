@@ -3,9 +3,37 @@ package commands
 import (
 	"context"
 
+	"go.laravel.com/queue"
 	"go.laravel.com/schedule"
+
+	"app/actions"
+	"app/jobs"
 )
 
 func Schedule(ctx context.Context, s *schedule.Schedule) {
 	s.Command("inspire").Hourly()
+	// Selfies are deleted as they're searched; this catches any a search left behind.
+	s.Call("sweep-selfies", func(ctx context.Context) error {
+		_, err := actions.SweepSelfies(ctx)
+		return err
+	}).EveryFifteenMinutes().OnOneRunner()
+	// Photos stored before recognition existed, or whose recognition failed every try, are queued again.
+	s.Call("recognize-missed-photos", recognizeMissedPhotos).EveryFifteenMinutes().OnOneRunner()
+}
+
+// missedPhotosPerRun keeps one run from flooding the queue: a backlog drains over a few runs.
+const missedPhotosPerRun = 500
+
+func recognizeMissedPhotos(ctx context.Context) error {
+	ids, err := actions.UnrecognizedPhotos(ctx, missedPhotosPerRun)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if _, err := queue.Dispatch(ctx, jobs.RecognizeFaces{PhotoID: id}); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

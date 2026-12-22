@@ -1,0 +1,209 @@
+package feature_test
+
+import (
+	"fmt"
+	"image"
+	"strings"
+	"testing"
+	"time"
+
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+
+	"app/database/factories"
+	"app/faces"
+	"app/models"
+	"app/tests"
+)
+
+func enableFaceSearch(t *testing.T, client *laraveltest.Client, eventID int64) {
+	t.Helper()
+	if _, err := model.Query[models.Event]().WhereEq("id", eventID).
+		Update(client.Context(), db.Values{"face_search": true}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// faceAt is a clear face with its box's left edge at x, on the 32×32 photos the tests upload.
+func faceAt(x int, embedding []float32) faces.Face {
+	return faces.Face{Embedding: embedding, Score: 0.9, Box: image.Rect(x, 4, x+8, 12)}
+}
+
+// guestAt is the guest whose face has its left edge at x in the session's photos.
+func guestAt(t *testing.T, client *laraveltest.Client, x int) int64 {
+	t.Helper()
+	id, err := db.SelectOne[int64](client.Context(), `
+		select guest_id from photo_faces where (box->>0)::int = ? limit 1`, x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestRecognitionKeepsThePhotoSize(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	tests.FakeFaces(client)
+
+	turn(t, client, assignment.EventID)
+
+	client.AssertDatabaseHas("photos", db.Values{"position": 1, "width": 64, "height": 48})
+}
+
+func TestTheFacesOfAVisitGoLeftToRightOnThePosedPhoto(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	candidOnly, posedLeft, posedRight := fingerprint(1), fingerprint(0, 1), fingerprint(0, 0, 1)
+	tests.FakeFaces(client,
+		[]faces.Face{faceAt(1, candidOnly), faceAt(20, posedRight)},
+		[]faces.Face{faceAt(14, posedRight), faceAt(3, posedLeft)},
+	)
+
+	gallery := sharedTurn(t, client, assignment.EventID)
+
+	people := peopleIn(t, client, gallery)
+	want := []int64{guestAt(t, client, 3), guestAt(t, client, 14), guestAt(t, client, 1)}
+	if len(people) != 3 || people[0].GuestID != want[0] || people[1].GuestID != want[1] || people[2].GuestID != want[2] {
+		t.Fatalf("people %+v, want guests %v", people, want)
+	}
+	client.Get(gallery).AssertOK().
+		AssertProp("faces.guestsUrl", "/gallery/test-event/guests").
+		AssertProp("faces.exclude", 1)
+}
+
+func TestFacesStayHiddenWhileFaceSearchIsOff(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	me := fingerprint(1)
+	tests.FakeFaces(client, []faces.Face{faceAt(2, me)}, []faces.Face{faceAt(2, me)}, nil, nil)
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 0), "a")
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 30), "b")
+	_, gallery := galleryOf(t, client)
+	guest := guestAt(t, client, 2)
+
+	client.Get(gallery+"/1").AssertOK().AssertProp("people", []any{}).AssertProp("faces", nil)
+	client.GetJSON(fmt.Sprintf("%s/guests/%d/visits", gallery, guest)).AssertNotFound()
+	client.Get(fmt.Sprintf("%s?guest=%d", gallery, guest)).AssertOK().
+		AssertProp("total", 2).
+		AssertProp("search", nil)
+}
+
+func TestAGuestsOtherVisitsComeNewestFirst(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	me, friend := fingerprint(1), fingerprint(0, 1)
+	enableFaceSearch(t, client, assignment.EventID)
+	tests.FakeFaces(client,
+		[]faces.Face{faceAt(8, me)}, []faces.Face{faceAt(8, me)}, // #1
+		[]faces.Face{faceAt(2, friend)}, []faces.Face{faceAt(2, friend)}, // #2, without me
+		[]faces.Face{faceAt(8, me)}, nil, // #3, me only in the candid photo
+		[]faces.Face{faceAt(8, me)}, []faces.Face{faceAt(8, me)}, // #4
+		[]faces.Face{faceAt(8, me)}, []faces.Face{faceAt(8, me)}, // #5, the one I'm looking at
+	)
+	for i := range 5 {
+		visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, i*10), "r")
+	}
+	_, gallery := galleryOf(t, client)
+	guest := guestAt(t, client, 8)
+
+	found := client.GetJSON(fmt.Sprintf("%s/guests/%d/visits?exclude=5", gallery, guest)).AssertOK().
+		AssertJSONPath("total", 3).
+		AssertJSONCount("visits", 3).
+		AssertJSONPath("visits.0.number", "0004").
+		AssertJSONPath("visits.1.number", "0003").
+		AssertJSONPath("visits.1.candidOnly", true).
+		AssertJSONPath("visits.1.markAfter", nil).
+		AssertJSONPath("visits.2.number", "0001").
+		AssertJSONPath("visits.2.candidOnly", false).
+		AssertJSONPath("visits.2.markAfter", map[string]any{"x": 0.25, "y": 0.125, "w": 0.25, "h": 0.25}).
+		JSON[struct {
+		URL string `json:"url"`
+	}]()
+	if !strings.Contains(found.URL, fmt.Sprintf("guest=%d", guest)) || !strings.Contains(found.URL, "view=coverup") {
+		t.Fatalf("list URL %q", found.URL)
+	}
+
+	client.GetJSON(fmt.Sprintf("%s/guests/%d/visits?exclude=3000000000", gallery, guest)).AssertOK().
+		AssertJSONPath("total", 4)
+
+	client.Get(found.URL).AssertOK().
+		AssertProp("total", 4).
+		AssertProp("search.kind", "face").
+		AssertProp("search.guest", guest).
+		AssertProp("query.view", "coverup").
+		AssertProp("visits.0.number", "0005")
+}
+
+func TestAVisitOpenedForAMergedGuestKeepsTheirList(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	me := fingerprint(1)
+	enableFaceSearch(t, client, assignment.EventID)
+	tests.FakeFaces(client,
+		[]faces.Face{faceAt(8, me)}, []faces.Face{faceAt(8, me)}, // #1
+		[]faces.Face{faceAt(2, fingerprint(0, 1))}, nil, // #2, without me
+		[]faces.Face{faceAt(8, me)}, []faces.Face{faceAt(8, me)}, // #3
+	)
+	for i := range 3 {
+		visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, i*10), "r")
+	}
+	_, gallery := galleryOf(t, client)
+	guest := guestAt(t, client, 8)
+	// The link was made for a guest since merged into this one.
+	if _, err := db.Exec(client.Context(), "insert into guest_merges (guest_id, merged_into) values (?, ?)", guest+1000, guest); err != nil {
+		t.Fatal(err)
+	}
+
+	until := client.Now().UnixMilli()
+	client.Get(fmt.Sprintf("%s/3?guest=%d&until=%d", gallery, guest+1000, until)).AssertOK().
+		AssertProp("guest", guest).
+		AssertProp("nextUrl", fmt.Sprintf("%s/1?guest=%d&until=%d", gallery, guest, until))
+
+	// "More from your night" from a page loaded before the merge.
+	more := client.GetJSON(fmt.Sprintf("%s/guests/%d/visits?exclude=3", gallery, guest+1000)).AssertOK().
+		AssertJSONPath("total", 1).
+		AssertJSONPath("visits.0.number", "0001").
+		JSON[struct {
+		URL string `json:"url"`
+	}]()
+	if !strings.Contains(more.URL, fmt.Sprintf("guest=%d&", guest)) {
+		t.Fatalf("list URL %q", more.URL)
+	}
+}
+
+func TestAGuestOfAnotherEventHasNoVisitsHere(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	enableFaceSearch(t, client, assignment.EventID)
+	other := client.Create(factories.Event)
+	guest := models.Guest{EventID: other.ID, Embeddings: db.JSON[[][]float32]{V: [][]float32{}}, Thumbnail: []byte{1}}
+	if err := model.Create(client.Context(), &guest); err != nil {
+		t.Fatal(err)
+	}
+	_, gallery := galleryOf(t, client)
+
+	client.GetJSON(fmt.Sprintf("%s/guests/%d/visits", gallery, guest.ID)).AssertNotFound()
+	client.GetJSON(gallery + "/guests/999999/visits").AssertNotFound()
+
+	// A list of their visits is the whole gallery.
+	for _, guestID := range []int64{guest.ID, 999999} {
+		client.Get(fmt.Sprintf("%s?guest=%d", gallery, guestID)).AssertOK().
+			AssertProp("search", nil).
+			AssertProp("query.guest", nil)
+	}
+}
+
+func TestAdminsTurnFaceSearchOnAndOff(t *testing.T) {
+	client := tests.New(t)
+	now := time.Date(2026, time.December, 18, 10, 0, 0, 0, time.UTC)
+	client.TravelTo(now)
+	admin := client.Create(factories.User, func(user *models.User) { user.IsAdmin = true })
+	panel := inertiaAdmin(t, client.ActingAs(&admin))
+
+	panel.PostJSON("/admin/events", map[string]any{
+		"name": "Party", "starts_at": now, "ends_at": now.Add(time.Hour), "face_search": true,
+	}).AssertProp("event.face_search", true)
+	event, err := model.Query[models.Event]().WhereEq("name", "Party").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	panel.PutJSON(fmt.Sprintf("/admin/events/%d", event.ID), map[string]any{
+		"name": "Party", "starts_at": now, "ends_at": now.Add(time.Hour),
+	}).AssertProp("event.face_search", false)
+}

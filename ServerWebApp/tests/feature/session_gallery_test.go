@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/webtest"
 
+	"app/actions"
 	"app/database/factories"
 	"app/models"
 	"app/tests"
@@ -23,11 +24,11 @@ func TestEventGalleryOpensBySlug(t *testing.T) {
 	event := client.Create(factories.Event)
 	client.Create(factories.Photo.For("event", event))
 
-	bySlug := client.Get("/gallery/"+event.Slug).AssertOK().
+	bySlug := client.GetJSON("/gallery/"+event.Slug).AssertOK().
 		AssertJSONPath("id", event.ID).
 		AssertJSONCount("photos", 1)
 
-	byID := client.Get("/events/" + strconv.FormatInt(event.ID, 10)).AssertOK()
+	byID := client.GetJSON("/events/" + strconv.FormatInt(event.ID, 10)).AssertOK()
 	if bySlug.Body != byID.Body {
 		t.Errorf("expected the same gallery by slug and by ID:\n%s\n%s", bySlug.Body, byID.Body)
 	}
@@ -50,14 +51,14 @@ func TestEventGalleryBySlugPaginates(t *testing.T) {
 		p.CapturedAt = now
 	})
 
-	page := client.Get("/gallery/"+event.Slug).AssertOK().AssertJSONCount("photos", 20).JSON[struct {
+	page := client.GetJSON("/gallery/"+event.Slug).AssertOK().AssertJSONCount("photos", 20).JSON[struct {
 		NextPageURL string `json:"next_page_url"`
 	}]()
 	if page.NextPageURL == "" {
 		t.Fatal("expected next page URL")
 	}
 
-	client.Get(page.NextPageURL).AssertOK().
+	client.GetJSON(page.NextPageURL).AssertOK().
 		AssertJSONCount("photos", 1).
 		AssertJSONPath("photos.0.id", oldest.ID)
 }
@@ -147,13 +148,29 @@ func TestInProgressSessionIsNotExposed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.Get("/s/early-token").AssertNotFound()
+	event, _ := galleryOf(t, client)
+	client.Get("/s/early-token").AssertNotFound().
+		AssertInertia("GalleryExpired").
+		AssertProp("galleryUrl", "/gallery/"+event.Slug)
 }
 
 func TestUnknownShareTokenIsNotFound(t *testing.T) {
 	client := tests.New(t)
 
-	client.Get("/s/no-such-token").AssertNotFound()
+	client.Get("/s/no-such-token").AssertNotFound().
+		AssertInertia("GalleryExpired").
+		AssertProp("galleryUrl", nil)
+	client.WithHeader("Accept", "application/json").Get("/s/no-such-token").AssertNotFound()
+}
+
+func TestAnUnknownShareTokenLeadsToTheLatestGallery(t *testing.T) {
+	client, _ := newPhotoUploader(t)
+	event, gallery := galleryOf(t, client)
+
+	client.Get("/s/no-such-token").AssertNotFound().
+		AssertInertia("GalleryExpired").
+		AssertProp("galleryUrl", gallery).
+		AssertProp("venue", event.Name+" \u00a0/\u00a0 "+event.StartsAt.In(actions.GalleryLocation).Format("02.01.2006"))
 }
 
 func TestExpiredSessionGalleryIsNotFound(t *testing.T) {
@@ -162,7 +179,10 @@ func TestExpiredSessionGalleryIsNotFound(t *testing.T) {
 
 	gallery.client.Travel(31 * 24 * time.Hour)
 
-	gallery.client.Get(gallery.path).AssertNotFound()
+	_, list := galleryOf(t, gallery.client)
+	gallery.client.Get(gallery.path).AssertNotFound().
+		AssertInertia("GalleryExpired").
+		AssertProp("galleryUrl", list)
 }
 
 func TestSessionPhotoURLsDoNotOutliveTheLink(t *testing.T) {
@@ -185,4 +205,16 @@ func TestSessionPhotoURLsDoNotOutliveTheLink(t *testing.T) {
 			}
 			return query.Get("expires") == strconv.FormatInt(gallery.client.Now().Add(5*time.Minute).Unix(), 10)
 		})
+}
+
+func TestADeletedEventsPhotosAreGone(t *testing.T) {
+	gallery := newCompletedSession(t)
+	gallery.client.Get(gallery.path + "/photos/1").AssertOK()
+	if _, err := db.Exec(gallery.client.Context(), "update events set deleted_at = now()"); err != nil {
+		t.Fatal(err)
+	}
+
+	gallery.client.Get(gallery.path).AssertNotFound()
+	gallery.client.Get(gallery.path + "/photos/1").AssertNotFound()
+	gallery.client.Get(gallery.path + "/photos/1?size=card").AssertNotFound()
 }

@@ -1,20 +1,32 @@
 import '../gallery/gallery.css';
 import { Head } from '@inertiajs/react';
+import { useState } from 'react';
 
 import { DamageReport } from '../components/gallery/DamageReport';
+import { Finder, type FinderStart } from '../components/gallery/Finder';
 import { GalleryDialogs } from '../components/gallery/GalleryDialogs';
 import { Icon } from '../components/gallery/Icon';
+import { WhichOneAreYou } from '../components/gallery/WhichOneAreYou';
 import sign from '../gallery/assets/sign.svg?url';
 import { GALLERY_COPY } from '../gallery/copy';
 import { reportTitle } from '../gallery/damageReceipt';
 import type { GalleryProps } from '../gallery/types';
 import { useGallery } from '../gallery/useGallery';
+import { useConnectionLost } from '../gallery/useConnectionLost';
+import { ConnectionLost } from '../components/gallery/ConnectionLost';
 
 export default function Gallery(props: GalleryProps) {
-    const { roast, report, damage, galleryUrl, previousUrl, nextUrl } = props;
+    const { roast, report, damage, galleryUrl, fullGalleryUrl, previousUrl, nextUrl, people, faces, guest } = props;
     const gallery = useGallery(props);
+    const [finding, setFinding] = useState<FinderStart | null>(null);
     const title = reportTitle(report);
     const photoName = GALLERY_COPY.photoNames[gallery.view];
+    const connection = useConnectionLost();
+
+    if (connection.lost) {
+        const venue = report.venue + (gallery.date ? ` \u00a0/\u00a0 ${gallery.date}` : '');
+        return <ConnectionLost galleryUrl={fullGalleryUrl ?? galleryUrl} venue={venue} connection={connection} />;
+    }
 
     return (
         <div className="wb">
@@ -25,10 +37,13 @@ export default function Gallery(props: GalleryProps) {
             <main className="wb-main">
                 <header className="wb-header">
                     {galleryUrl ? (
-                        <a href={galleryUrl}>
-                            <Icon name="prev" />
-                            {GALLERY_COPY.fullGallery}
-                        </a>
+                        <div className="wb-headlinks">
+                            <a href={galleryUrl}>
+                                <Icon name="prev" />
+                                {fullGalleryUrl ? GALLERY_COPY.backToResults : GALLERY_COPY.fullGallery}
+                            </a>
+                            {fullGalleryUrl && <a href={fullGalleryUrl}>{GALLERY_COPY.fullGallery}</a>}
+                        </div>
                     ) : (
                         <span />
                     )}
@@ -60,7 +75,7 @@ export default function Gallery(props: GalleryProps) {
                             <h1>{title}</h1>
                             <span>
                                 {report.venue}
-                                {gallery.time && ` / ${gallery.time}`}
+                                {gallery.time && ` \u00a0/\u00a0 ${gallery.time}`}
                             </span>
                         </div>
 
@@ -194,10 +209,20 @@ export default function Gallery(props: GalleryProps) {
                     </div>
                 </section>
 
+                {faces && (
+                    <WhichOneAreYou
+                        people={people}
+                        links={faces}
+                        guest={guest}
+                        listUrl={galleryUrl}
+                        onSelfie={() => setFinding('selfie')}
+                    />
+                )}
+
                 <footer className="wb-footer">
                     <span>
                         {report.venue}
-                        {gallery.date && ` / ${gallery.date}`}
+                        {gallery.date && ` \u00a0/\u00a0 ${gallery.date}`}
                     </span>
                 </footer>
             </main>
@@ -217,6 +242,17 @@ export default function Gallery(props: GalleryProps) {
                 onSaveStory={gallery.saveStory}
                 onSaveReport={gallery.saveReport}
             />
+
+            {faces && (
+                <Finder
+                    start={finding}
+                    findUrl={faces.findUrl}
+                    selfieUrl={faces.selfieUrl}
+                    initial=""
+                    listUrl={galleryUrl}
+                    onClose={() => setFinding(null)}
+                />
+            )}
 
             <div className="wb-toast" role="status">
                 {gallery.toast}
