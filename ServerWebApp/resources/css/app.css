@@ -8,23 +8,7 @@
 
 @source inline("flex items-center justify-between gap-1 rounded-md border border-gray-200 border-gray-300 border-gray-900 bg-gray-900 hover:bg-gray-50 px-3 py-1.5 text-sm text-white text-gray-400 text-gray-700");
 
-@font-face {
-    font-family: Sora;
-    src: url('/fonts/Sora.woff2') format('woff2');
-    font-weight: 100 800;
-    font-display: swap;
-}
-
-@font-face {
-    font-family: Soulcraft;
-    src: url('/fonts/Soulcraft.woff') format('woff');
-    font-display: swap;
-}
-
 @theme {
-    --font-booth: Sora, ui-sans-serif, system-ui, sans-serif;
-    --font-display: Soulcraft, Impact, sans-serif;
-    --color-booth-yellow: #f8e655;
     --font-sans:
         'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';

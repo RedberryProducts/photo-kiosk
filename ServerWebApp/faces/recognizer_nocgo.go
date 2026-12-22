@@ -9,7 +9,7 @@ import (
 
 // errNoCgo is what recognition answers in a build without cgo, which can't
 // load ONNX Runtime. The rest of the app still builds and runs, so a host
-// that builds without a C compiler loses the leaderboard, not the gallery.
+// that builds without a C compiler loses face search, not the gallery.
 var errNoCgo = errors.New("faces: this build has no cgo, so it can't load ONNX Runtime; build it with CGO_ENABLED=1")
 
 // Recognizer stands in for the real one in a build without cgo.

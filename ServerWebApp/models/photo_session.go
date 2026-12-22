@@ -9,9 +9,6 @@ import (
 // constraint repeats it.
 const PhotoSessionSize = 2
 
-// LeaderboardPosition is the session photo the leaderboard counts: the posed one, taken after the countdown.
-const LeaderboardPosition = 2
-
 const (
 	PhotoSessionInProgress = "in_progress"
 	PhotoSessionCompleted  = "completed"

@@ -56,16 +56,14 @@ func Store(r *web.Request) *web.Response {
 		return web.Abortf(http.StatusConflict, "This photo ID was already used for a different event.")
 	}
 
-	if form.Leaderboard == nil || *form.Leaderboard {
-		if err := recognize(r, photo.ID); err != nil {
-			return web.Fail(err)
-		}
+	if err := recognize(r, photo.ID); err != nil {
+		return web.Fail(err)
 	}
 
 	return web.JSON(map[string]any{"data": photo})
 }
 
-// recognize queues the photo's faces for the leaderboard. A re-sent photo queues it again, which retries a
+// recognize queues the photo's faces, so guests can find it. A re-sent photo queues it again, which retries a
 // recognition that failed; recognizing a photo twice still counts it once.
 func recognize(r *web.Request, photoID int64) error {
 	_, err := queue.Dispatch(r, jobs.RecognizeFaces{PhotoID: photoID})
@@ -92,10 +90,8 @@ func storeSessionPhoto(r *web.Request) *web.Response {
 		WhereEq("photo_session_id", session.ID).
 		WhereEq("position", position).First(r)
 	if err == nil {
-		if position == models.LeaderboardPosition {
-			if err := recognize(r, existing.ID); err != nil {
-				return web.Fail(err)
-			}
+		if err := recognize(r, existing.ID); err != nil {
+			return web.Fail(err)
 		}
 		return web.JSON(map[string]any{"data": existing})
 	}
@@ -123,10 +119,8 @@ func storeSessionPhoto(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if position == models.LeaderboardPosition {
-		if err := recognize(r, photo.ID); err != nil {
-			return web.Fail(err)
-		}
+	if err := recognize(r, photo.ID); err != nil {
+		return web.Fail(err)
 	}
 
 	return web.JSON(map[string]any{"data": photo})

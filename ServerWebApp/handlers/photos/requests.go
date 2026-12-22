@@ -17,8 +17,6 @@ type StorePhoto struct {
 	ClientPhotoID uuid.UUID   `json:"client_photo_id"`
 	EventID       int64       `json:"event_id"`
 	CapturedAt    time.Time   `json:"captured_at"`
-	// Leaderboard false keeps the photo off the leaderboard: its faces aren't recognized.
-	Leaderboard *bool `json:"leaderboard"`
 }
 
 func (f *StorePhoto) Rules(r *web.Request) (validation.Rules, error) {
