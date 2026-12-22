@@ -218,3 +218,21 @@ func TestADeletedEventsPhotosAreGone(t *testing.T) {
 	gallery.client.Get(gallery.path + "/photos/1").AssertNotFound()
 	gallery.client.Get(gallery.path + "/photos/1?size=card").AssertNotFound()
 }
+
+func TestAPhotoIsNotCachedPastTheGallerysExpiry(t *testing.T) {
+	gallery := newCompletedSession(t)
+	for _, size := range []string{"", "?size=card"} {
+		gallery.client.Get(gallery.path+"/photos/1"+size).AssertOK().
+			AssertHeader("Cache-Control", "private, max-age=86400")
+	}
+
+	session, err := model.Find[models.PhotoSession](gallery.client.Context(), gallery.sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gallery.client.TravelTo(session.GalleryExpiresAt.Add(-5 * time.Minute))
+	for _, size := range []string{"", "?size=card"} {
+		gallery.client.Get(gallery.path+"/photos/1"+size).AssertOK().
+			AssertHeader("Cache-Control", "private, max-age=300")
+	}
+}

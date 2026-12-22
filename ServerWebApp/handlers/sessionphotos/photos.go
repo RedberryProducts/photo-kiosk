@@ -5,7 +5,9 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
@@ -31,14 +33,17 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	// A photo never changes, and the gallery shows the same 24 cards on every visit, but a browser must not keep
+	// one past the gallery's expiry.
+	lifetime := min(24*time.Hour, session.GalleryExpiresAt.Sub(date.Now(r).UTC()))
+	cache := "private, max-age=" + strconv.Itoa(max(0, int(lifetime.Seconds())))
+
+	path := photo.StoragePath
 	if r.URL.Query().Get("size") == "card" {
-		card, err := actions.CardImage(r, photo)
-		if err != nil {
+		if path, err = actions.CardImage(r, photo); err != nil {
 			return web.Fail(err)
 		}
-		// A card never changes, and the gallery shows the same 24 of them on every visit.
-		return web.DiskFile(storage.From(r), card).WithHeader("Cache-Control", "private, max-age=86400")
 	}
 
-	return web.DiskFile(storage.From(r), photo.StoragePath)
+	return web.DiskFile(storage.From(r), path).WithHeader("Cache-Control", cache)
 }

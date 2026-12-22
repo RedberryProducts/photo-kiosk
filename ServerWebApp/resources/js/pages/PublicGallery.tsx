@@ -27,6 +27,12 @@ export default function PublicGallery(props: PublicGalleryProps) {
     const { event, query, visits, hours, page, pages, total, search, links } = props;
     const [finding, setFinding] = useState<FinderStart | null>(null);
     const [view, setView] = useState<Shot>(query.view);
+    // Back and Forward keep this page's state, so the view follows the URL it lands on.
+    const [urlView, setUrlView] = useState<Shot>(query.view);
+    if (query.view !== urlView) {
+        setUrlView(query.view);
+        setView(query.view);
+    }
     const venue = `${event.name} \u00a0/\u00a0 ${event.date}`;
 
     function visit(changes: Partial<ListQuery & { page: number }>, keep = false, onSuccess?: () => void) {

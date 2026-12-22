@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/db"
 
 	"app/faces"
+	"app/models"
 )
 
 // Person is a guest recognized in a session's photos, with their face as a data: URL.
@@ -42,17 +43,27 @@ func SessionPeople(ctx context.Context, sessionID uuid.UUID) ([]Person, error) {
 	return people, err
 }
 
-// GuestPortrait is a guest's face as a data: URL, or "" for no guest of the event.
+// GuestPortrait is a guest's face as a data: URL, or "" unless they are a guest of the event with a visit the
+// gallery lists.
 func GuestPortrait(ctx context.Context, eventID, guestID int64) (string, error) {
 	portraits, err := db.Select[string](ctx, `
-		select 'data:image/jpeg;base64,' || translate(encode(thumbnail, 'base64'), E'\n', '')
-		from guests where id = ? and event_id = ?`, guestID, eventID)
+		select 'data:image/jpeg;base64,' || translate(encode(g.thumbnail, 'base64'), E'\n', '')
+		from guests g where g.id = ? and g.event_id = ? and `+hasListedVisit,
+		guestID, eventID, models.PhotoSessionCompleted, date.Now(ctx).UTC())
 	if err != nil || len(portraits) == 0 {
 		return "", err
 	}
 
 	return portraits[0], nil
 }
+
+// hasListedVisit holds for a guest g seen on a completed, numbered visit whose gallery hasn't expired; its
+// arguments are the completed status and now.
+const hasListedVisit = `exists (
+	select 1 from photo_faces f
+	join photos p on p.id = f.photo_id
+	join photo_sessions s on s.id = p.photo_session_id
+	where f.guest_id = g.id and s.status = ? and s.report_number is not null and s.gallery_expires_at > ?)`
 
 // MergedGuest is the guest of the event that a merged guest became, if it was merged.
 func MergedGuest(ctx context.Context, eventID, guestID int64) (int64, bool, error) {

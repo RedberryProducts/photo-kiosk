@@ -133,11 +133,7 @@ func FindSelfie(ctx context.Context, id uuid.UUID) (err error) {
 func listedGuests(ctx context.Context, eventID int64) ([]models.Guest, error) {
 	return db.Select[models.Guest](ctx, `
 		select g.id, g.event_id, g.embeddings, g.created_at, g.updated_at
-		from guests g where g.event_id = ? and exists (
-			select 1 from photo_faces f
-			join photos p on p.id = f.photo_id
-			join photo_sessions s on s.id = p.photo_session_id
-			where f.guest_id = g.id and s.status = ? and s.report_number is not null and s.gallery_expires_at > ?)
+		from guests g where g.event_id = ? and `+hasListedVisit+`
 		order by g.id`, eventID, models.PhotoSessionCompleted, date.Now(ctx).UTC())
 }
 

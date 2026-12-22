@@ -207,3 +207,26 @@ func TestAdminsTurnFaceSearchOnAndOff(t *testing.T) {
 		"name": "Party", "starts_at": now, "ends_at": now.Add(time.Hour),
 	}).AssertProp("event.face_search", false)
 }
+
+func TestAGuestWithNoListedVisitShowsNoFace(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	enableFaceSearch(t, client, assignment.EventID)
+	tests.FakeFaces(client,
+		[]faces.Face{faceAt(8, fingerprint(1))}, []faces.Face{faceAt(8, fingerprint(1))}, // #1
+		[]faces.Face{faceAt(2, fingerprint(0, 1))}, nil, // a turn not finished yet
+	)
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 0), "r")
+	unfinished := newSession(t, client, assignment.EventID)
+	uploadSessionPhotos(t, client, unfinished, 1, 2)
+	_, gallery := galleryOf(t, client)
+	seen, waiting := guestAt(t, client, 8), guestAt(t, client, 2)
+
+	client.Get(fmt.Sprintf("%s?guest=%d", gallery, seen)).AssertOK().AssertProp("search.kind", "face")
+	client.Get(fmt.Sprintf("%s?guest=%d", gallery, waiting)).AssertOK().AssertProp("search", nil)
+	client.GetJSON(fmt.Sprintf("%s/guests/%d/visits", gallery, waiting)).AssertNotFound()
+
+	// Once the gallery has expired, nobody's face shows.
+	client.Travel(31 * 24 * time.Hour)
+	client.Get(fmt.Sprintf("%s?guest=%d", gallery, seen)).AssertOK().AssertProp("search", nil)
+	client.GetJSON(fmt.Sprintf("%s/guests/%d/visits", gallery, seen)).AssertNotFound()
+}
