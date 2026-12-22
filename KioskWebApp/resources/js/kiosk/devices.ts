@@ -16,6 +16,14 @@ export interface Receipt {
     packet: RoastPacket;
     scores: [number, number];
     url: string;
+    /** The server's report number; null for the demo link, which falls back to the kiosk's own counter. */
+    number: number | null;
+}
+
+/** A delivered session: its gallery link and the report number the receipt prints. */
+export interface Delivered {
+    url: string;
+    number: number | null;
 }
 
 export interface PrintJob {
@@ -26,7 +34,7 @@ export interface PrintJob {
 
 export interface Devices {
     sensorAvailable: boolean;
-    deliver(delivery: Delivery, signal: AbortSignal): Promise<string>;
+    deliver(delivery: Delivery, signal: AbortSignal): Promise<Delivered>;
     roast(seed: Seed, signal: AbortSignal): Promise<RoastPacket | null>;
     print(receipt: Receipt): PrintJob;
 }
@@ -47,7 +55,7 @@ const wait = (ms: number, signal?: AbortSignal) =>
         });
     });
 
-export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSignal): Promise<string> {
+export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSignal): Promise<Delivered> {
     const form = new FormData();
     form.append('session_id', crypto.randomUUID());
     form.append('photo_a', a, 'a.jpg');
@@ -60,9 +68,9 @@ export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSi
         signal,
     });
     if (!response.ok) throw await responseFailure(response, 'Photo delivery');
-    const { url } = (await response.json()) as { url?: unknown };
+    const { url, number } = (await response.json()) as { url?: unknown; number?: unknown };
     if (typeof url !== 'string' || url === '') throw new Error('Photo delivery returned no gallery link');
-    return url;
+    return { url, number: typeof number === 'number' ? number : null };
 }
 
 export function simulatedDevices(sim: Simulation, liveGallery = false, livePrinter = false): Devices {
@@ -75,7 +83,7 @@ export function simulatedDevices(sim: Simulation, liveGallery = false, livePrint
             await wait(1200, signal);
             if (sim.galleryFails) await new Promise<never>(() => {});
             if (!DEMO_GALLERY_URL) throw new Error('Set VITE_GALLERY_URL to the server gallery link');
-            return DEMO_GALLERY_URL;
+            return { url: DEMO_GALLERY_URL, number: null };
         },
         roast: requestRoast,
         print(receipt) {
