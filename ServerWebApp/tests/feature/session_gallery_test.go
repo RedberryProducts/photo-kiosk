@@ -102,7 +102,7 @@ func newCompletedSession(t *testing.T) sessionGallery {
 func TestSessionGalleryShowsItsPhotosInOrder(t *testing.T) {
 	gallery := newCompletedSession(t)
 
-	response := gallery.client.Get(gallery.path).AssertOK().
+	response := gallery.client.WithHeader("Accept", "application/json").Get(gallery.path).AssertOK().
 		AssertJSONPath("session_id", gallery.sessionID.String()).
 		AssertJSONPath("event_name", "Test event").
 		AssertJSONPathWhere("event_gallery_url", func(link string) bool { return link != "" }).
@@ -130,13 +130,13 @@ func TestSessionGalleryShowsTheRoast(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.Get(link.Path).AssertOK().AssertJSONPath("roast", "line one\nline two")
+	client.WithHeader("Accept", "application/json").Get(link.Path).AssertOK().AssertJSONPath("roast", "line one\nline two")
 }
 
 func TestSessionGalleryWithoutRoastReturnsNull(t *testing.T) {
 	gallery := newCompletedSession(t)
 
-	gallery.client.Get(gallery.path).AssertOK().AssertJSONPath("roast", nil)
+	gallery.client.WithHeader("Accept", "application/json").Get(gallery.path).AssertOK().AssertJSONPath("roast", nil)
 }
 
 func TestInProgressSessionIsNotExposed(t *testing.T) {
@@ -173,7 +173,7 @@ func TestSessionPhotoURLsDoNotOutliveTheLink(t *testing.T) {
 	}
 	gallery.client.TravelTo(session.GalleryExpiresAt.Add(-5 * time.Minute))
 
-	gallery.client.Get(gallery.path).AssertOK().
+	gallery.client.WithHeader("Accept", "application/json").Get(gallery.path).AssertOK().
 		AssertJSONPathWhere("photos.0.url", func(photoURL string) bool {
 			parsedURL, err := url.Parse(photoURL)
 			if err != nil {

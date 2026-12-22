@@ -14,4 +14,5 @@ var All = []db.Migration{
 	{Name: "2026_12_18_100000_add_photo_sessions", Run: addPhotoSessions},
 	{Name: "2026_12_18_120000_create_guests_and_photo_faces_tables", Run: createGuestsAndPhotoFacesTables},
 	{Name: "2026_12_18_140000_add_recognized_at_to_photos_table", Run: addRecognizedAtToPhotosTable},
+	{Name: "2026_12_21_000000_add_deleted_at_to_kiosks_table", Run: addDeletedAtToKiosksTable},
 }

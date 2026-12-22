@@ -115,7 +115,8 @@ func TestTheBoothGetsNoLinkWithoutAnActiveEvent(t *testing.T) {
 	server := photoServer(client, map[string]any{"kiosk_id": 1, "name": "Booth", "event_id": nil})
 
 	client.Upload("/api/photo-sessions", deliverPhotos("roast"), photos()...).
-		AssertStatus(http.StatusServiceUnavailable)
+		AssertStatus(http.StatusServiceUnavailable).
+		AssertJSONPath("error", "cloud: the kiosk has no active event")
 
 	server.AssertSentCount(1)
 }

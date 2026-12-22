@@ -3,6 +3,9 @@ package terminal
 import (
 	"context"
 	"encoding/base64"
+	"errors"
+	"io"
+	"log/slog"
 	"os"
 	"sync"
 	"time"
@@ -37,6 +40,7 @@ type shellPayload struct {
 	Bytes string `json:"d,omitempty"` // base64
 	Cols  uint16 `json:"cols,omitempty"`
 	Rows  uint16 `json:"rows,omitempty"`
+	At    int64  `json:"at,omitempty"` // ping and pong: Laravel Cloud's Reverb drops client events with empty data
 }
 
 // reverbShell runs at most one interactive shell for the browsers on the kiosk's channel.
@@ -81,12 +85,19 @@ func (s *reverbShell) handle(event string, payload shellPayload) {
 
 	switch event {
 	case shellResize:
-		resize(s.session.master, payload.Cols, payload.Rows)
+		if err := resize(s.session.master, payload.Cols, payload.Rows); err != nil {
+			slog.WarnContext(s.ctx, "Could not resize the terminal.", "error", err)
+		}
 	case shellPing:
-		_ = s.emit(shellPong, shellPayload{})
+		at := payload.At
+		if at == 0 {
+			at = time.Now().UnixMilli()
+		}
+		_ = s.send(shellPong, shellPayload{At: at})
 	case shellInput:
 		typed, err := base64.StdEncoding.DecodeString(payload.Bytes)
 		if err != nil {
+			slog.WarnContext(s.ctx, "Could not decode terminal input.", "error", err)
 			return
 		}
 		// Never wait here: a program that is not reading must not hold up the events that end the shell.
@@ -122,8 +133,9 @@ func (s *reverbShell) start(cols, rows uint16) bool {
 	master, cmd, err := startShell(ctx, cols, rows)
 	if err != nil {
 		end()
-		_ = s.emit(shellOutput, shellPayload{Bytes: base64.StdEncoding.EncodeToString([]byte(err.Error() + "\r\n"))})
-		_ = s.emit(shellExit, shellPayload{})
+		slog.WarnContext(s.ctx, "Could not start the terminal shell.", "error", err)
+		_ = s.send(shellOutput, shellPayload{Bytes: base64.StdEncoding.EncodeToString([]byte(err.Error() + "\r\n"))})
+		_ = s.send(shellExit, shellPayload{})
 
 		return false
 	}
@@ -138,6 +150,7 @@ func (s *reverbShell) start(cols, rows uint16) bool {
 			select {
 			case typed := <-session.input:
 				if _, err := master.Write(typed); err != nil {
+					slog.WarnContext(s.ctx, "Could not write terminal input.", "error", err)
 					return
 				}
 			case <-session.exited:
@@ -156,17 +169,22 @@ func (s *reverbShell) start(cols, rows uint16) bool {
 			n, err := master.Read(buffer)
 			// A shell that was replaced says nothing more: its bytes would land in the new terminal.
 			if n > 0 && (!s.current(session) ||
-				s.emit(shellOutput, shellPayload{Bytes: base64.StdEncoding.EncodeToString(buffer[:n])}) != nil) {
+				s.send(shellOutput, shellPayload{Bytes: base64.StdEncoding.EncodeToString(buffer[:n])}) != nil) {
 				return
 			}
 			if err != nil {
+				if !errors.Is(err, io.EOF) && !errors.Is(err, os.ErrClosed) {
+					slog.DebugContext(s.ctx, "The terminal output reader ended.", "error", err)
+				}
 				return
 			}
 		}
 	}()
 
 	go func() {
-		_ = cmd.Wait()
+		if err := cmd.Wait(); err != nil && ctx.Err() == nil {
+			slog.WarnContext(s.ctx, "The terminal shell failed.", "error", err)
+		}
 		// The last output usually follows at once. A program left in the background keeps the terminal open,
 		// so the reader never finishes on its own: the session still ends with the shell.
 		select {
@@ -179,7 +197,7 @@ func (s *reverbShell) start(cols, rows uint16) bool {
 		defer s.mu.Unlock()
 		// Still this session: the shell ended on its own, so the browser must be told and nobody else will clean up.
 		if s.session == session {
-			_ = s.emit(shellExit, shellPayload{})
+			_ = s.send(shellExit, shellPayload{})
 			s.stop()
 		}
 	}()
@@ -204,6 +222,16 @@ func (s *reverbShell) stop() {
 		case <-session.exited:
 		case <-time.After(3 * time.Second):
 		}
-		session.master.Close()
+		if err := session.master.Close(); err != nil {
+			slog.WarnContext(s.ctx, "Could not close the terminal.", "error", err)
+		}
 	}()
+}
+
+func (s *reverbShell) send(event string, payload shellPayload) error {
+	err := s.emit(event, payload)
+	if err != nil {
+		slog.WarnContext(s.ctx, "Could not send a terminal event.", "event", event, "error", err)
+	}
+	return err
 }

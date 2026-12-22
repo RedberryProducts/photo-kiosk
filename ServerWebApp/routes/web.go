@@ -13,11 +13,15 @@ import (
 	"app/handlers/adminevents"
 	"app/handlers/adminpanel"
 	"app/handlers/adminsessions"
+	"app/handlers/adminusers"
 	"app/handlers/events"
+	"app/handlers/gallery/demo"
 	"app/handlers/kioskassignments"
+	"app/handlers/kioskreboots"
 	"app/handlers/kiosks"
 	"app/handlers/leaderboards"
 	"app/handlers/sessiongallery"
+	"app/handlers/sessionphotos"
 	"app/handlers/welcome"
 )
 
@@ -34,8 +38,16 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 		route.Middleware(auth.Authenticate{}, web.MiddlewareFunc(adminpanel.Protect)).Group(func(route *routing.Router) {
 			route.Get("/", admindashboard.Show).Name("dashboard")
+			route.Get("/users", adminusers.Index).Name("admin.users.index")
+			route.Get("/users/create", adminusers.Create)
+			route.Post("/users", adminusers.Store)
+			route.Get("/users/{user}/edit", adminusers.Edit).Where("user", routing.Number)
+			route.Put("/users/{user}", adminusers.Update).Where("user", routing.Number)
+			route.Delete("/users/{user}", adminusers.Destroy).Where("user", routing.Number)
 			route.Get("/kiosks", kiosks.Index).Name("admin.kiosks.index")
 			route.Post("/kiosks", kiosks.Store).Name("admin.kiosks.store")
+			route.Delete("/kiosks/{kiosk}", kiosks.Destroy).Where("kiosk", routing.Number)
+			route.Post("/kiosks/{kiosk}/reboot", kioskreboots.Store).Where("kiosk", routing.Number)
 			route.Get("/events", adminevents.Index).Name("admin.events.index")
 			route.Get("/events/create", adminevents.Create)
 			route.Post("/events", adminevents.Store)
@@ -52,6 +64,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Where("event", routing.Number)
 	route.Get("/gallery/{event:slug}", events.Show).Name("gallery.show")
 	route.Get("/s/{share_token}", sessiongallery.Show).Name("session-gallery.show")
+	route.Get("/s/{share_token}/photos/{position}", sessionphotos.Show).
+		Name("session-gallery.photo").
+		Where("position", routing.Number)
+
+	route.Get("/photos/demo", demo.Show).Name("gallery.demo")
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

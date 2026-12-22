@@ -7,21 +7,26 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"app/handlers/leaderboards"
+	"app/handlers/camerapreview"
+	"app/handlers/camerashots"
 	"app/handlers/photosessions"
+	"app/handlers/printedreceipts"
 	"app/handlers/roasts"
 )
 
 func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
-	// The booth asks about once a second while the server recognizes a turn, and again for each page.
-	route.Get("/leaderboard", leaderboards.Show).
-		Middleware(middleware.ThrottlePerMinute(120).WithBucket("leaderboard").Globally())
 	route.Post("/roasts", roasts.Store).
 		Middleware(middleware.ThrottlePerMinute(10).WithBucket("roasts").Globally())
+	route.Get("/camera-preview", camerapreview.Show)
+	route.Post("/camera-shots", camerashots.Store).
+		Middleware(middleware.ThrottlePerMinute(30).WithBucket("camera-shots").Globally())
 	route.Post("/photo-sessions", photosessions.Store).
 		Limits(web.Limits{Files: 2, Uploads: 21 << 20}).
 		Middleware(middleware.ThrottlePerMinute(10).WithBucket("photo-sessions").Globally())
+	route.Post("/printed-receipts", printedreceipts.Store).
+		Limits(web.Limits{Files: 1, Uploads: 5 << 20}).
+		Middleware(middleware.ThrottlePerMinute(10).WithBucket("printed-receipts").Globally())
 }
 
 func version(*web.Request) *web.Response {

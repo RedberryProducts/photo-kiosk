@@ -1,0 +1,55 @@
+package feature_test
+
+import (
+	"bytes"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
+
+	"app/tests"
+)
+
+func TestTheBoothPrintsAnApprovedReceipt(t *testing.T) {
+	device := filepath.Join(t.TempDir(), "lp0")
+	if err := os.WriteFile(device, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	client := tests.New(t, laraveltest.Env(map[string]string{"PRINTER_DEVICE": device}))
+
+	client.Upload("/api/printed-receipts", url.Values{}, webtest.FakeImage("receipt", "receipt.png", 576, 40)).
+		AssertOK()
+
+	job, err := os.ReadFile(device)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(job, []byte{0x1b, 0x40}) || !bytes.HasSuffix(job, []byte{0x1d, 0x56, 0x42, 0x00}) {
+		t.Fatalf("the printer got % x", job[:min(len(job), 16)])
+	}
+}
+
+func TestTheBoothHearsWhenThePrinterIsMissing(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{"PRINTER_DEVICE": filepath.Join(t.TempDir(), "missing")}))
+
+	client.Upload("/api/printed-receipts", url.Values{}, webtest.FakeImage("receipt", "receipt.png", 576, 40)).
+		AssertStatus(http.StatusServiceUnavailable)
+}
+
+func TestTheBoothCantPrintAReceiptWiderThanThePaper(t *testing.T) {
+	client := tests.New(t)
+
+	client.Upload("/api/printed-receipts", url.Values{}, webtest.FakeImage("receipt", "receipt.png", 600, 40)).
+		AssertStatus(http.StatusUnprocessableEntity)
+}
+
+func TestTheBoothCantPrintAReceiptLongerThanTheLimit(t *testing.T) {
+	client := tests.New(t)
+
+	client.Upload("/api/printed-receipts", url.Values{}, webtest.FakeImage("receipt", "receipt.png", 576, 4001)).
+		AssertStatus(http.StatusUnprocessableEntity)
+}

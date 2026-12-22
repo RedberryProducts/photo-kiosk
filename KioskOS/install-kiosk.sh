@@ -1,0 +1,110 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+dest=/home/kiosk/kiosk-web
+source_env=/home/kiosk/.env
+# Paths are relative to KioskOS in the checkout and absolute on the Pi.
+set -- /etc/init.d/kiosk-web /etc/init.d/kiosk /etc/init.d/bootsplash \
+    /etc/udev/rules.d/90-photo-camera.rules \
+    /usr/local/bin/start-kiosk /etc/chromium/policies/managed/kiosk.json
+for file do
+    if [ ! -f ".$file" ] || [ ! -r ".$file" ]; then
+        echo "Missing or unreadable $PWD$file. Run the installer from a complete KioskOS checkout." >&2
+        exit 1
+    fi
+done
+if ! grep -Fxq "directory=$dest" etc/init.d/kiosk-web; then
+    echo "The installer and kiosk-web service disagree on the app directory." >&2
+    exit 1
+fi
+id kiosk >/dev/null
+if [ -L "$source_env" ] || [ ! -f "$source_env" ] || [ ! -s "$source_env" ]; then
+    echo "Provide a non-empty regular file at $source_env before deploying." >&2
+    exit 1
+fi
+
+case "$(uname -m)" in
+    aarch64|arm64) arch=arm64 ;;
+    x86_64) arch=amd64 ;;
+    *) echo "Unsupported CPU architecture" >&2; exit 1 ;;
+esac
+
+work=$(mktemp -d /home/.kiosk-install.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+api=https://api.github.com/repos/RedberryProducts/photo-kiosk/releases/latest
+download() {
+    curl --fail --silent --show-error --location --proto '=https' \
+        --connect-timeout 15 --max-time 300 --retry 3 -o "$2" "$1"
+}
+
+download "$api" "$work/release.json" || {
+    echo "Cannot retrieve the latest GitHub release. Check connectivity and release availability." >&2
+    exit 1
+}
+jq -e --arg arch "$arch" '
+    [.assets[] | select(.name | test("^kiosk-webapp-[0-9]+[.][0-9]+[.][0-9]+-linux-" + $arch + "[.]tar[.]gz$"))]
+    | if length == 1 then .[0] else error("Expected one kiosk-webapp release asset for linux-" + $arch) end
+' "$work/release.json" > "$work/asset.json"
+echo "Downloading $(jq -r .name "$work/asset.json")"
+url=$(jq -er .browser_download_url "$work/asset.json")
+download "$url" "$work/release.tar.gz"
+digest=$(jq -r '.digest // empty' "$work/asset.json")
+if [ -n "$digest" ]; then
+    echo "${digest#sha256:}  $work/release.tar.gz" | sha256sum -c -
+fi
+mkdir "$work/release"
+tar -xzf "$work/release.tar.gz" -C "$work/release"
+release=$work/release
+if [ ! -f "$release/kiosk" ] || [ ! -f "$release/public/build/manifest.json" ]; then
+    echo "Release must contain kiosk and public/build/manifest.json" >&2
+    exit 1
+fi
+
+if ! grep -q '^kiosk-web:' /etc/group; then
+    addgroup -S kiosk-web
+fi
+id kiosk-web >/dev/null 2>&1 || adduser -S -D -H -G kiosk-web -s /sbin/nologin kiosk-web
+if ! grep -q '^camera:' /etc/group; then
+    addgroup -S camera
+fi
+if ! id -Gn kiosk-web | grep -qw camera; then
+    addgroup kiosk-web camera
+fi
+umask 022
+# Chromium can write its home, but cannot replace the root-owned app directory.
+chown root:kiosk /home/kiosk
+chmod 1771 /home/kiosk
+if [ -L "$dest" ] || { [ -e "$dest" ] && [ "$(stat -c %u "$dest")" != 0 ]; }; then
+    echo "Expected a root-owned directory at $dest" >&2
+    exit 1
+fi
+mkdir -p "$dest"
+chown root:kiosk-web "$dest"
+chmod 750 "$dest"
+install -m 640 -g kiosk-web "$source_env" "$work/.env"
+chmod 755 "$release/kiosk"
+chmod -R a+rX "$release/public"
+mv "$release/kiosk" "$dest/app"
+if [ -d "$dest/public" ]; then
+    mv "$dest/public" "$work/old-public"
+fi
+mv "$release/public" "$dest/public"
+mv "$work/.env" "$dest/.env"
+
+for file do
+    case "$file" in
+        /etc/init.d/*|/usr/local/bin/*) mode=755 ;;
+        *) mode=644 ;;
+    esac
+    install -D -m "$mode" ".$file" "$file"
+done
+
+rc-update add kiosk-web default
+rc-update add kiosk default
+# Diskless Alpine can exclude custom init scripts from the boot overlay.
+lbu include /home/kiosk "$@"
+echo "Saving the deployment with LBU..."
+lbu commit
+sync
+echo "Deployment saved. Rebooting..."
+reboot

@@ -6,11 +6,9 @@ import (
 	"strings"
 
 	"go.laravel.com/console"
-	"go.laravel.com/hash"
-	"go.laravel.com/model"
 	"go.laravel.com/validation"
 
-	"app/models"
+	"app/actions"
 )
 
 type CreateAdmin struct{}
@@ -37,7 +35,7 @@ func (*CreateAdmin) Run(ctx context.Context, c *console.Console) error {
 		return err
 	}
 
-	account := adminAccount{
+	account := actions.AdminAccount{
 		Name:                 strings.TrimSpace(name),
 		Email:                strings.ToLower(strings.TrimSpace(email)),
 		Password:             password,
@@ -51,12 +49,7 @@ func (*CreateAdmin) Run(ctx context.Context, c *console.Console) error {
 		return errors.New(invalid[0].Messages[0])
 	}
 
-	hashed, err := hash.Make(ctx, account.Password)
-	if err != nil {
-		return err
-	}
-	user := models.User{Name: account.Name, Email: account.Email, Password: hashed, IsAdmin: true}
-	if err := model.Create(ctx, &user); err != nil {
+	if err := actions.CreateAdmin(ctx, account); err != nil {
 		return err
 	}
 

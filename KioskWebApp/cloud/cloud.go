@@ -1,4 +1,3 @@
-// Package cloud talks to ServerWebApp on the kiosk's behalf.
 package cloud
 
 import (
@@ -15,10 +14,7 @@ import (
 	"go.laravel.com/httpclient"
 )
 
-const (
-	roastTimeout       = 5 * time.Second
-	leaderboardTimeout = 3 * time.Second
-)
+const roastTimeout = 5 * time.Second
 
 // Event Wi-Fi may need these tuned; DeliveryTimeout must stay under the booth's 8 s gallery budget.
 const (
@@ -31,8 +27,7 @@ const (
 const roastLimit = 500
 
 var (
-	// ErrNotConfigured means the kiosk doesn't know its server, so it runs on its own.
-	ErrNotConfigured = errors.New("cloud: SERVER_URL or KIOSK_TOKEN is not set")
+	errNotConfigured = errors.New("cloud: SERVER_URL or KIOSK_TOKEN is not set")
 	ErrNoActiveEvent = errors.New("cloud: the kiosk has no active event")
 )
 
@@ -53,7 +48,7 @@ func NewClient(url, token string) *Client {
 
 func (c *Client) api(timeout time.Duration) (*httpclient.Client, error) {
 	if c.url == "" || c.token == "" {
-		return nil, ErrNotConfigured
+		return nil, errNotConfigured
 	}
 
 	return httpclient.Token(c.token).Timeout(timeout).AcceptJSON().EnsureSuccessful(), nil
@@ -151,53 +146,4 @@ func (c *Client) CompleteSession(ctx context.Context, session uuid.UUID, roast s
 	}
 
 	return done.SessionGalleryURL, nil
-}
-
-// Leader is a guest on the event's leaderboard.
-type Leader struct {
-	GuestID   int64  `json:"guest_id"`
-	Rank      int64  `json:"rank"`
-	Photos    int64  `json:"photos"`
-	Thumbnail string `json:"thumbnail"` // The face as a data: URL
-}
-
-// Page asks for Limit guests of the leaderboard of a photo session's event,
-// from place Offset on (0 is first).
-type Page struct {
-	Session uuid.UUID `json:"session"`
-	Offset  int       `json:"offset"`
-	Limit   int       `json:"limit"`
-}
-
-// Board is a page of the event's leaderboard, how many guests it holds,
-// and the places of the guests in the session's photos.
-type Board struct {
-	Guests   []Leader `json:"data"`
-	Total    int64    `json:"total"`
-	InPhotos []Leader `json:"in_photos"`
-	Waiting  int64    `json:"waiting"` // The session's photos the server hasn't recognized yet
-}
-
-// Leaderboard returns a page of the leaderboard a photo session's guests are on.
-func (c *Client) Leaderboard(ctx context.Context, page Page) (Board, error) {
-	api, err := c.api(leaderboardTimeout)
-	if err != nil {
-		return Board{}, err
-	}
-
-	query := url.Values{}
-	if page.Offset > 0 {
-		query.Set("offset", strconv.Itoa(page.Offset))
-	}
-	if page.Limit > 0 {
-		query.Set("limit", strconv.Itoa(page.Limit))
-	}
-	board, err := api.URLParameters("session", page.Session.String()).
-		Query(query).
-		GetJSON[Board](ctx, c.url+"/api/v1/photo-sessions/{session}/leaderboard")
-	if err != nil {
-		return Board{}, fmt.Errorf("cloud: fetching the leaderboard: %w", err)
-	}
-
-	return board, nil
 }

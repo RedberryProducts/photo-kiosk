@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"sync"
 	"time"
@@ -45,9 +46,13 @@ type grant struct {
 	Auth string `json:"auth"`
 }
 
+// The event the server sends to restart this kiosk. It has no client- prefix, so a browser cannot send it.
+const rebootEvent = "kiosk.reboot"
+
 // Listen connects to the server, subscribes to this kiosk's channel and serves the web terminal on it.
+// It calls reboot when the server asks this kiosk to restart.
 // It returns when the connection drops or ctx ends; the caller decides whether to connect again.
-func Listen(ctx context.Context, ready func(kioskID int64)) error {
+func Listen(ctx context.Context, ready func(kioskID int64), reboot func()) error {
 	server := services.From(ctx).Server
 	if server.URL == "" || server.Token == "" {
 		return errors.New("set SERVER_URL and KIOSK_TOKEN in .env")
@@ -79,9 +84,13 @@ func Listen(ctx context.Context, ready func(kioskID int64)) error {
 		defer writing.Unlock()
 
 		// A connection that stopped taking bytes must not hold the shell up: give up and let Listen reconnect.
-		conn.SetWriteDeadline(time.Now().Add(writeWithin))
+		if err := conn.SetWriteDeadline(time.Now().Add(writeWithin)); err != nil {
+			conn.Close()
+			return fmt.Errorf("setting the Reverb write deadline: %w", err)
+		}
 		err := websocket.JSON.Send(conn, f)
 		if err != nil {
+			slog.WarnContext(ctx, "Could not send a Reverb event.", "event", f.Event, "error", err)
 			conn.Close()
 		}
 
@@ -98,7 +107,9 @@ func Listen(ctx context.Context, ready func(kioskID int64)) error {
 	silence := 30 * time.Second
 	for {
 		// Twice the ping interval without a word means the connection is dead.
-		conn.SetReadDeadline(time.Now().Add(2*silence + 5*time.Second))
+		if err := conn.SetReadDeadline(time.Now().Add(2*silence + 5*time.Second)); err != nil {
+			return fmt.Errorf("setting the Reverb read deadline: %w", err)
+		}
 
 		var in frame
 		if err := websocket.JSON.Receive(conn, &in); err != nil {
@@ -144,9 +155,16 @@ func Listen(ctx context.Context, ready func(kioskID int64)) error {
 		case "pusher:error", "pusher:subscription_error":
 			return fmt.Errorf("reverb refused the connection: %s", in.Data)
 
+		case rebootEvent:
+			// The payload is ignored on purpose: nothing in the message may change what the reboot does.
+			if in.Channel == channel {
+				reboot()
+			}
+
 		case shellInput, shellResize, shellPing, shellClose:
 			var payload shellPayload
 			if err := in.decode(&payload); err != nil {
+				slog.WarnContext(ctx, "Could not decode a terminal event.", "event", in.Event, "error", err)
 				continue
 			}
 			shell.handle(in.Event, payload)
@@ -176,7 +194,8 @@ func keepAlive(ctx context.Context, every time.Duration, ping func() error) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if ping() != nil {
+			if err := ping(); err != nil {
+				slog.WarnContext(ctx, "Could not send the Reverb heartbeat.", "error", err)
 				return
 			}
 		}

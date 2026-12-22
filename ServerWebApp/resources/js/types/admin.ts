@@ -4,6 +4,12 @@ export interface Kiosk {
     created_at: string;
 }
 
+export interface AdminUser {
+    id: number;
+    name: string;
+    email: string;
+}
+
 export interface EventRecord {
     id: number;
     name: string;

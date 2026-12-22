@@ -4,6 +4,7 @@ package terminal
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
@@ -43,7 +44,10 @@ func startShell(ctx context.Context, cols, rows uint16) (*os.File, *exec.Cmd, er
 	}
 	defer slave.Close()
 
-	resize(master, cols, rows)
+	if err := resize(master, cols, rows); err != nil {
+		master.Close()
+		return nil, nil, fmt.Errorf("setting the initial terminal size: %w", err)
+	}
 
 	shell := os.Getenv("SHELL")
 	if shell == "" {
@@ -77,6 +81,6 @@ func startShell(ctx context.Context, cols, rows uint16) (*os.File, *exec.Cmd, er
 	return master, cmd, nil
 }
 
-func resize(master *os.File, cols, rows uint16) {
-	_ = unix.IoctlSetWinsize(int(master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: cols, Row: rows})
+func resize(master *os.File, cols, rows uint16) error {
+	return unix.IoctlSetWinsize(int(master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: cols, Row: rows})
 }

@@ -7,7 +7,6 @@ import (
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
-	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/web"
 
@@ -38,7 +37,7 @@ func AssignKiosks(ctx context.Context, event models.Event, kioskIDs []int64) err
 	}
 
 	// A stable lock order prevents competing bulk assignments from deadlocking.
-	kiosks, err := model.Query[models.Kiosk]().WhereIn("id", kioskIDs).OrderBy("id").LockForUpdate().Get(ctx)
+	kiosks, err := models.Kiosks().WhereIn("id", kioskIDs).OrderBy("id").LockForUpdate().Get(ctx)
 	if err != nil {
 		return err
 	}
@@ -116,7 +115,7 @@ func AvailableKiosks(ctx context.Context, now time.Time) ([]models.Kiosk, error)
 	return db.Select[models.Kiosk](ctx, `
 		select kiosks.id, kiosks.name, kiosks.created_at, kiosks.updated_at
 		from kiosks
-		where not exists (
+		where kiosks.deleted_at is null and not exists (
 			select 1 from kiosk_assignments
 			where kiosk_id = kiosks.id and detached_at is null and expires_at > ?
 		)

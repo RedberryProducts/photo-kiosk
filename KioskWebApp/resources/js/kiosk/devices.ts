@@ -1,43 +1,15 @@
+import { DEMO_GALLERY_URL } from './content';
 import type { RoastPacket } from './content';
+import { BUDGET } from './content';
 import type { Seed } from './roast';
+import { failureText, responseFailure } from './failure';
+import { printReceipt } from './receiptPrinter';
 import { requestRoast, roastText } from './roast';
 
 export interface Delivery {
     a: Blob;
     b: Blob;
     packet: RoastPacket;
-}
-
-/** A guest on the event's leaderboard. */
-export interface Leader {
-    guest_id: number;
-    rank: number;
-    photos: number;
-    /** The face as a data: URL. */
-    thumbnail: string;
-}
-
-export interface Leaderboard {
-    /** The guests on the page asked for. */
-    guests: Leader[];
-    /** How many guests the whole leaderboard has. */
-    total: number;
-    /** The guests recognized in the turn's photos, with their places. */
-    inPhotos: Leader[];
-    /** How many of the turn's photos the server hasn't recognized yet. */
-    waiting: number;
-}
-
-export interface LeaderboardPage {
-    offset: number;
-    limit: number;
-}
-
-export interface Delivered {
-    /** The link for the receipt's QR code. */
-    url: string;
-    /** The photo session the server stored the turn in, whose leaderboard the booth shows; null for a demo link. */
-    session: string | null;
 }
 
 export interface Receipt {
@@ -49,13 +21,12 @@ export interface Receipt {
 export interface PrintJob {
     accepted: Promise<void>;
     delivered: Promise<void>;
+    failure(): string | null;
 }
 
 export interface Devices {
     sensorAvailable: boolean;
-    deliver(delivery: Delivery, signal: AbortSignal): Promise<Delivered>;
-    /** A page of the leaderboard of a turn's photo session, shown when it ends; null when there is none to show. */
-    leaderboard(session: string, page: LeaderboardPage, signal: AbortSignal): Promise<Leaderboard | null>;
+    deliver(delivery: Delivery, signal: AbortSignal): Promise<string>;
     roast(seed: Seed, signal: AbortSignal): Promise<RoastPacket | null>;
     print(receipt: Receipt): PrintJob;
 }
@@ -76,10 +47,9 @@ const wait = (ms: number, signal?: AbortSignal) =>
         });
     });
 
-export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSignal): Promise<Delivered> {
-    const session = crypto.randomUUID();
+export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSignal): Promise<string> {
     const form = new FormData();
-    form.append('session_id', session);
+    form.append('session_id', crypto.randomUUID());
     form.append('photo_a', a, 'a.jpg');
     form.append('photo_b', b, 'b.jpg');
     form.append('roast', roastText(packet));
@@ -89,26 +59,13 @@ export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSi
         body: form,
         signal,
     });
-    if (!response.ok) throw new Error(`Photo delivery failed with ${response.status}`);
+    if (!response.ok) throw await responseFailure(response, 'Photo delivery');
     const { url } = (await response.json()) as { url?: unknown };
     if (typeof url !== 'string' || url === '') throw new Error('Photo delivery returned no gallery link');
-    return { url, session };
+    return url;
 }
 
-/** A page of the leaderboard of a turn's photo session, or null when the kiosk can't get it. */
-export async function fetchLeaderboard(
-    session: string,
-    { offset, limit }: LeaderboardPage,
-    signal: AbortSignal,
-): Promise<Leaderboard | null> {
-    const query = new URLSearchParams({ session, offset: String(offset), limit: String(limit) });
-    const response = await fetch(`/api/leaderboard?${query}`, { headers: { Accept: 'application/json' }, signal });
-    if (!response.ok) return null;
-    const body = (await response.json()) as { data: Leader[]; total: number; in_photos: Leader[]; waiting: number };
-    return { guests: body.data, total: body.total, inPhotos: body.in_photos, waiting: body.waiting };
-}
-
-export function simulatedDevices(sim: Simulation, liveGallery = false): Devices {
+export function simulatedDevices(sim: Simulation, liveGallery = false, livePrinter = false): Devices {
     return {
         get sensorAvailable() {
             return sim.sensorAvailable;
@@ -117,18 +74,30 @@ export function simulatedDevices(sim: Simulation, liveGallery = false): Devices 
             if (liveGallery && !sim.galleryFails) return deliverSession(delivery, signal);
             await wait(1200, signal);
             if (sim.galleryFails) await new Promise<never>(() => {});
-            // Demo link for ?gallery=demo and the flow page: nothing serves it.
-            return { url: `${location.origin}/gallery/demo-${Math.random().toString(36).slice(2, 10)}`, session: null };
+            if (!DEMO_GALLERY_URL) throw new Error('Set VITE_GALLERY_URL to the server gallery link');
+            return DEMO_GALLERY_URL;
         },
-        leaderboard: fetchLeaderboard,
         roast: requestRoast,
-        print() {
+        print(receipt) {
             if (!sim.printerOnline) {
                 const never = new Promise<void>(() => {});
-                return { accepted: never, delivered: never };
+                return {
+                    accepted: never,
+                    delivered: never,
+                    failure: () => 'Printer offline (simulated with ?printer=off)',
+                };
             }
-            const accepted = wait(700);
-            return { accepted, delivered: accepted.then(() => wait(3500)) };
+            let failure: string | null = null;
+            // A failed print never resolves, so the booth shows the printer-offline screen after its ack budget.
+            // The job's own deadline ends just before that, so a late job can't print once the booth gave up.
+            const accepted = livePrinter
+                ? printReceipt(receipt, AbortSignal.timeout(BUDGET.printerAckMs - 500)).catch((error: unknown) => {
+                      console.error(error);
+                      failure = failureText(error);
+                      return new Promise<void>(() => {});
+                  })
+                : wait(700);
+            return { accepted, delivered: accepted.then(() => wait(3500)), failure: () => failure };
         },
     };
 }

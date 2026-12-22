@@ -10,11 +10,21 @@ chmod 700 "$XDG_RUNTIME_DIR"
 
 unset DBUS_SESSION_BUS_ADDRESS
 
-exec dbus-run-session -- cage -- chromium \
+# OpenRC can start the browser before the Go listener is ready.
+url=http://127.0.0.1:8080
+until wget -q -T 3 -O /dev/null "$url/up"; do
+    sleep 1
+done
+
+compositor=cage
+if [ -x /usr/local/bin/cage-no-cursor ]; then
+    compositor=/usr/local/bin/cage-no-cursor
+fi
+exec dbus-run-session -- "$compositor" -- chromium \
     --ozone-platform=wayland \
     --kiosk \
     --no-first-run \
     --noerrdialogs \
     --disable-session-crashed-bubble \
     --user-data-dir=/tmp/chromium \
-    file:///opt/dashboard/index.html
+    "$url/?camera=dslr"

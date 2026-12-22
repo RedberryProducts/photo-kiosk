@@ -1,6 +1,6 @@
 import { Form, usePage } from '@inertiajs/react';
-import { Copy, Monitor, Plus, Terminal } from 'lucide-react';
-import { useState } from 'react';
+import { Copy, Monitor, Plus, RotateCw, Terminal, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
 import {
     EmptyState,
     FieldError,
@@ -55,6 +55,107 @@ function KioskToken({ token }: { token: string }) {
     );
 }
 
+function RebootButton({ kiosk }: { kiosk: Kiosk }) {
+    return (
+        <Form
+            action={`/admin/kiosks/${kiosk.id}/reboot`}
+            className="grid gap-1"
+            method="post"
+            onBefore={() =>
+                window.confirm(`Reboot ${kiosk.name} now? Any photo session or print in progress will be lost.`)
+            }
+            options={{ preserveScroll: true }}
+        >
+            {({ errors, processing }) => (
+                <>
+                    <Button
+                        aria-label={`Reboot ${kiosk.name}`}
+                        disabled={processing}
+                        size="sm"
+                        type="submit"
+                        variant="outline"
+                    >
+                        <RotateCw aria-hidden="true" /> {processing ? 'Sending…' : 'Reboot'}
+                    </Button>
+                    <FieldError>{errors.reboot}</FieldError>
+                </>
+            )}
+        </Form>
+    );
+}
+
+// The word the admin must type before the delete button unlocks.
+const deleteWord = 'Delete';
+
+function DeleteButton({ kiosk }: { kiosk: Kiosk }) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const [typed, setTyped] = useState('');
+    const inputId = `delete-kiosk-${kiosk.id}`;
+
+    return (
+        <>
+            <Button
+                aria-label={`Delete ${kiosk.name}`}
+                onClick={() => dialog.current?.showModal()}
+                size="sm"
+                type="button"
+                variant="destructive"
+            >
+                <Trash2 aria-hidden="true" /> Delete
+            </Button>
+            <dialog
+                aria-labelledby={`${inputId}-title`}
+                className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--admin-border)] bg-white p-6 text-left backdrop:bg-black/50"
+                onClose={() => setTyped('')}
+                ref={dialog}
+            >
+                <Form
+                    action={`/admin/kiosks/${kiosk.id}`}
+                    className="grid gap-4"
+                    method="delete"
+                    options={{ preserveScroll: true }}
+                >
+                    {({ processing }) => (
+                        <>
+                            <h2 className="text-lg font-bold" id={`${inputId}-title`}>
+                                Delete {kiosk.name}?
+                            </h2>
+                            <p className="text-sm text-[var(--admin-muted)]">
+                                Its token stops working at once and it is detached from its event. Photos it already
+                                took are kept. This cannot be undone.
+                            </p>
+                            <div className="grid gap-2">
+                                <Label htmlFor={inputId}>
+                                    Type <span className="font-mono font-bold">{deleteWord}</span> to confirm
+                                </Label>
+                                <Input
+                                    autoComplete="off"
+                                    className={fieldClass}
+                                    id={inputId}
+                                    onChange={(event) => setTyped(event.currentTarget.value)}
+                                    value={typed}
+                                />
+                            </div>
+                            <div className="flex justify-end gap-2">
+                                <Button onClick={() => dialog.current?.close()} type="button" variant="outline">
+                                    Cancel
+                                </Button>
+                                <Button
+                                    disabled={processing || typed !== deleteWord}
+                                    type="submit"
+                                    variant="destructive"
+                                >
+                                    <Trash2 aria-hidden="true" /> {processing ? 'Deleting…' : 'Delete kiosk'}
+                                </Button>
+                            </div>
+                        </>
+                    )}
+                </Form>
+            </dialog>
+        </>
+    );
+}
+
 export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null; assignments: Assignment[] | null }) {
     const { flash } = usePage();
     const [terminalKiosk, setTerminalKiosk] = useState<Kiosk | null>(null);
@@ -65,6 +166,14 @@ export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null
         <AdminLayout title="Kiosks">
             <PageHeading description="Register kiosks and see which events they’re assigned to." title="Kiosks" />
             {typeof token === 'string' && <KioskToken key={token} token={token} />}
+            {typeof flash.kiosk_notice === 'string' && (
+                <p
+                    className="rounded-xl border border-[var(--admin-accent-border)] bg-[var(--admin-accent-soft)] px-5 py-3 text-sm"
+                    role="status"
+                >
+                    {flash.kiosk_notice}
+                </p>
+            )}
             <Panel title="Add kiosk">
                 <Form
                     action="/admin/kiosks"
@@ -132,6 +241,8 @@ export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null
                                         >
                                             <Terminal aria-hidden="true" /> Terminal
                                         </Button>
+                                        <RebootButton kiosk={kiosk} />
+                                        <DeleteButton kiosk={kiosk} />
                                     </div>
                                 </li>
                             );

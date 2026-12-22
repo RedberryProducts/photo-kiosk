@@ -7,7 +7,6 @@ import (
 	"strconv"
 
 	"go.laravel.com/db"
-	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/actions"
@@ -26,7 +25,7 @@ func (Authenticate) Handle(r *web.Request, next web.Next) *web.Response {
 	}
 
 	ctx := db.ReadFromWriter(r)
-	kiosk, err := model.Query[models.Kiosk]().
+	kiosk, err := models.Kiosks().
 		WhereEq("token_hash", models.HashKioskToken(token)).
 		First(ctx)
 	if db.IsNotFound(err) {

@@ -21,7 +21,7 @@ const PHOTO_SCREENS: Screen[] = ['prep', 'print', 'qr'];
 
 export function stageIndexOf({ screen, time }: Moment): number | null {
     if (screen === 'idle') return 0;
-    if (screen === 'pickup' || screen === 'board') return 6;
+    if (screen === 'pickup') return 6;
     if (PHOTO_SCREENS.includes(screen)) return 5;
     if (screen !== 'run' || time === null) return null;
     return RUN_STAGE_STARTS.filter((start) => time >= start).length;
@@ -32,7 +32,6 @@ const SCREEN_NAMES: Partial<Record<Screen, string>> = {
     prep: 'Getting your photos ready',
     print: 'Printing the Damage Report',
     pickup: 'Pick up the pieces',
-    board: 'Leaderboard',
     qr: 'Printer offline · on-screen QR',
     queued: 'Gallery delayed · booth code',
     fail: 'Capture failed',

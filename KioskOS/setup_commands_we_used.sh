@@ -6,7 +6,7 @@ setup-dns
 
 # Setup
 setup-ntp
-setup-timezone
+setup-ntp busybox
 setup-apkrepos
 setup-sshd
 
@@ -88,46 +88,24 @@ addgroup kiosk seat
 
 # Fix kiosk user permissions
 mkdir -p /home/kiosk
-chown kiosk:kiosk /home/kiosk
-chmod 700 /home/kiosk
+chown root:kiosk /home/kiosk
+chmod 1771 /home/kiosk
 
 # Check seatd. If not exists, check service and start again
 ls -l /run/seatd.sock
 
 
-# Create kisk page html
-mkdir -p /opt/dashboard
-nano /opt/dashboard/index.html
+apk add curl jq ca-certificates gphoto2 libusb xwayland libinput libinput-udev eudev seatd libinput-tools
 
-
-
-# Create kiosk launcher
-mkdir -p /usr/local/bin
-nano /usr/local/bin/start-kiosk
-
-# make kiosk script executable
-chmod +x /usr/local/bin/start-kiosk
-
-apk add xwayland libinput libinput-udev eudev seatd libinput-tools
-# Try launching it manually
-su -s /bin/sh kiosk -c /usr/local/bin/start-kiosk
-
-# If it fails because of virtual GPU acceleration, try adding this and chromium argument: --disable-gpu
-export WLR_RENDERER=pixman
-
-
-
-#Automatically launch at boot
-nano /etc/init.d/kiosk
-chmod +x /etc/init.d/kiosk
-rc-update add kiosk default
+# Install the Go application, browser launcher, policy and OpenRC services
+# using KioskOS/README.md. The installer commits LBU and reboots automatically.
 
 # To troubleshoot
-cat /tmp/kiosk-error.log
+cat /tmp/kiosk-error.log /tmp/kiosk-web-error.log
 
 
 # Add everything to LBU
-lbu include /opt/dashboard
+lbu include /etc/init.d/kiosk-web
 lbu include /usr/local/bin/start-kiosk
 lbu include /home/kiosk
 lbu include /etc/init.d/kiosk
@@ -137,3 +115,7 @@ apk cache sync
 
 lbu commit
 sync
+
+# The installer sets up the camera group and Canon USB rule before reboot.
+id kiosk-web
+gphoto2 --auto-detect

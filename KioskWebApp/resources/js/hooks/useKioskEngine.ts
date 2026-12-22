@@ -3,13 +3,16 @@ import { useEffect, useRef, useState } from 'react';
 import type { Assets } from '@/kiosk/assets';
 import { loadAssets } from '@/kiosk/assets';
 import type { Camera } from '@/kiosk/camera';
-import { demoCamera, liveCamera } from '@/kiosk/camera';
+import { demoCamera, dslrCamera, liveCamera } from '@/kiosk/camera';
 import type { Simulation } from '@/kiosk/devices';
 import { simulatedDevices } from '@/kiosk/devices';
 import { Kiosk } from '@/kiosk/engine';
 import { fitCanvasToBox } from '@/kiosk/stage';
+import type { StartupProblem, StartupStep } from '@/kiosk/startup';
+import { startupProblem } from '@/kiosk/startup';
+import { failureText } from '@/kiosk/failure';
 
-export type BoothStatus = 'loading' | 'ready' | 'error';
+export type BoothStatus = 'loading' | 'ready' | { problem: StartupProblem; detail: string };
 
 interface Booth {
     engine: Kiosk;
@@ -20,13 +23,20 @@ interface Options {
     simulation: Simulation;
     tracking?: { current: boolean };
     liveCamera?: boolean;
+    dslrCamera?: boolean;
     liveGallery?: boolean;
+    livePrinter?: boolean;
     developer?: boolean;
     fitTo: 'window' | 'container';
 }
 
-async function openCamera(assets: Assets, live: boolean, tracking?: { current: boolean }): Promise<Camera> {
-    const camera = live ? await liveCamera() : demoCamera(assets);
+async function openCamera(
+    assets: Assets,
+    live: boolean,
+    dslr: boolean,
+    tracking?: { current: boolean },
+): Promise<Camera> {
+    const camera = dslr ? dslrCamera() : live ? await liveCamera() : demoCamera(assets);
     if (!tracking) return camera;
     const crowns = camera.crowns.bind(camera);
     return { ...camera, crowns: () => (tracking.current ? crowns() : []) };
@@ -40,7 +50,9 @@ export function useKioskEngine({
     simulation,
     tracking,
     liveCamera: live = false,
+    dslrCamera: dslr = false,
     liveGallery = false,
+    livePrinter = false,
     developer = false,
     fitTo,
 }: Options) {
@@ -69,13 +81,17 @@ export function useKioskEngine({
         let stopped = false;
         let stopCamera = () => {};
 
+        let step: StartupStep = 'assets';
+
         const start = async () => {
             const assets = await loadAssets();
             if (stopped) return;
-            const camera = await openCamera(assets, live, tracking);
+            step = 'camera';
+            const camera = await openCamera(assets, live, dslr, tracking);
             stopCamera = () => camera.stop();
             if (stopped) return stopCamera();
-            const engine = new Kiosk(ctx, assets, camera, simulatedDevices(simulation, liveGallery), {
+            step = 'engine';
+            const engine = new Kiosk(ctx, assets, camera, simulatedDevices(simulation, liveGallery, livePrinter), {
                 reduced: prefersReducedMotion(),
                 sim: simulation,
                 developer,
@@ -95,7 +111,7 @@ export function useKioskEngine({
 
         start().catch((error: unknown) => {
             console.error(error);
-            setStatus('error');
+            setStatus({ problem: startupProblem(step, error), detail: `${step}: ${failureText(error)}` });
         });
 
         return () => {
@@ -105,7 +121,7 @@ export function useKioskEngine({
             removeEventListener('resize', fit);
             stopCamera();
         };
-    }, [simulation, tracking, live, liveGallery, developer, fitTo]);
+    }, [simulation, tracking, live, dslr, liveGallery, livePrinter, developer, fitTo]);
 
     return { canvasRef, containerRef, engine: booth?.engine ?? null, assets: booth?.assets ?? null, status };
 }

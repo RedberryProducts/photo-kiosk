@@ -3,7 +3,6 @@ package admindashboard
 import (
 	"go.laravel.com/date"
 	"go.laravel.com/inertia"
-	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/models"
@@ -11,7 +10,7 @@ import (
 
 func Show(r *web.Request) *web.Response {
 	now := date.Now(r).UTC()
-	kiosks, err := model.Query[models.Kiosk]().Count(r)
+	kiosks, err := models.Kiosks().Count(r)
 	if err != nil {
 		return web.Fail(err)
 	}

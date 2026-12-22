@@ -8,13 +8,16 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
+	"app/camera"
 	"app/cloud"
+	"app/printer"
 )
 
 type Services struct {
-	Server Server
-	// Cloud talks to ServerWebApp: roasts, photos and the leaderboard.
-	Cloud *cloud.Client
+	Server  Server
+	Cloud   *cloud.Client
+	Printer *printer.Printer
+	Camera  *camera.Camera
 }
 
 type Server struct {
@@ -28,6 +31,7 @@ func New(env *config.Env, app *laravel.App) Services {
 	if env.String("REVERB_SCHEME", "http") == "https" {
 		scheme = "wss"
 	}
+
 	server := Server{
 		URL:   strings.TrimRight(env.String("SERVER_URL", ""), "/"),
 		Token: env.String("KIOSK_TOKEN", ""),
@@ -40,8 +44,10 @@ func New(env *config.Env, app *laravel.App) Services {
 	}
 
 	return Services{
-		Server: server,
-		Cloud:  cloud.NewClient(server.URL, server.Token),
+		Server:  server,
+		Cloud:   cloud.NewClient(server.URL, server.Token),
+		Printer: printer.New(env.String("PRINTER_DEVICE", "/dev/usb/lp0"), env.String("PRINTER_QUEUE", "")),
+		Camera:  camera.New(env.String("CAMERA_COMMAND", "gphoto2")),
 	}
 }
 
