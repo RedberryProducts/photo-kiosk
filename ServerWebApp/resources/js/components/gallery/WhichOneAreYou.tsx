@@ -17,16 +17,28 @@ export function WhichOneAreYou({
     people,
     links,
     guest,
+    onSelfie,
 }: {
     people: Person[];
     links: FacesLinks;
     guest: number | null;
+    onSelfie: () => void;
 }) {
     const fixed = people.find((person) => person.guest_id === guest) ?? (people.length === 1 ? people[0] : null);
     const [chosen, setChosen] = useState<Person | null>(fixed);
 
     if (people.length === 0) {
-        return null;
+        return (
+            <section className="wb-extra" aria-label={COPY.region}>
+                <p className="wb-empty-msg">
+                    {GALLERY_COPY.selfie.noFaceHere}
+                    <button type="button" onClick={onSelfie}>
+                        {GALLERY_COPY.selfie.trySelfie}
+                        <Icon name="next" />
+                    </button>
+                </p>
+            </section>
+        );
     }
 
     return (
@@ -52,13 +64,15 @@ export function WhichOneAreYou({
                 </>
             )}
             <div aria-live="polite">
-                {chosen && <MoreFromYourNight key={chosen.guest_id} person={chosen} links={links} />}
+                {chosen && (
+                    <MoreFromYourNight key={chosen.guest_id} person={chosen} links={links} onSelfie={onSelfie} />
+                )}
             </div>
         </section>
     );
 }
 
-function MoreFromYourNight({ person, links }: { person: Person; links: FacesLinks }) {
+function MoreFromYourNight({ person, links, onSelfie }: { person: Person; links: FacesLinks; onSelfie: () => void }) {
     const [found, setFound] = useState<Found>({ status: 'loading' });
     const load = useCallback(async () => {
         setFound({ status: 'loading' });
@@ -104,7 +118,14 @@ function MoreFromYourNight({ person, links }: { person: Person; links: FacesLink
                     </button>
                 </div>
             )}
-            {visits && visits.total === 0 && <div className="wb-empty-msg">{COPY.none}</div>}
+            {visits && visits.total === 0 && (
+                <div className="wb-empty-msg">
+                    {COPY.none}
+                    <button type="button" onClick={onSelfie}>
+                        {GALLERY_COPY.finder.selfie}
+                    </button>
+                </div>
+            )}
             {visits && visits.total > 0 && (
                 <>
                     <div className="wb-related">

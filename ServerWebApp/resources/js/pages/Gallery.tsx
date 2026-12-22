@@ -1,7 +1,9 @@
 import '../gallery/gallery.css';
 import { Head } from '@inertiajs/react';
+import { useState } from 'react';
 
 import { DamageReport } from '../components/gallery/DamageReport';
+import { Finder, type FinderStart } from '../components/gallery/Finder';
 import { GalleryDialogs } from '../components/gallery/GalleryDialogs';
 import { Icon } from '../components/gallery/Icon';
 import { WhichOneAreYou } from '../components/gallery/WhichOneAreYou';
@@ -14,6 +16,7 @@ import { useGallery } from '../gallery/useGallery';
 export default function Gallery(props: GalleryProps) {
     const { roast, report, damage, galleryUrl, fullGalleryUrl, previousUrl, nextUrl, people, faces, guest } = props;
     const gallery = useGallery(props);
+    const [finding, setFinding] = useState<FinderStart | null>(null);
     const title = reportTitle(report);
     const photoName = GALLERY_COPY.photoNames[gallery.view];
 
@@ -198,7 +201,9 @@ export default function Gallery(props: GalleryProps) {
                     </div>
                 </section>
 
-                {faces && <WhichOneAreYou people={people} links={faces} guest={guest} />}
+                {faces && (
+                    <WhichOneAreYou people={people} links={faces} guest={guest} onSelfie={() => setFinding('selfie')} />
+                )}
 
                 <footer className="wb-footer">
                     <span>
@@ -223,6 +228,16 @@ export default function Gallery(props: GalleryProps) {
                 onSaveStory={gallery.saveStory}
                 onSaveReport={gallery.saveReport}
             />
+
+            {faces && (
+                <Finder
+                    start={finding}
+                    findUrl={faces.findUrl}
+                    selfieUrl={faces.selfieUrl}
+                    initial=""
+                    onClose={() => setFinding(null)}
+                />
+            )}
 
             <div className="wb-toast" role="status">
                 {gallery.toast}

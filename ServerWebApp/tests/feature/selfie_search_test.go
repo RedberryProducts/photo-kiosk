@@ -1,7 +1,6 @@
 package feature_test
 
 import (
-	"fmt"
 	"image"
 	"net/http"
 	"net/url"
@@ -80,57 +79,7 @@ func TestAGalleryNobodyWasRecognizedInListsNobody(t *testing.T) {
 	client.GetJSON(sharedTurn(t, client, assignment.EventID)).AssertOK().AssertJSONCount("people", 0)
 }
 
-func TestTappingAPersonListsTheirPhotosInTheEvent(t *testing.T) {
-	client, assignment := newPhotoUploader(t)
-	me, friend := clearFace(fingerprint(1)), clearFace(fingerprint(0, 1))
-	tests.FakeFaces(client, []faces.Face{me}, []faces.Face{me}, []faces.Face{friend}, []faces.Face{me, friend})
-	mine := sharedTurn(t, client, assignment.EventID)
-	client.Travel(time.Minute)
-	sharedTurn(t, client, assignment.EventID)
-
-	people := peopleIn(t, client, mine)
-	if len(people) != 1 {
-		t.Fatalf("%d people in my turn, want 1", len(people))
-	}
-	newest, err := model.Query[models.Photo]().OrderByDesc("id").First(client.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	client.GetJSON(fmt.Sprintf("%s/guests/%d/photos", mine, people[0].GuestID)).AssertOK().
-		AssertJSONCount("photos", 3).
-		AssertJSONPath("photos.0.id", newest.ID).
-		AssertJSONPathWhere("photos.0.url", func(link string) bool { return link != "" }).
-		AssertJSONMissingPath("photos.0.storage_path")
-}
-
-func TestAGuestOfAnotherEventShowsNoPhotos(t *testing.T) {
-	client, assignment := newPhotoUploader(t)
-	tests.FakeFaces(client, []faces.Face{clearFace(fingerprint(1))})
-	gallery := sharedTurn(t, client, assignment.EventID)
-	now := client.Now().UTC()
-	other := models.Event{Name: "Other", Slug: "other", StartsAt: now.Add(-time.Hour), EndsAt: now.Add(time.Hour)}
-	if err := model.Create(client.Context(), &other); err != nil {
-		t.Fatal(err)
-	}
-	guest, err := model.Query[models.Guest]().First(client.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := model.Query[models.PhotoFace]().Update(client.Context(), map[string]any{"event_id": other.ID}); err != nil {
-		t.Fatal(err)
-	}
-
-	client.GetJSON(fmt.Sprintf("%s/guests/%d/photos", gallery, guest.ID)).AssertOK().AssertJSONCount("photos", 0)
-}
-
-func TestAPersonsPhotosNeedALiveLink(t *testing.T) {
-	client := tests.New(t)
-
-	client.GetJSON("/s/unknown/guests/1/photos").AssertNotFound()
-}
-
-// searchSelfie uploads a selfie under a gallery link and returns the search's answer once the queue has run.
+// searchSelfie uploads a selfie to an event's gallery and returns the search's answer once the queue has run.
 func searchSelfie(t *testing.T, client *laraveltest.Client, gallery string, file webtest.File) *webtest.Response {
 	t.Helper()
 	started := client.WithHeader("Accept", "application/json").
@@ -157,47 +106,65 @@ func TestASelfieFindsTheGuestsPhotos(t *testing.T) {
 	mine := clearFace(fingerprint(1, 0.2))
 	mine.Box = image.Rect(10, 10, 40, 40)
 	tests.FakeFaces(client, []faces.Face{me}, []faces.Face{me, friend}, []faces.Face{stranger, mine})
-	gallery := sharedTurn(t, client, assignment.EventID)
+	sharedTurn(t, client, assignment.EventID)
+	_, gallery := galleryOf(t, client)
 
 	searchSelfie(t, client, gallery, selfie()).AssertOK().
 		AssertJSONPath("status", "found").
-		AssertJSONCount("photos", 2).
-		AssertJSONPathWhere("photos.0.url", func(link string) bool { return link != "" })
+		AssertJSONPathWhere("url", func(link string) bool {
+			return strings.HasPrefix(link, "/gallery/test-event?") && strings.Contains(link, "view=coverup") &&
+				strings.Contains(link, "guest=")
+		})
 }
 
 func TestASelfieOfNobodyFindsNothing(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
 	tests.FakeFaces(client, []faces.Face{clearFace(fingerprint(1))}, nil, []faces.Face{clearFace(fingerprint(0, 1))})
-	gallery := sharedTurn(t, client, assignment.EventID)
+	sharedTurn(t, client, assignment.EventID)
+	_, gallery := galleryOf(t, client)
 
 	searchSelfie(t, client, gallery, selfie()).AssertOK().
 		AssertJSONPath("status", "not_found").
-		AssertJSONCount("photos", 0)
+		AssertJSONPath("url", nil)
 }
 
 func TestASelfieWithoutAFaceSaysSo(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
 	tests.FakeFaces(client, []faces.Face{clearFace(fingerprint(1))}, nil, nil)
-	gallery := sharedTurn(t, client, assignment.EventID)
+	sharedTurn(t, client, assignment.EventID)
+	_, gallery := galleryOf(t, client)
 
 	searchSelfie(t, client, gallery, selfie()).AssertOK().AssertJSONPath("status", "no_face")
 }
 
-func TestAnUnreadableSelfieFails(t *testing.T) {
+func TestASelfieOfSeveralPeopleIsRefused(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	me, friend := clearFace(fingerprint(1, 0.2)), clearFace(fingerprint(0, 1))
+	me.Box, friend.Box = image.Rect(10, 10, 40, 40), image.Rect(40, 10, 60, 30)
+	tests.FakeFaces(client, []faces.Face{clearFace(fingerprint(1))}, nil, []faces.Face{me, friend})
+	sharedTurn(t, client, assignment.EventID)
+	_, gallery := galleryOf(t, client)
+
+	searchSelfie(t, client, gallery, selfie()).AssertOK().AssertJSONPath("status", "many_faces")
+}
+
+func TestAnUnreadableSelfieSaysSo(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
 	tests.FakeFaces(client)
-	gallery := sharedTurn(t, client, assignment.EventID)
+	sharedTurn(t, client, assignment.EventID)
+	_, gallery := galleryOf(t, client)
 
 	searchSelfie(t, client, gallery, webtest.File{Field: "selfie", Name: "broken.png", Content: pngHeader(40, 30)}).
 		AssertOK().
-		AssertJSONPath("status", "failed")
+		AssertJSONPath("status", "unreadable")
 }
 
 func TestASelfieIsNeverKept(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
 	me := clearFace(fingerprint(1))
 	tests.FakeFaces(client, []faces.Face{me}, nil, []faces.Face{clearFace(fingerprint(1, 0.2))})
-	gallery := sharedTurn(t, client, assignment.EventID)
+	sharedTurn(t, client, assignment.EventID)
+	_, gallery := galleryOf(t, client)
 	before, err := model.Query[models.Guest]().First(client.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -223,7 +190,8 @@ func TestASelfieIsNeverKept(t *testing.T) {
 func TestASearchOfAnotherEventIsNotFound(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
 	tests.FakeFaces(client)
-	gallery := sharedTurn(t, client, assignment.EventID)
+	sharedTurn(t, client, assignment.EventID)
+	_, gallery := galleryOf(t, client)
 	id := uuid.NewV4()
 	if err := cache.Put(client.Context(), "selfie-searches:"+id.String(), actions.SelfieSearch{EventID: assignment.EventID + 1, Status: "found"}, time.Hour); err != nil {
 		t.Fatal(err)
@@ -236,23 +204,28 @@ func TestASearchOfAnotherEventIsNotFound(t *testing.T) {
 func TestASelfieMustBeAnImage(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
 	tests.FakeFaces(client)
-	gallery := sharedTurn(t, client, assignment.EventID)
+	sharedTurn(t, client, assignment.EventID)
+	_, gallery := galleryOf(t, client)
 
 	client.WithHeader("Accept", "application/json").
 		Upload(gallery+"/selfie-searches", url.Values{}, webtest.File{Field: "selfie", Name: "notes.txt", Content: []byte("hello")}).
 		AssertUnprocessable()
 }
 
-func TestASelfieSearchNeedsALiveLink(t *testing.T) {
-	client := tests.New(t, laraveltest.FakeDisk())
+func TestSelfieSearchIsOffUntilTheEventTurnsItOn(t *testing.T) {
+	client, _ := newPhotoUploader(t)
+	_, gallery := galleryOf(t, client)
 
-	client.WithHeader("Accept", "application/json").Upload("/s/unknown/selfie-searches", url.Values{}, selfie()).AssertNotFound()
+	client.WithHeader("Accept", "application/json").Upload(gallery+"/selfie-searches", url.Values{}, selfie()).AssertNotFound()
+	client.GetJSON(gallery + "/selfie-searches/" + uuid.NewV4().String()).AssertNotFound()
+	client.WithHeader("Accept", "application/json").Upload("/gallery/no-such-party/selfie-searches", url.Values{}, selfie()).AssertNotFound()
 }
 
 func TestASelfieSearchIsPendingUntilTheQueueRunsIt(t *testing.T) {
 	client, assignment := newPhotoUploader(t, laraveltest.Env(map[string]string{"QUEUE_CONNECTION": "database"}))
 	tests.FakeFaces(client, []faces.Face{clearFace(fingerprint(1, 0.2))})
-	gallery := sharedTurn(t, client, assignment.EventID)
+	sharedTurn(t, client, assignment.EventID)
+	_, gallery := galleryOf(t, client)
 	photos, err := model.Query[models.Photo]().Get(client.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -278,5 +251,5 @@ func TestASelfieSearchIsPendingUntilTheQueueRunsIt(t *testing.T) {
 
 	client.GetJSON(gallery+"/selfie-searches/"+id.String()).AssertOK().
 		AssertJSONPath("status", "found").
-		AssertJSONCount("photos", 1)
+		AssertJSONPathWhere("url", func(link string) bool { return strings.Contains(link, "guest=") })
 }

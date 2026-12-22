@@ -47,7 +47,6 @@ func Show(r *web.Request) *web.Response {
 			{URL: urls.To(r, "/gallery/demo/after.jpg"), Filename: "after.jpg"},
 		},
 		"people":         []any{},
-		"findYourself":   nil,
 		"roast":          roast,
 		"report":         report{Number: &reportNumber, Venue: "Zeche", CapturedAt: &capturedAt},
 		"damage":         sampleDamage,

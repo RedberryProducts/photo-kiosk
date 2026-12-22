@@ -1,4 +1,5 @@
-// Package selfiesearches lets someone with a gallery link find the event's photos they are in from a selfie.
+// Package selfiesearches lets a guest find the event's visits they are in from a selfie, while the event has face
+// search on.
 package selfiesearches
 
 import (
@@ -6,13 +7,16 @@ import (
 	"net/http"
 	"uuid"
 
+	"go.laravel.com/date"
 	"go.laravel.com/queue"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/handlers/gallerylist"
 	"app/jobs"
+	"app/models"
 )
 
 type StoreSelfieSearch struct {
@@ -27,16 +31,16 @@ func (f *StoreSelfieSearch) Rules(*web.Request) (validation.Rules, error) {
 
 // Store answers 202 with the search's ID; the page asks Show for the answer.
 func Store(r *web.Request) *web.Response {
-	session, err := actions.SharedPhotoSession(r, r.PathValue("share_token"))
-	if err != nil {
-		return web.Fail(err)
+	event, refused := searchableEvent(r)
+	if refused != nil {
+		return refused
 	}
 	form, err := r.Validate[StoreSelfieSearch]()
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	id, err := actions.StartSelfieSearch(r, session.EventID, form.Selfie)
+	id, err := actions.StartSelfieSearch(r, event.ID, form.Selfie)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -47,11 +51,12 @@ func Store(r *web.Request) *web.Response {
 	return web.JSON(map[string]any{"id": id, "status": actions.SelfieSearchPending}).WithStatus(http.StatusAccepted)
 }
 
-// Show answers 404 for a search of another event, as for one that never existed.
+// Show answers the search's status and, once found, the list of the guest's visits. A search of another event is
+// 404, as is one that never existed.
 func Show(r *web.Request) *web.Response {
-	session, err := actions.SharedPhotoSession(r, r.PathValue("share_token"))
-	if err != nil {
-		return web.Fail(err)
+	event, refused := searchableEvent(r)
+	if refused != nil {
+		return refused
 	}
 	id, err := uuid.Parse(r.PathValue("search"))
 	if err != nil {
@@ -62,20 +67,27 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if !ok || search.EventID != session.EventID {
+	if !ok || search.EventID != event.ID {
 		return web.Abort(http.StatusNotFound)
 	}
 
-	found := []actions.FoundPhoto{}
+	var url any
 	if search.Status == actions.SelfieSearchFound {
-		photos, err := actions.GuestPhotos(r, session.EventID, *search.GuestID)
-		if err != nil {
-			return web.Fail(err)
-		}
-		if found, err = actions.FoundPhotos(r, photos, actions.SharedLinkLifetime(r, session)); err != nil {
-			return web.Fail(err)
-		}
+		list := gallerylist.List{View: gallerylist.CoverUp, Guest: search.GuestID, Until: date.Now(r).Unix(), Page: 1}
+		url = list.GalleryURL(event.Slug)
 	}
 
-	return web.JSON(map[string]any{"status": search.Status, "photos": found})
+	return web.JSON(map[string]any{"status": search.Status, "url": url})
+}
+
+// searchableEvent is the route's event, or the response refusing it: 404 while its face search is off.
+func searchableEvent(r *web.Request) (models.Event, *web.Response) {
+	event, err := models.Events().FromRoute(r, "event")
+	if err != nil {
+		return event, web.Fail(err)
+	}
+	if !event.FaceSearch {
+		return event, web.Abort(http.StatusNotFound)
+	}
+	return event, nil
 }

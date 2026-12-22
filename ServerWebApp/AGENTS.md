@@ -56,9 +56,9 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 
 ## Finding yourself
 
-- Every photo is recognized. A session gallery lists its `people`; the guest-photos and selfie-search routes hang off `/s/{share_token}` and answer 404 once the link expires.
+- Every photo is recognized. A visit lists its `people` and the selfie search lives at `/gallery/{slug}/selfie-searches`, both only while the event's face search is on.
 - A selfie is matched on the queue (`jobs.FindSelfie`), never joins a guest, and its file is deleted whatever happens. Searches live in the cache for an hour.
-- Run `go test -count=1 ./tests/feature -run 'People|Person|Selfie|Search'` after changes here.
+- Run `go test -count=1 ./tests/feature -run 'People|Person|Face|Selfie|Search|Guest'` after changes here.
 
 ## Skills
 

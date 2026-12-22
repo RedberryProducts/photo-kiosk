@@ -3,7 +3,7 @@ import '../gallery/publicGallery.css';
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { FindPhotos } from '../components/gallery/FindPhotos';
+import { Finder, type FinderStart } from '../components/gallery/Finder';
 import { VisitCardLink } from '../components/gallery/VisitCard';
 import { Icon } from '../components/gallery/Icon';
 import ball from '../gallery/assets/ball.png';
@@ -21,7 +21,7 @@ const COPY = GALLERY_COPY.list;
 
 export default function PublicGallery(props: PublicGalleryProps) {
     const { event, query, visits, hours, page, pages, total, search, links } = props;
-    const [finding, setFinding] = useState(false);
+    const [finding, setFinding] = useState<FinderStart | null>(null);
     const [view, setView] = useState<Shot>(query.view);
     const venue = `${event.name}  /  ${event.date}`;
 
@@ -49,7 +49,7 @@ export default function PublicGallery(props: PublicGalleryProps) {
                 <header className="wb-header wb-list-header">
                     <img className="wb-brand" src={logo} alt="Redberry" />
                     <span className="wb-venue">{venue}</span>
-                    <button type="button" onClick={() => setFinding(true)}>
+                    <button type="button" onClick={() => setFinding('search')}>
                         <Icon name="find" />
                         {COPY.findPhotos}
                     </button>
@@ -60,7 +60,8 @@ export default function PublicGallery(props: PublicGalleryProps) {
                         search={search}
                         total={total}
                         clearUrl={links.clear}
-                        onEdit={() => setFinding(true)}
+                        onEdit={() => setFinding('search')}
+                        onSelfie={links.selfie ? () => setFinding('selfie') : null}
                     />
                 ) : (
                     <Hero />
@@ -127,11 +128,12 @@ export default function PublicGallery(props: PublicGalleryProps) {
                 </footer>
             </main>
 
-            <FindPhotos
-                open={finding}
+            <Finder
+                start={finding}
                 findUrl={links.find}
+                selfieUrl={links.selfie}
                 initial={search?.kind === 'words' ? search.q : ''}
-                onClose={() => setFinding(false)}
+                onClose={() => setFinding(null)}
             />
         </div>
     );
@@ -158,11 +160,13 @@ function SearchHeading({
     total,
     clearUrl,
     onEdit,
+    onSelfie,
 }: {
     search: NonNullable<PublicGalleryProps['search']>;
     total: number;
     clearUrl: string;
     onEdit: () => void;
+    onSelfie: (() => void) | null;
 }) {
     const face = search.kind === 'face';
 
@@ -178,7 +182,15 @@ function SearchHeading({
             {face ? (
                 <div className="wb-face-bar">
                     {search.portrait && <img className="wb-round" src={search.portrait} alt="" />}
-                    <h1>{COPY.matches}</h1>
+                    <div>
+                        <h1>{COPY.matches}</h1>
+                        {onSelfie && (
+                            <button type="button" className="wb-text" onClick={onSelfie}>
+                                {COPY.anotherSelfie}
+                                <Icon name="next" size={15} />
+                            </button>
+                        )}
+                    </div>
                 </div>
             ) : (
                 <>

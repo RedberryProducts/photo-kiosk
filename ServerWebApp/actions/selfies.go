@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"image"
 	"log/slog"
 	"time"
 	"uuid"
@@ -20,8 +21,16 @@ const (
 	SelfieSearchFound    = "found"
 	SelfieSearchNotFound = "not_found"
 	SelfieSearchNoFace   = "no_face"
-	SelfieSearchFailed   = "failed"
+	// SelfieSearchManyFaces is a selfie with more than one face of about the same size: we won't guess who's asking.
+	SelfieSearchManyFaces = "many_faces"
+	// SelfieSearchUnreadable is a file that isn't an image we can open.
+	SelfieSearchUnreadable = "unreadable"
+	SelfieSearchFailed     = "failed"
 )
+
+// bystander is how small, against the largest face, a face may be and still not count as a second person: a
+// face far in the back of a selfie is someone walking past.
+const bystander = 0.25
 
 // selfieSearchFor is how long a search's answer is kept.
 const selfieSearchFor = time.Hour
@@ -59,9 +68,8 @@ func SelfieSearchOf(ctx context.Context, id uuid.UUID) (SelfieSearch, bool, erro
 	return cache.Get[SelfieSearch](ctx, selfieSearchKey(id))
 }
 
-// FindSelfie matches the largest face of a selfie against the event's
-// guests. The selfie is deleted either way and never joins a guest, so the
-// search learns nothing and keeps nothing.
+// FindSelfie matches the face of a selfie against the event's guests, refusing a selfie of several people. The
+// selfie is deleted either way and never joins a guest, so the search learns nothing and keeps nothing.
 func FindSelfie(ctx context.Context, id uuid.UUID) (err error) {
 	search, ok, err := SelfieSearchOf(ctx, id)
 	if err != nil || !ok || search.Status != SelfieSearchPending {
@@ -76,7 +84,7 @@ func FindSelfie(ctx context.Context, id uuid.UUID) (err error) {
 	img, err := decodeImage(contents)
 	if err != nil {
 		slog.WarnContext(ctx, "A selfie couldn't be read to look for faces in.", "error", err)
-		return finishSelfieSearch(ctx, id, search, SelfieSearchFailed, nil)
+		return finishSelfieSearch(ctx, id, search, SelfieSearchUnreadable, nil)
 	}
 
 	finder, err := services.From(ctx).Faces()
@@ -92,8 +100,13 @@ func FindSelfie(ctx context.Context, id uuid.UUID) (err error) {
 	}
 	largest := found[0]
 	for _, face := range found[1:] {
-		if face.Box.Dx()*face.Box.Dy() > largest.Box.Dx()*largest.Box.Dy() {
+		if area(face.Box) > area(largest.Box) {
 			largest = face
+		}
+	}
+	for _, face := range found {
+		if face.Box != largest.Box && float64(area(face.Box)) >= bystander*float64(area(largest.Box)) {
+			return finishSelfieSearch(ctx, id, search, SelfieSearchManyFaces, nil)
 		}
 	}
 
@@ -110,6 +123,10 @@ func FindSelfie(ctx context.Context, id uuid.UUID) (err error) {
 	}
 
 	return finishSelfieSearch(ctx, id, search, SelfieSearchNotFound, nil)
+}
+
+func area(box image.Rectangle) int {
+	return box.Dx() * box.Dy()
 }
 
 // FailSelfieSearch ends a search the queue couldn't finish, and deletes its selfie.

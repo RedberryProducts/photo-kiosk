@@ -24,22 +24,9 @@ export type Person = {
     thumbnail: string;
 };
 
-/** Where the page finds a guest's photos, by face or by selfie. Null on the demo page. */
-export type FindYourselfLinks = {
-    guestsUrl: string;
-    selfieUrl: string;
-};
-
-export type FoundPhoto = {
-    id: number;
-    url: string;
-    captured_at: string;
-};
-
 export type GalleryProps = {
     photos: GalleryPhoto[];
     people: Person[];
-    findYourself: FindYourselfLinks | null;
     roast: string[];
     report: GalleryReport;
     damage: DamageDetails | null;
@@ -74,7 +61,7 @@ export type VisitCard = {
 };
 
 /** Where the visit page finds a guest's other visits; null while the event has face search off. */
-export type FacesLinks = { guestsUrl: string; exclude: number };
+export type FacesLinks = { guestsUrl: string; selfieUrl: string; findUrl: string; exclude: number };
 
 /** What a guest's other visits answer. */
 export type GuestVisits = { total: number; visits: VisitCard[]; url: string };

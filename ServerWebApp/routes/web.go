@@ -16,7 +16,6 @@ import (
 	"app/handlers/adminusers"
 	"app/handlers/events"
 	"app/handlers/gallery/demo"
-	"app/handlers/guestphotos"
 	"app/handlers/guestvisits"
 	"app/handlers/kioskassignments"
 	"app/handlers/kioskreboots"
@@ -65,24 +64,19 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/gallery/{event:slug}/find", publicgallery.Find).Name("gallery.find")
 	route.Get("/gallery/{event:slug}/guests/{guest}/visits", guestvisits.Index).Name("gallery.guest-visits").
 		Where("guest", routing.Number)
+	route.Post("/gallery/{event:slug}/selfie-searches", selfiesearches.Store).
+		Name("gallery.selfie-searches.store").
+		Limits(web.Limits{Files: 1, Uploads: 11 << 20}).
+		Middleware(middleware.ThrottlePerMinute(10).WithBucket("selfie-searches"))
+	// The page asks every 1.5 s while the queue searches.
+	route.Get("/gallery/{event:slug}/selfie-searches/{search}", selfiesearches.Show).
+		Name("gallery.selfie-searches.show").
+		Where("search", routing.UUID)
 	route.Get("/gallery/{event:slug}/{number}", publicgallery.Show).Name("gallery.visit").Where("number", routing.Number)
 	route.Get("/s/{share_token}", sessiongallery.Show).Name("session-gallery.show")
 	route.Get("/s/{share_token}/photos/{position}", sessionphotos.Show).
 		Name("session-gallery.photo").
 		Where("position", routing.Number)
-
-	route.Get("/s/{share_token}/guests/{guest}/photos", guestphotos.Index).
-		Name("session-gallery.guest-photos").
-		Where("guest", routing.Number)
-
-	route.Post("/s/{share_token}/selfie-searches", selfiesearches.Store).
-		Name("session-gallery.selfie-searches.store").
-		Limits(web.Limits{Files: 1, Uploads: 11 << 20}).
-		Middleware(middleware.ThrottlePerMinute(10).WithBucket("selfie-searches"))
-	// The page asks every 1.5 s while the queue searches.
-	route.Get("/s/{share_token}/selfie-searches/{search}", selfiesearches.Show).
-		Name("session-gallery.selfie-searches.show").
-		Where("search", routing.UUID)
 
 	route.Get("/photos/demo", demo.Show).Name("gallery.demo")
 

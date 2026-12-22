@@ -100,7 +100,11 @@ func Render(r *web.Request, session models.PhotoSession, list gallerylist.List) 
 		if session.ReportNumber != nil {
 			exclude = *session.ReportNumber
 		}
-		props["faces"] = map[string]any{"guestsUrl": "/gallery/" + event.Slug + "/guests", "exclude": exclude}
+		base := "/gallery/" + event.Slug
+		props["faces"] = map[string]any{
+			"guestsUrl": base + "/guests", "selfieUrl": base + "/selfie-searches", "findUrl": base + "/find",
+			"exclude": exclude,
+		}
 	}
 
 	return inertia.Render("Gallery", props)
@@ -169,12 +173,11 @@ func galleryPageProps(shareToken string, session gallery) inertia.Props {
 	}
 
 	return inertia.Props{
-		"photos":       photos,
-		"people":       session.People,
-		"findYourself": nil,
-		"roast":        roastLines(session.Roast),
-		"report":       report,
-		"damage":       nil,
+		"photos": photos,
+		"people": session.People,
+		"roast":  roastLines(session.Roast),
+		"report": report,
+		"damage": nil,
 	}
 }
 

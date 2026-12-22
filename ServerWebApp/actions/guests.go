@@ -2,18 +2,10 @@ package actions
 
 import (
 	"context"
-	"time"
 	"uuid"
 
 	"go.laravel.com/db"
-	"go.laravel.com/model"
-	"go.laravel.com/storage"
-
-	"app/models"
 )
-
-// maxFoundPhotos caps how many photos of one guest a search answers with.
-const maxFoundPhotos = 100
 
 // Person is a guest recognized in a session's photos, with their face as a data: URL.
 type Person struct {
@@ -44,45 +36,6 @@ func SessionPeople(ctx context.Context, sessionID uuid.UUID) ([]Person, error) {
 	}
 
 	return people, err
-}
-
-// GuestPhotos returns the photos of an event a guest is in, newest first. A
-// guest of another event, or one merged into another meanwhile, has none.
-func GuestPhotos(ctx context.Context, eventID, guestID int64) ([]models.Photo, error) {
-	ids, err := db.Select[int64](ctx, `
-		select distinct photo_id from photo_faces where event_id = ? and guest_id = ?`, eventID, guestID)
-	if err != nil || len(ids) == 0 {
-		return []models.Photo{}, err
-	}
-
-	return model.Query[models.Photo]().
-		WhereEq("event_id", eventID).
-		WhereIn("id", ids).
-		OrderByDesc("captured_at").
-		OrderByDesc("id").
-		Limit(maxFoundPhotos).
-		Get(ctx)
-}
-
-// FoundPhoto is a photo a guest found themselves in, with a link that expires.
-type FoundPhoto struct {
-	ID         int64     `json:"id"`
-	URL        string    `json:"url"`
-	CapturedAt time.Time `json:"captured_at"`
-}
-
-// FoundPhotos links each photo for the given lifetime.
-func FoundPhotos(ctx context.Context, photos []models.Photo, lifetime time.Duration) ([]FoundPhoto, error) {
-	found := make([]FoundPhoto, 0, len(photos))
-	for _, photo := range photos {
-		link, err := storage.TemporaryURL(ctx, photo.StoragePath, lifetime)
-		if err != nil {
-			return nil, err
-		}
-		found = append(found, FoundPhoto{ID: photo.ID, URL: link, CapturedAt: photo.CapturedAt})
-	}
-
-	return found, nil
 }
 
 // GuestPortrait is a guest's face as a data: URL, or "" for no guest of the event.

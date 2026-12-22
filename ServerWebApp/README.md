@@ -42,11 +42,11 @@ Recognition needs cgo, since ONNX Runtime is a C library, and glibc at run time.
 
 Every stored photo, both photos of a session and standalone ones, queues `RecognizeFaces`, which credits every face to a guest of the photo's event, so keep a queue worker running.
 
-Guests use this to find themselves from their session gallery (`/s/{share_token}`). Its JSON and page list the guests recognized in its photos in `people`, each with a face thumbnail as a data URL. These routes take the same share token and answer 404 once it expires:
+Guests use this to find themselves, once an admin turns on face search for the event. A visit (`/s/{share_token}` or `/gallery/{slug}/{number}`) lists the guests recognized in its photos in `people`, each with a face thumbnail as a data URL, posed photo first, left to right; picking one shows that guest's other visits (see "Public gallery"). The selfie search lives on the event's gallery:
 
-- `GET /s/{share_token}/guests/{guest}/photos` lists the photos of that guest in the session's event, newest first, up to 100. A guest of another event, or one merged into another, has none.
-- `POST /s/{share_token}/selfie-searches` takes a multipart `selfie` (JPEG or PNG up to 10 MiB, 10 a minute per client) and answers `202` with the search's `id`. The `FindSelfie` job matches the selfie's largest face against the event's guests (`faces.SameGuest`) and deletes the file whether it matched or not; a selfie never joins a guest.
-- `GET /s/{share_token}/selfie-searches/{id}` answers `status` (`pending`, `found`, `not_found`, `no_face` or `failed`) and, when found, `photos`. Searches live in the cache for an hour; the page asks every 1.5 s.
+- `POST /gallery/{slug}/selfie-searches` takes a multipart `selfie` (JPEG or PNG up to 10 MiB, 10 a minute per client; the page sends a JPEG of at most 1600 px) and answers `202` with the search's `id`. The `FindSelfie` job refuses a selfie with a second face at least a quarter the size of the largest, matches the face against the event's guests (`faces.SameGuest`) and deletes the file whether it matched or not; a selfie never joins a guest.
+- `GET /gallery/{slug}/selfie-searches/{id}` answers `status` (`pending`, `found`, `not_found`, `no_face`, `many_faces`, `unreadable` or `failed`) and, when found, the `url` of the guest's visits. Searches live in the cache for an hour; the page asks every 1.5 s.
+- Both are 404 while the event's face search is off.
 
 To try it with a kiosk, run this app on another port (`SERVER_PORT=8001`, `APP_URL=http://localhost:8001`), create the kiosk and an event that is on now in the admin panel, assign the kiosk to it, and set `SERVER_URL` and `KIOSK_TOKEN` in KioskWebApp's `.env`. The kiosk asks the server which event it is at for each turn, so its photos follow the assignment.
 
