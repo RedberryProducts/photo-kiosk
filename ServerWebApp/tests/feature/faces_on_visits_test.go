@@ -67,7 +67,24 @@ func TestTheFacesOfAVisitGoLeftToRightOnThePosedPhoto(t *testing.T) {
 	}
 	client.Get(gallery).AssertOK().
 		AssertProp("faces.guestsUrl", "/gallery/test-event/guests").
-		AssertProp("faces.exclude", 1)
+		AssertProp("faces.exclude", 1).
+		AssertProp("faces.recognizing", false)
+}
+
+func TestAVisitWaitingForRecognitionSaysSo(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	tests.FakeFaces(client, []faces.Face{faceAt(2, fingerprint(1))}, nil)
+	gallery := sharedTurn(t, client, assignment.EventID)
+	if _, err := db.Exec(client.Context(), "update photos set recognized_at = null where position = 2"); err != nil {
+		t.Fatal(err)
+	}
+
+	// The page checks again until the faces are in, unless this build can't recognize any.
+	client.Get(gallery).AssertOK().AssertProp("faces.recognizing", faces.Available)
+
+	// A photo still unrecognized long after its upload failed, and waits for the schedule instead.
+	client.Travel(10 * time.Minute)
+	client.Get(gallery).AssertOK().AssertProp("faces.recognizing", false)
 }
 
 func TestFacesStayHiddenWhileFaceSearchIsOff(t *testing.T) {

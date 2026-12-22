@@ -16,11 +16,10 @@ function searching(params: URLSearchParams): boolean {
  * later). On a list, that list is kept, with where the page was. On a visit, the list the visit was opened from (its
  * "Full gallery" link) is kept instead. A list that is itself a search keeps the one before it.
  */
-export function rememberList(scroll: number, listUrl: string | null = null): void {
+export function rememberList(scroll: number, listUrl: string | null): void {
     try {
         const onList = GALLERY.test(location.pathname);
-        const url = listUrl ?? (onList ? location.href : null);
-        const list = url ? new URL(url, location.origin) : null;
+        const list = listUrl ? new URL(listUrl, location.origin) : null;
         if (list && searching(list.searchParams)) {
             return;
         }

@@ -12,6 +12,7 @@ import { GALLERY_COPY } from '../gallery/copy';
 import { reportTitle } from '../gallery/damageReceipt';
 import type { GalleryProps } from '../gallery/types';
 import { useGallery } from '../gallery/useGallery';
+import { useFacesArriving } from '../gallery/useFacesArriving';
 import { useConnectionLost } from '../gallery/useConnectionLost';
 import { ConnectionLost } from '../components/gallery/ConnectionLost';
 
@@ -22,6 +23,7 @@ export default function Gallery(props: GalleryProps) {
     const title = reportTitle(report);
     const photoName = GALLERY_COPY.photoNames[gallery.view];
     const connection = useConnectionLost();
+    const facesArriving = useFacesArriving(faces?.recognizing ?? false);
 
     if (connection.lost) {
         const venue = report.venue + (gallery.date ? ` \u00a0/\u00a0 ${gallery.date}` : '');
@@ -209,8 +211,10 @@ export default function Gallery(props: GalleryProps) {
                     </div>
                 </section>
 
-                {faces && (
+                {faces && !(facesArriving && people.length === 0) && (
                     <WhichOneAreYou
+                        // Faces that arrive later start the picker afresh, so one face is picked for the guest.
+                        key={people.map((person) => person.guest_id).join()}
                         people={people}
                         links={faces}
                         guest={guest}

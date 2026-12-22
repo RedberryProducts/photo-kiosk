@@ -61,7 +61,14 @@ export type VisitCard = {
 };
 
 /** Where the visit page finds a guest's other visits; null while the event has face search off. */
-export type FacesLinks = { guestsUrl: string; selfieUrl: string; findUrl: string; exclude: number };
+export type FacesLinks = {
+    guestsUrl: string;
+    selfieUrl: string;
+    findUrl: string;
+    exclude: number;
+    /** A photo is still waiting for recognition, so the visit's faces may still appear. */
+    recognizing: boolean;
+};
 
 /** What a guest's other visits answer. */
 export type GuestVisits = { total: number; visits: VisitCard[]; url: string };

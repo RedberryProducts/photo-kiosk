@@ -29,8 +29,8 @@ type Props = {
     /** Null while the event has face search off. */
     selfieUrl: string | null;
     initial: string;
-    /** On a visit page, the list the visit was opened from, which ending a search goes back to. */
-    listUrl?: string | null;
+    /** The list a search starts from, with the server's cutoff (on a visit page, the one it was opened from), which ending the search goes back to. */
+    listUrl: string | null;
     onClose: () => void;
 };
 
@@ -40,7 +40,7 @@ const COPY = GALLERY_COPY.selfie;
  * "Find my photos": a report number opens its visit, words from the roast list the visits that have them, and a
  * selfie lists the visits its face is in.
  */
-export function Finder({ start, findUrl, selfieUrl, initial, listUrl = null, onClose }: Props) {
+export function Finder({ start, findUrl, selfieUrl, initial, listUrl, onClose }: Props) {
     const [step, setStep] = useState<Step>({ kind: 'search' });
     // What the guest typed outlives a failed search and a detour to the selfie.
     const [typed, setTyped] = useState(initial);

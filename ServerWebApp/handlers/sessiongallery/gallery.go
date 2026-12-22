@@ -8,6 +8,7 @@ import (
 	"time"
 	"uuid"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -15,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/faces"
 	"app/handlers/gallerylist"
 	"app/models"
 )
@@ -108,11 +110,31 @@ func Render(r *web.Request, session models.PhotoSession, list gallerylist.List) 
 		base := "/gallery/" + event.Slug
 		props["faces"] = map[string]any{
 			"guestsUrl": base + "/guests", "selfieUrl": base + "/selfie-searches", "findUrl": base + "/find",
-			"exclude": exclude,
+			"exclude": exclude, "recognizing": recognizing(r, photos),
 		}
 	}
 
 	return inertia.Render("Gallery", props)
+}
+
+// recognizingFor is how long after its upload a photo's faces are worth waiting for: recognition takes seconds, so a
+// photo still unrecognized after that failed, and waits for the recognize-missed-photos schedule instead.
+const recognizingFor = 5 * time.Minute
+
+// recognizing tells whether the visit's faces may still appear: a photo uploaded moments ago is still waiting for
+// recognition, so the page checks again.
+func recognizing(r *web.Request, photos []models.Photo) bool {
+	if !faces.Available {
+		return false
+	}
+	since := date.Now(r).UTC().Add(-recognizingFor)
+	for _, photo := range photos {
+		if photo.RecognizedAt == nil && photo.CreatedAt.After(since) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // navigate places the visit in its list. A visit the list no longer holds, say after its hour or search changed,

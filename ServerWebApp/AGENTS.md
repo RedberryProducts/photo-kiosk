@@ -62,6 +62,7 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - Every photo is recognized. A visit lists its `people` and the selfie search lives at `/gallery/{slug}/selfie-searches`, both only while the event's face search is on.
 - A selfie is matched on the queue (`jobs.FindSelfie`), never joins a guest, and its file is deleted whatever happens. Searches live in the cache for an hour; the `sweep-selfies` schedule deletes any selfie older than that, in case a search left one behind.
 - The `recognize-missed-photos` schedule queues recognition again for photos still unrecognized after 30 minutes (photos from before recognition, or ones whose job failed every try).
+- A visit with a photo uploaded in the last five minutes and still waiting for recognition says so (`faces.recognizing`), and its page reloads `people` every few seconds for up to two minutes (`useFacesArriving`), so a guest who scans the QR code straight away still gets "Which one are you?".
 - A merged guest is recorded in `guest_merges`, so a `?guest=` link to them redirects to the guest who stayed.
 - Run `go test -count=1 ./tests/feature -run 'People|Person|Face|Selfie|Search|Guest'` after changes here.
 
