@@ -47,6 +47,12 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - Build gallery links from `APP_URL` (`actions.EventGalleryURL`, `actions.SessionGalleryURL`), never from the request host.
 - Run `go test -count=1 ./tests/feature -run 'PhotoSession|SessionGallery|SessionPhoto|Complet'` after session changes.
 
+## Finding yourself
+
+- Every photo is recognized. A session gallery lists its `people`; the guest-photos and selfie-search routes hang off `/s/{share_token}` and answer 404 once the link expires.
+- A selfie is matched on the queue (`jobs.FindSelfie`), never joins a guest, and its file is deleted whatever happens. Searches live in the cache for an hour.
+- Run `go test -count=1 ./tests/feature -run 'People|Person|Selfie|Search'` after changes here.
+
 ## Skills
 
 Load the relevant skill under `.agents/skills/` when working on these areas:

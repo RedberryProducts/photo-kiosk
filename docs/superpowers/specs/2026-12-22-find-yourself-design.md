@@ -50,8 +50,8 @@ is a separate task (Nikoloz). The final design comes later from Nini; this versi
     its CSS, `actions.Leaderboard`, `KioskBoard`, `TurnBoard`, `LeaderboardEntry`.
   - Session gallery JSON and page props gain `people` (guests in the session's photos with a face thumbnail as a
     data URL) and, on the page, `findYourself` (`{guestsUrl, selfieUrl}`; `null` on the demo page).
-  - `GET /s/{share_token}/guests/{guest}/photos` → that guest's photos in the session's event (404 for a guest of
-    another event).
+  - `GET /s/{share_token}/guests/{guest}/photos` → that guest's photos in the session's event (none for a guest
+    of another event, or one merged away).
   - `POST /s/{share_token}/selfie-searches` (multipart `selfie`) → `202 {id, status: "pending"}`, throttled to 10 a
     minute per client.
   - `GET /s/{share_token}/selfie-searches/{search}` → `{status, photos}`; status is `pending`, `found`, `not_found`,

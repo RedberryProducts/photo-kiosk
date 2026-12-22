@@ -7,7 +7,6 @@ import (
 	"time"
 	"uuid"
 
-	"go.laravel.com/date"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
@@ -25,16 +24,16 @@ type galleryPhoto struct {
 }
 
 type gallery struct {
-	SessionID       uuid.UUID      `json:"session_id"`
-	EventName       string         `json:"event_name"`
-	EventGalleryURL string         `json:"event_gallery_url"`
-	Roast           *string        `json:"roast"`
-	Photos          []galleryPhoto `json:"photos"`
+	SessionID       uuid.UUID        `json:"session_id"`
+	EventName       string           `json:"event_name"`
+	EventGalleryURL string           `json:"event_gallery_url"`
+	Roast           *string          `json:"roast"`
+	Photos          []galleryPhoto   `json:"photos"`
+	People          []actions.Person `json:"people"`
 }
 
 // Show answers 404 for unknown, unfinished and expired links alike, so a token's existence never leaks.
 func Show(r *web.Request) *web.Response {
-	now := date.Now(r).UTC()
 	session, err := actions.SharedPhotoSession(r, r.PathValue("share_token"))
 	if err != nil {
 		return web.Fail(err)
@@ -48,13 +47,19 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	lifetime := min(15*time.Minute, session.GalleryExpiresAt.Sub(now))
+	people, err := actions.SessionPeople(r, session.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	lifetime := actions.SharedLinkLifetime(r, session)
 	response := gallery{
 		SessionID:       session.ID,
 		EventName:       event.Name,
 		EventGalleryURL: actions.EventGalleryURL(r, event),
 		Roast:           session.Roast,
 		Photos:          make([]galleryPhoto, 0, len(photos)),
+		People:          people,
 	}
 	for _, photo := range photos {
 		link, err := storage.TemporaryURL(r, photo.StoragePath, lifetime)
@@ -100,8 +105,15 @@ func galleryPageProps(shareToken string, session gallery) inertia.Props {
 		report.CapturedAt = &session.Photos[0].CapturedAt
 	}
 
+	gallery := "/s/" + shareToken
+
 	return inertia.Props{
-		"photos":      photos,
+		"photos": photos,
+		"people": session.People,
+		"findYourself": map[string]string{
+			"guestsUrl": gallery + "/guests",
+			"selfieUrl": gallery + "/selfie-searches",
+		},
 		"roast":       roastLines(session.Roast),
 		"report":      report,
 		"damage":      nil,

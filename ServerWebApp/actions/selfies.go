@@ -1,0 +1,141 @@
+package actions
+
+import (
+	"context"
+	"log/slog"
+	"time"
+	"uuid"
+
+	"go.laravel.com/cache"
+	"go.laravel.com/storage"
+	"go.laravel.com/web"
+
+	"app/faces"
+	"app/services"
+)
+
+// What a selfie search found.
+const (
+	SelfieSearchPending  = "pending"
+	SelfieSearchFound    = "found"
+	SelfieSearchNotFound = "not_found"
+	SelfieSearchNoFace   = "no_face"
+	SelfieSearchFailed   = "failed"
+)
+
+// selfieSearchFor is how long a search's answer is kept.
+const selfieSearchFor = time.Hour
+
+// SelfieSearch is a guest looking for themselves in an event's photos with a selfie.
+type SelfieSearch struct {
+	EventID int64  `json:"event_id"`
+	Status  string `json:"status"`
+	GuestID *int64 `json:"guest_id"`
+	// Path is where the selfie waits for the queue; it is deleted once searched.
+	Path string `json:"path"`
+}
+
+func selfieSearchKey(id uuid.UUID) string {
+	return "selfie-searches:" + id.String()
+}
+
+// StartSelfieSearch stores the selfie until the queue looks at it.
+func StartSelfieSearch(ctx context.Context, eventID int64, selfie *web.Upload) (uuid.UUID, error) {
+	path, err := selfie.Store(ctx, storage.From(ctx), "selfies")
+	if err != nil {
+		return uuid.UUID{}, err
+	}
+	id := uuid.NewV4()
+	search := SelfieSearch{EventID: eventID, Status: SelfieSearchPending, Path: path}
+	if err := cache.Put(ctx, selfieSearchKey(id), search, selfieSearchFor); err != nil {
+		return uuid.UUID{}, deleteSelfie(ctx, path, err)
+	}
+
+	return id, nil
+}
+
+// SelfieSearchOf reads a search; false when there is none, or it expired.
+func SelfieSearchOf(ctx context.Context, id uuid.UUID) (SelfieSearch, bool, error) {
+	return cache.Get[SelfieSearch](ctx, selfieSearchKey(id))
+}
+
+// FindSelfie matches the largest face of a selfie against the event's
+// guests. The selfie is deleted either way and never joins a guest, so the
+// search learns nothing and keeps nothing.
+func FindSelfie(ctx context.Context, id uuid.UUID) (err error) {
+	search, ok, err := SelfieSearchOf(ctx, id)
+	if err != nil || !ok || search.Status != SelfieSearchPending {
+		return err
+	}
+	defer func() { err = deleteSelfie(ctx, search.Path, err) }()
+
+	contents, err := storage.Get(ctx, search.Path)
+	if err != nil {
+		return err
+	}
+	img, err := decodeImage(contents)
+	if err != nil {
+		slog.WarnContext(ctx, "A selfie couldn't be read to look for faces in.", "error", err)
+		return finishSelfieSearch(ctx, id, search, SelfieSearchFailed, nil)
+	}
+
+	finder, err := services.From(ctx).Faces()
+	if err != nil {
+		return err
+	}
+	found, err := finder.Find(img)
+	if err != nil {
+		return err
+	}
+	if len(found) == 0 {
+		return finishSelfieSearch(ctx, id, search, SelfieSearchNoFace, nil)
+	}
+	largest := found[0]
+	for _, face := range found[1:] {
+		if face.Box.Dx()*face.Box.Dy() > largest.Box.Dx()*largest.Box.Dy() {
+			largest = face
+		}
+	}
+
+	guests, err := eventGuests(ctx, search.EventID)
+	if err != nil {
+		return err
+	}
+	galleries := make([][][]float32, len(guests))
+	for i, guest := range guests {
+		galleries[i] = guest.Embeddings.V
+	}
+	if i, similarity := faces.Closest(galleries, largest.Embedding); i >= 0 && similarity >= faces.SameGuest {
+		return finishSelfieSearch(ctx, id, search, SelfieSearchFound, &guests[i].ID)
+	}
+
+	return finishSelfieSearch(ctx, id, search, SelfieSearchNotFound, nil)
+}
+
+// FailSelfieSearch ends a search the queue couldn't finish, and deletes its selfie.
+func FailSelfieSearch(ctx context.Context, id uuid.UUID) error {
+	search, ok, err := SelfieSearchOf(ctx, id)
+	if err != nil || !ok || search.Status != SelfieSearchPending {
+		return err
+	}
+
+	return deleteSelfie(ctx, search.Path, finishSelfieSearch(ctx, id, search, SelfieSearchFailed, nil))
+}
+
+func finishSelfieSearch(ctx context.Context, id uuid.UUID, search SelfieSearch, status string, guestID *int64) error {
+	search.Status, search.GuestID, search.Path = status, guestID, ""
+
+	return cache.Put(ctx, selfieSearchKey(id), search, selfieSearchFor)
+}
+
+// deleteSelfie removes a selfie, keeping err if there was one already.
+func deleteSelfie(ctx context.Context, path string, err error) error {
+	if path == "" {
+		return err
+	}
+	if deleteErr := storage.Delete(context.WithoutCancel(ctx), path); deleteErr != nil && err == nil {
+		return deleteErr
+	}
+
+	return err
+}

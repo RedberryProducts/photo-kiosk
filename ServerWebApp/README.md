@@ -38,11 +38,17 @@ laravel faces:install
 
 They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `FACES_MODELS` in `.env` to keep them somewhere else. The Docker image downloads them at build time into `/opt/faces`; it is built with cgo on Debian, because ONNX Runtime needs glibc.
 
-Recognition needs cgo, since ONNX Runtime is a C library, and glibc at run time. Build with `CGO_ENABLED=1` on a host with a C compiler, and run `./app faces:install` as part of the build, so the models ship with the app. Without cgo the app still builds and serves photos and galleries, but every recognition fails and the leaderboard stays empty. CI builds it both ways.
+Recognition needs cgo, since ONNX Runtime is a C library, and glibc at run time. Build with `CGO_ENABLED=1` on a host with a C compiler, and run `./app faces:install` as part of the build, so the models ship with the app. Without cgo the app still builds and serves photos and galleries, but every recognition fails and nobody can find themselves. CI builds it both ways.
 
-The second photo of each photo session, the posed one after the countdown, queues `RecognizeFaces`, which credits every face to a guest of the photo's event, so keep a queue worker running. The first photo isn't recognized, so a turn adds one to each guest in it. A standalone photo (`client_photo_id`) is recognized too, unless it is uploaded with `leaderboard=false`. Anyone can see an event's leaderboard at `/events/{event}/leaderboard`. A kiosk reads the leaderboard for one of its own sessions from `/api/v1/photo-sessions/{session}/leaderboard?offset=&limit=`: a page of the session's event, the places of the guests in the session, and in `waiting` how many of its posed photos (0 or 1) are still waiting to be recognized. It answers from the session's event even after the kiosk's assignment ends.
+Every stored photo, both photos of a session and standalone ones, queues `RecognizeFaces`, which credits every face to a guest of the photo's event, so keep a queue worker running.
 
-To try it with a kiosk, run this app on another port (`SERVER_PORT=8001`, `APP_URL=http://localhost:8001`), create the kiosk and an event that is on now in the admin panel, assign the kiosk to it, and set `SERVER_URL` and `KIOSK_TOKEN` in KioskWebApp's `.env`. The kiosk asks the server which event it is at for each turn, so its photos and leaderboard follow the assignment.
+Guests use this to find themselves from their session gallery (`/s/{share_token}`). Its JSON and page list the guests recognized in its photos in `people`, each with a face thumbnail as a data URL. These routes take the same share token and answer 404 once it expires:
+
+- `GET /s/{share_token}/guests/{guest}/photos` lists the photos of that guest in the session's event, newest first, up to 100. A guest of another event, or one merged into another, has none.
+- `POST /s/{share_token}/selfie-searches` takes a multipart `selfie` (JPEG or PNG up to 10 MiB, 10 a minute per client) and answers `202` with the search's `id`. The `FindSelfie` job matches the selfie's largest face against the event's guests (`faces.SameGuest`) and deletes the file whether it matched or not; a selfie never joins a guest.
+- `GET /s/{share_token}/selfie-searches/{id}` answers `status` (`pending`, `found`, `not_found`, `no_face` or `failed`) and, when found, `photos`. Searches live in the cache for an hour; the page asks every 1.5 s.
+
+To try it with a kiosk, run this app on another port (`SERVER_PORT=8001`, `APP_URL=http://localhost:8001`), create the kiosk and an event that is on now in the admin panel, assign the kiosk to it, and set `SERVER_URL` and `KIOSK_TOKEN` in KioskWebApp's `.env`. The kiosk asks the server which event it is at for each turn, so its photos follow the assignment.
 
 Tests that need the models are skipped unless you point them at test photos: `FACES_LFW` (the extracted [LFW](https://vis-www.cs.umass.edu/lfw/) folder) for `TestThresholdSafety`, and `FACES_EVAL` (any folder of photos) for `TestEvalFolder`.
 
@@ -93,14 +99,12 @@ A booth visit groups two photos into one session. The kiosk generates the sessio
 1. `POST /api/v1/photo-sessions` with JSON `{"session_id": "<uuid>", "event_id": 42}` starts an `in_progress` session for the kiosk's active event.
 2. `POST /api/v1/photos` with multipart `photo`, `captured_at`, `photo_session_id` and `position` (`1` or `2`) uploads one photo. The kiosk and event come from the session, and `client_photo_id` is not sent. `(photo_session_id, position)` is the retry key: a repeat returns the stored photo and keeps its image, even after the assignment ends.
 3. `POST /api/v1/photo-sessions/{session_id}/complete` closes the session once both positions hold a photo. It does not check the assignment. The optional JSON field `roast` (up to 500 characters) stores the caption the guest saw on the booth screen, with lines joined by `\n`. The first completion decides it; a retry cannot change it.
-4. `GET /api/v1/photo-sessions/{session_id}/leaderboard?offset=&limit=` reads the leaderboard of the session's event for the booth (see Face recognition above). It does not check the assignment either.
 
 | Route | 200 | 201 | 403 | 404 | 409 | 422 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Start | Exact retry | New session | Another kiosk's session, or no active assignment for `event_id` | | Session ID used for a different event | Missing or zero `session_id`, `event_id` below 1 |
 | Upload | New photo or retry | | Another kiosk's session, or a new photo without an active assignment for the session's event | Unknown session | Session already completed | Invalid file, `captured_at` or `position` |
 | Complete | Completed now or earlier | | Another kiosk's session | Unknown session | A position is still empty | `roast` longer than 500 characters |
-| Leaderboard | A page, the session's guests and `waiting` | | Another kiosk's session | Unknown session | | |
 
 The completion response is the signal that the QR code can be shown and printed. A retry returns the same body:
 

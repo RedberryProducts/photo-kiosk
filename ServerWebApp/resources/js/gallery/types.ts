@@ -18,8 +18,28 @@ export type DamageDetails = {
     bright_side: string;
 };
 
+/** A guest recognized in this visit's photos; the thumbnail is a data: URL of their face. */
+export type Person = {
+    guest_id: number;
+    thumbnail: string;
+};
+
+/** Where the page finds a guest's photos, by face or by selfie. Null on the demo page. */
+export type FindYourselfLinks = {
+    guestsUrl: string;
+    selfieUrl: string;
+};
+
+export type FoundPhoto = {
+    id: number;
+    url: string;
+    captured_at: string;
+};
+
 export type GalleryProps = {
     photos: GalleryPhoto[];
+    people: Person[];
+    findYourself: FindYourselfLinks | null;
     roast: string[];
     report: GalleryReport;
     damage: DamageDetails | null;

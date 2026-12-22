@@ -3,6 +3,7 @@ package actions
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/jpeg"
 	_ "image/png"
@@ -42,16 +43,7 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 	if err != nil {
 		return err
 	}
-	// The upload limit bounds the file, not the picture: a small, highly
-	// compressed file can claim billions of pixels...
-	config, _, err := image.DecodeConfig(bytes.NewReader(contents))
-	if err != nil {
-		return skipPhoto(ctx, &photo, "A photo couldn't be read to look for faces in.", "error", err)
-	}
-	if config.Width*config.Height > maxPixels {
-		return skipPhoto(ctx, &photo, "A photo was too big to look for faces in.", "width", config.Width, "height", config.Height)
-	}
-	img, _, err := image.Decode(bytes.NewReader(contents))
+	img, err := decodeImage(contents)
 	if err != nil {
 		return skipPhoto(ctx, &photo, "A photo couldn't be read to look for faces in.", "error", err)
 	}
@@ -150,6 +142,22 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 
 		return mergeGuests(ctx, guests, touched)
 	})
+}
+
+// decodeImage decodes a photo to look for faces in. The upload limit bounds
+// the file, not the picture: a small, highly compressed file can claim
+// billions of pixels, so the size is checked before the pixels are decoded.
+func decodeImage(contents []byte) (image.Image, error) {
+	config, _, err := image.DecodeConfig(bytes.NewReader(contents))
+	if err != nil {
+		return nil, err
+	}
+	if config.Width*config.Height > maxPixels {
+		return nil, fmt.Errorf("%dx%d is too big to look for faces in", config.Width, config.Height)
+	}
+	img, _, err := image.Decode(bytes.NewReader(contents))
+
+	return img, err
 }
 
 // skipPhoto marks a photo recognized without looking for faces in it: trying

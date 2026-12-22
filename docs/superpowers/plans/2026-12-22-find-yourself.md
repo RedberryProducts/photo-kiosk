@@ -23,7 +23,7 @@
 ## Review Focus
 
 - A share token that is expired or unknown → every new route answers 404, like the gallery.
-- A guest id from another event → 404, never that event's photos.
+- A guest id from another event → an empty list, never that event's photos.
 - A selfie with no face, or an unreadable / huge image → `no_face` / `failed`, file deleted.
 - A search id of another event's session → 404.
 - A guest merged away after the page loaded → their photos list is empty (200), not an error.
@@ -51,7 +51,7 @@
 **Interfaces:**
 - Produces: `actions.SessionPeople(ctx, sessionID uuid.UUID) ([]Person, error)`; `type Person struct { GuestID int64 json:"guest_id"; Thumbnail string json:"thumbnail" }` (data URL); `actions.GuestPhotos(ctx, eventID, guestID int64) ([]models.Photo, error)`; `actions.FoundPhotos(r, photos, lifetime) ([]FoundPhoto, error)` with `FoundPhoto{ID, URL, CapturedAt}`.
 
-- [ ] Tests: `TestASessionGalleryListsThePeopleInItsPhotos` (JSON `people` has the guest), `TestTappingAPersonListsTheirPhotosInTheEvent` (2 sessions with the same face → 3+ photos, newest first), `TestAGuestOfAnotherEventIsNotFound` (404), `TestPeoplePhotosNeedALiveLink` (unknown token → 404). Fail.
+- [ ] Tests: `TestASessionGalleryListsThePeopleInItsPhotos` (JSON `people` has the guest), `TestTappingAPersonListsTheirPhotosInTheEvent` (2 sessions with the same face → 3+ photos, newest first), `TestAGuestOfAnotherEventShowsNoPhotos` (empty), `TestPeoplePhotosNeedALiveLink` (unknown token → 404). Fail.
 - [ ] Implement; route `GET /s/{share_token}/guests/{guest}/photos` (`Where("guest", routing.Number)`), name `session-gallery.guest-photos`. Page props `people`, `findYourself`; demo: `[]`, `nil`.
 - [ ] Tests pass. Commit: `feat: list the people in a session and their photos`
 

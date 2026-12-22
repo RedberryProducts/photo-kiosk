@@ -82,3 +82,9 @@ func SharedPhotoSession(ctx context.Context, shareToken string) (models.PhotoSes
 		WhereEq("status", models.PhotoSessionCompleted).
 		Where("gallery_expires_at", ">", date.Now(ctx).UTC()).First(ctx)
 }
+
+// SharedLinkLifetime is how long a photo link handed out under a session's gallery link may live: 15 minutes at
+// most, and never past the gallery link itself.
+func SharedLinkLifetime(ctx context.Context, session models.PhotoSession) time.Duration {
+	return min(15*time.Minute, session.GalleryExpiresAt.Sub(date.Now(ctx).UTC()))
+}

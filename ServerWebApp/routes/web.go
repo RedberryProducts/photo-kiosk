@@ -5,6 +5,7 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -15,9 +16,11 @@ import (
 	"app/handlers/adminusers"
 	"app/handlers/events"
 	"app/handlers/gallery/demo"
+	"app/handlers/guestphotos"
 	"app/handlers/kioskassignments"
 	"app/handlers/kioskreboots"
 	"app/handlers/kiosks"
+	"app/handlers/selfiesearches"
 	"app/handlers/sessiongallery"
 	"app/handlers/sessionphotos"
 	"app/handlers/welcome"
@@ -61,6 +64,19 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/s/{share_token}/photos/{position}", sessionphotos.Show).
 		Name("session-gallery.photo").
 		Where("position", routing.Number)
+
+	route.Get("/s/{share_token}/guests/{guest}/photos", guestphotos.Index).
+		Name("session-gallery.guest-photos").
+		Where("guest", routing.Number)
+
+	route.Post("/s/{share_token}/selfie-searches", selfiesearches.Store).
+		Name("session-gallery.selfie-searches.store").
+		Limits(web.Limits{Files: 1, Uploads: 11 << 20}).
+		Middleware(middleware.ThrottlePerMinute(10).WithBucket("selfie-searches"))
+	// The page asks every 1.5 s while the queue searches.
+	route.Get("/s/{share_token}/selfie-searches/{search}", selfiesearches.Show).
+		Name("session-gallery.selfie-searches.show").
+		Where("search", routing.UUID)
 
 	route.Get("/photos/demo", demo.Show).Name("gallery.demo")
 

@@ -596,6 +596,78 @@
     white-space: nowrap;
 }
 
+.wb-find {
+    max-width: 1040px;
+    margin: 0 auto 56px;
+    padding-top: 28px;
+    border-top: 1px dashed #665f36;
+}
+
+.wb-find h2 {
+    margin: 0 0 6px;
+    font:
+        400 32px/1 Soulcraft,
+        sans-serif;
+    color: var(--paper);
+    text-transform: uppercase;
+}
+
+.wb-find > p {
+    margin: 0 0 12px;
+    color: var(--soft);
+}
+
+.wb-people {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 22px;
+}
+
+.wb-people button {
+    width: 72px;
+    height: 72px;
+    overflow: hidden;
+    border: 2px solid var(--line);
+    border-radius: 50%;
+}
+
+.wb-people button[aria-pressed='true'] {
+    border-color: var(--paper);
+}
+
+.wb-people img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.wb-selfie {
+    width: 100%;
+    max-width: 360px;
+    margin-top: 10px;
+}
+
+.wb-found {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.wb-found a {
+    display: block;
+    aspect-ratio: 3 / 2;
+}
+
+.wb-found img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
 @media (max-width: 960px) {
     .wb-detail {
         gap: 25px;
@@ -603,6 +675,11 @@
 }
 
 @media (max-width: 740px) {
+    .wb-find {
+        max-width: 530px;
+        margin-bottom: 22px;
+    }
+
     .wb-header {
         height: 64px;
     }
