@@ -140,6 +140,13 @@ func TestAGuestOfAnotherEventHasNoVisitsHere(t *testing.T) {
 
 	client.GetJSON(fmt.Sprintf("%s/guests/%d/visits", gallery, guest.ID)).AssertNotFound()
 	client.GetJSON(gallery + "/guests/999999/visits").AssertNotFound()
+
+	// A list of their visits is the whole gallery.
+	for _, guestID := range []int64{guest.ID, 999999} {
+		client.Get(fmt.Sprintf("%s?guest=%d", gallery, guestID)).AssertOK().
+			AssertProp("search", nil).
+			AssertProp("query.guest", nil)
+	}
 }
 
 func TestAdminsTurnFaceSearchOnAndOff(t *testing.T) {

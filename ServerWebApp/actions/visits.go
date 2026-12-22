@@ -38,7 +38,7 @@ type VisitFilter struct {
 	Until time.Time
 	// Hour is a local hour, 0 to 23.
 	Hour *int
-	// Words are words from the roast, each of which must appear in it.
+	// Words are words from the roast. A visit needs at least half of them, and the more it has the higher it goes.
 	Words []string
 	// GuestID keeps the visits the guest was recognized in, in either photo.
 	GuestID *int64
@@ -95,18 +95,30 @@ func (v Visit) LocalTime() time.Time {
 func visitRows(ctx context.Context, f VisitFilter) (string, []any) {
 	sql := `
 		from photo_sessions s
-		join photos a on a.photo_session_id = s.id and a.position = 1
+		join photos a on a.photo_session_id = s.id and a.position = 1%s
 		where s.event_id = ? and s.status = ? and s.report_number is not null
 			and s.gallery_expires_at > ? and s.completed_at < ?`
 	// Until is a whole second: the list holds everything completed within it.
-	args := []any{f.EventID, models.PhotoSessionCompleted, date.Now(ctx).UTC(), f.Until.Truncate(time.Second).Add(time.Second).UTC()}
+	matched := ""
+	var args []any
+	if len(f.Words) > 0 {
+		var score []string
+		for _, word := range f.Words {
+			score = append(score, `(case when s.roast ilike ? then 1 else 0 end)`)
+			args = append(args, "%"+escapeLike(word)+"%")
+		}
+		matched = `
+		cross join lateral (select ` + strings.Join(score, " + ") + ` as score) w`
+	}
+	sql = fmt.Sprintf(sql, matched)
+	args = append(args, f.EventID, models.PhotoSessionCompleted, date.Now(ctx).UTC(), f.Until.Truncate(time.Second).Add(time.Second).UTC())
 	if f.Hour != nil {
 		sql += ` and extract(hour from (a.captured_at at time zone 'UTC') at time zone ?) = ?`
 		args = append(args, GalleryTimezone, *f.Hour)
 	}
-	for _, word := range f.Words {
-		sql += ` and s.roast ilike ?`
-		args = append(args, "%"+escapeLike(word)+"%")
+	if len(f.Words) > 0 {
+		sql += ` and w.score * 2 >= ?`
+		args = append(args, len(f.Words))
 	}
 	if f.Except != 0 {
 		sql += ` and s.report_number <> ?`
@@ -122,7 +134,14 @@ func visitRows(ctx context.Context, f VisitFilter) (string, []any) {
 	return sql, args
 }
 
-const visitOrder = `a.captured_at desc, s.report_number desc`
+// visitOrder is newest first, after the closest matches when searching words.
+func visitOrder(f VisitFilter) string {
+	if len(f.Words) > 0 {
+		return `w.score desc, a.captured_at desc, s.report_number desc`
+	}
+
+	return `a.captured_at desc, s.report_number desc`
+}
 
 // mark is the guest's face in one photo of a visit, as a FaceMark, or null.
 func mark(position int) string {
@@ -154,7 +173,7 @@ func Visits(ctx context.Context, f VisitFilter, page int) ([]Visit, int, error) 
 				where p.photo_session_id = s.id and p.position = 2 and f.guest_id = ?) as candid_only`
 		markArgs = []any{*f.GuestID, *f.GuestID, *f.GuestID}
 	}
-	visits, err := db.Select[Visit](ctx, `select `+columns+rows+` order by `+visitOrder+` limit ? offset ?`,
+	visits, err := db.Select[Visit](ctx, `select `+columns+rows+` order by `+visitOrder(f)+` limit ? offset ?`,
 		append(append(markArgs, args...), VisitsPerPage, (max(page, 1)-1)*VisitsPerPage)...)
 	if visits == nil {
 		visits = []Visit{}
@@ -194,7 +213,7 @@ func VisitNeighbors(ctx context.Context, f VisitFilter, sessionID uuid.UUID) (Ne
 
 	return db.SelectOne[Neighbors](ctx, `
 		with list as (
-			select s.id, s.report_number, row_number() over (order by `+visitOrder+`) as n
+			select s.id, s.report_number, row_number() over (order by `+visitOrder(f)+`) as n
 			`+rows+`
 		), here as (select n from list where id = ?)
 		select coalesce((select n from here), 0) as place,

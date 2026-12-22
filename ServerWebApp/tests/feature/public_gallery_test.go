@@ -169,6 +169,33 @@ func TestFindingWordsListsTheMatchingVisits(t *testing.T) {
 		AssertProp("search.q", "COAT")
 }
 
+func TestFindingWordsRanksTheClosestVisitsFirst(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	tests.FakeFaces(client)
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 0), "A coat on Monday.")
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 10), "Just a coat.")
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 20), "Nothing here.")
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 30), "Monday again.")
+	event, _ := galleryOf(t, client)
+	list := fmt.Sprintf("/gallery/%s?q=%s&until=%d", event.Slug, url.QueryEscape("coat monday"), client.Now().Unix())
+
+	// Visit 1 has both words; then the newest with one of them.
+	client.Get(list).AssertOK().
+		AssertProp("total", 3).
+		AssertProp("visits.0.number", "0001").
+		AssertProp("visits.1.number", "0004").
+		AssertProp("visits.2.number", "0002")
+	client.Get(fmt.Sprintf("/gallery/%s/1?q=%s&until=%d", event.Slug, url.QueryEscape("coat monday"), client.Now().Unix())).
+		AssertOK().
+		AssertProp("previousUrl", nil).
+		AssertProp("nextUrl", fmt.Sprintf("/gallery/%s/4?q=coat+monday&until=%d", event.Slug, client.Now().Unix()))
+
+	// Three words need two of them.
+	client.Get(fmt.Sprintf("/gallery/%s?q=%s", event.Slug, url.QueryEscape("coat monday nothing"))).AssertOK().
+		AssertProp("total", 1).
+		AssertProp("visits.0.number", "0001")
+}
+
 func TestAVisitFollowsItsListAcrossPages(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
 	tests.FakeFaces(client)

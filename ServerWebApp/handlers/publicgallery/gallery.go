@@ -72,6 +72,16 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	list := gallerylist.FromRequest(r).ForEvent(event)
+	portrait := ""
+	if list.Guest != nil {
+		// A guest of another event, or none at all, is no search.
+		if portrait, err = actions.GuestPortrait(r, event.ID, *list.Guest); err != nil {
+			return web.Fail(err)
+		}
+		if portrait == "" {
+			list.Guest = nil
+		}
+	}
 	filter := list.Filter(event.ID)
 
 	visits, total, err := actions.Visits(r, filter, list.Page)
@@ -82,11 +92,6 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	search, err := searchOf(r, event, list)
-	if err != nil {
-		return web.Fail(err)
-	}
-
 	return inertia.Render("PublicGallery", inertia.Props{
 		"event":  eventInfo{Name: event.Name, Slug: event.Slug, Date: event.StartsAt.In(actions.GalleryLocation).Format("02.01.2006")},
 		"query":  query{View: list.View, Hour: list.Hour, Q: list.Q, Guest: list.Guest, Until: list.Until},
@@ -95,25 +100,21 @@ func Index(r *web.Request) *web.Response {
 		"page":   list.Page,
 		"pages":  max(1, (total+actions.VisitsPerPage-1)/actions.VisitsPerPage),
 		"total":  total,
-		"search": search,
+		"search": searchOf(list, portrait),
 		"links":  links(event, list),
 	})
 }
 
 // searchOf describes the search a list shows, if any: the words, or the guest whose visits these are.
-func searchOf(r *web.Request, event models.Event, list gallerylist.List) (any, error) {
+func searchOf(list gallerylist.List, portrait string) any {
 	if list.Guest != nil {
-		portrait, err := actions.GuestPortrait(r, event.ID, *list.Guest)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"kind": "face", "guest": *list.Guest, "portrait": portrait}, nil
+		return map[string]any{"kind": "face", "guest": *list.Guest, "portrait": portrait}
 	}
 	if list.Q != "" {
-		return map[string]any{"kind": "words", "q": list.Q}, nil
+		return map[string]any{"kind": "words", "q": list.Q}
 	}
 
-	return nil, nil
+	return nil
 }
 
 func links(event models.Event, list gallerylist.List) map[string]any {
