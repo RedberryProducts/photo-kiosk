@@ -30,26 +30,26 @@
 ---
 
 ### Task 1: Report numbers
-- [ ] Test: completing sessions numbers them 1, 2 per event; a retry keeps its number; the complete response has `report_number`; the gallery page shows `report.number` `"0001"`.
-- [ ] Migration `report_number` (unique `event_id, report_number`), assign in `CompletePhotoSession` with `pg_advisory_xact_lock(7, event_id)`.
-- [ ] Kiosk: `CompleteSession` returns the number, relay answers `{url, number}`, `deliverSession` returns it, receipt prints it (local counter only without one). Vitest + Go tests.
-- [ ] Commit `feat: number booth visits on the server`
+- [x] Test: completing sessions numbers them 1, 2 per event; a retry keeps its number; the complete response has `report_number`; the gallery page shows `report.number` `"0001"`.
+- [x] Migration `report_number` (unique `event_id, report_number`), assign in `CompletePhotoSession` with `pg_advisory_xact_lock(7, event_id)`.
+- [x] Kiosk: `CompleteSession` returns the number, relay answers `{url, number}`, `deliverSession` returns it, receipt prints it (local counter only without one). Vitest + Go tests.
+- [x] Commit `feat: number booth visits on the server`
 
 ### Task 2: Public gallery, find, visit navigation
-- [ ] Tests: page props (cards, hours, pages, until); hour filter; `until` pins the list; number find redirects; bad number warns; words list; visit permalink; Previous / Next across a page boundary; JSON kept.
-- [ ] `actions.Visits`, handlers `publicgallery` (Index, Show, Find), page `PublicGallery.tsx`, Gallery header/back/nav props.
-- [ ] Commit `feat: browse the party gallery and find a visit by number`
+- [x] Tests: page props (cards, hours, pages, until); hour filter; `until` pins the list; number find redirects; bad number warns; words list; visit permalink; Previous / Next across a page boundary; JSON kept.
+- [x] `actions.Visits`, handlers `publicgallery` (Index, Show, Find), page `PublicGallery.tsx`, Gallery header/back/nav props.
+- [x] Commit `feat: browse the party gallery and find a visit by number`
 
 ### Task 3: Faces on visits
-- [ ] Tests: photo size stored; people ordered posed left→right then candid-only; solo flag; guest visits endpoint (exclude, limit 3, total); list `guest=` with relative boxes and `candid_only`; `face_search` off → no people, 404.
-- [ ] Migration `photos.width/height`, `events.face_search`; admin checkbox; `WhichOneAreYou.tsx`, card marks.
-- [ ] Commit `feat: pick your face to see more from your night`
+- [x] Tests: photo size stored; people ordered posed left→right then candid-only; solo flag; guest visits endpoint (exclude, limit 3, total); list `guest=` with relative boxes and `candid_only`; `face_search` off → no people, 404.
+- [x] Migration `photos.width/height`, `events.face_search`; admin checkbox; `WhichOneAreYou.tsx`, card marks.
+- [x] Commit `feat: pick your face to see more from your night`
 
 ### Task 4: Selfie
-- [ ] Tests: event-scoped routes; `many_faces`; disabled event 404; found → guest id.
-- [ ] Dialog flow components; navigate to `?guest=&view=coverup&found=selfie`.
-- [ ] Remove the `/s/{token}` find-yourself routes and component.
-- [ ] Commit `feat: find your visits with a selfie`
+- [x] Tests: event-scoped routes; `many_faces`; disabled event 404; found → guest id.
+- [x] Dialog flow components; navigate to `?guest=&view=coverup&found=selfie`.
+- [x] Remove the `/s/{token}` find-yourself routes and component.
+- [x] Commit `feat: find your visits with a selfie`
 
 ### Task 5: Docs and checks
-- [ ] README, AGENTS, CLAUDE.md (kiosk receipt number); both apps full checks; browser run at 390 / 320 / 1440.
+- [x] README, AGENTS, CLAUDE.md (kiosk receipt number); both apps full checks; browser run at 390 / 320 / 1440.

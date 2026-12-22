@@ -1,5 +1,7 @@
 # Find yourself in the event's photos
 
+> **Superseded** by `docs/superpowers/specs/2026-12-22-public-gallery-design.md` and its plan: the routes below moved to the public gallery and the `/s/{share_token}` find-yourself routes were removed.
+
 ## Why
 
 The team chose this instead of the leaderboard (PR #53). A guest who opened their photos (QR, number or roast)

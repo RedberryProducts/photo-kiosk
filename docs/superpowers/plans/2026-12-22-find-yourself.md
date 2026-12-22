@@ -1,5 +1,7 @@
 # Find Yourself Implementation Plan
 
+> **Superseded** by `docs/superpowers/specs/2026-12-22-public-gallery-design.md` and its plan: the routes below moved to the public gallery and the `/s/{share_token}` find-yourself routes were removed.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace the leaderboard with "find yourself": tap a face or upload a selfie on a session gallery to see that guest's photos.
