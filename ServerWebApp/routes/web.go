@@ -67,7 +67,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Post("/gallery/{event:slug}/selfie-searches", selfiesearches.Store).
 		Name("gallery.selfie-searches.store").
 		Limits(web.Limits{Files: 1, Uploads: 11 << 20}).
-		Middleware(middleware.ThrottlePerMinute(10).WithBucket("selfie-searches"))
+		Middleware(middleware.ThrottlePerMinute(30).WithBucket("selfie-searches"))
 	// The page asks every 1.5 s while the queue searches.
 	route.Get("/gallery/{event:slug}/selfie-searches/{search}", selfiesearches.Show).
 		Name("gallery.selfie-searches.show").

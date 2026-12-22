@@ -36,7 +36,8 @@ func Show(r *web.Request) *web.Response {
 		if err != nil {
 			return web.Fail(err)
 		}
-		return web.DiskFile(storage.From(r), card)
+		// A card never changes, and the gallery shows the same 24 of them on every visit.
+		return web.DiskFile(storage.From(r), card).WithHeader("Cache-Control", "private, max-age=86400")
 	}
 
 	return web.DiskFile(storage.From(r), photo.StoragePath)

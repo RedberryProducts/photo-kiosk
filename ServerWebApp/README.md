@@ -44,7 +44,7 @@ Every stored photo, both photos of a session and standalone ones, queues `Recogn
 
 Guests use this to find themselves, once an admin turns on face search for the event. A visit (`/s/{share_token}` or `/gallery/{slug}/{number}`) lists the guests recognized in its photos in `people`, each with a face thumbnail as a data URL, posed photo first, left to right; picking one shows that guest's other visits (see "Public gallery"). The selfie search lives on the event's gallery:
 
-- `POST /gallery/{slug}/selfie-searches` takes a multipart `selfie` (JPEG or PNG up to 10 MiB, 10 a minute per client; the page sends a JPEG of at most 1600 px) and answers `202` with the search's `id`. The `FindSelfie` job refuses a selfie with a second face at least a quarter the size of the largest, matches the face against the event's guests (`faces.SameGuest`) and deletes the file whether it matched or not; a selfie never joins a guest.
+- `POST /gallery/{slug}/selfie-searches` takes a multipart `selfie` (JPEG or PNG up to 10 MiB, 30 a minute per client; the page sends a JPEG of at most 1600 px) and answers `202` with the search's `id`. The `FindSelfie` job refuses a selfie with a second face at least a quarter the size of the largest, matches the face against the event's guests (`faces.SameGuest`) and deletes the file whether it matched or not; a selfie never joins a guest.
 - `GET /gallery/{slug}/selfie-searches/{id}` answers `status` (`pending`, `found`, `not_found`, `no_face`, `many_faces`, `unreadable` or `failed`) and, when found, the `url` of the guest's visits. Searches live in the cache for an hour; the page asks every 1.5 s.
 - Both are 404 while the event's face search is off.
 

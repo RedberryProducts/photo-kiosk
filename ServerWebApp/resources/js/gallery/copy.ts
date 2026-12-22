@@ -90,7 +90,11 @@ export const GALLERY_COPY = {
         placeholderShort: 'Damage Report # or roast',
         submit: 'Find photos',
         selfie: 'Find me by selfie',
-        failed: 'Search didn’t work. Check your signal and try again.',
+        searching: 'Searching…',
+        interrupted: 'Search interrupted',
+        interruptedHint: 'Check your connection. Your search is still here.',
+        tryAgain: 'Try again',
+        back: 'Back to search',
         busy: 'Too many searches. Try again in a minute.',
     },
     selfie: {

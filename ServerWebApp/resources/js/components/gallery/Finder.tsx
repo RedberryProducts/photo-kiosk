@@ -13,7 +13,8 @@ export type FinderStart = 'search' | 'selfie';
 type Source = 'camera' | 'file';
 
 type Step =
-    | { kind: 'search' }
+    | { kind: 'search'; retry?: boolean }
+    | { kind: 'interrupted' }
     | { kind: 'selfie' }
     | { kind: 'preview'; photo: Blob; source: Source }
     | { kind: 'searching'; photo: Blob; source: Source }
@@ -37,16 +38,20 @@ const COPY = GALLERY_COPY.selfie;
  */
 export function Finder({ start, findUrl, selfieUrl, initial, onClose }: Props) {
     const [step, setStep] = useState<Step>({ kind: 'search' });
+    // What the guest typed outlives a failed search and a detour to the selfie.
+    const [typed, setTyped] = useState(initial);
     const camera = useRef<HTMLInputElement>(null);
     const device = useRef<HTMLInputElement>(null);
     const search = useRef<AbortController | null>(null);
 
     useEffect(() => {
         if (start) {
+            setTyped(initial);
             setStep({ kind: start === 'selfie' && selfieUrl ? 'selfie' : 'search' });
         } else {
             search.current?.abort();
         }
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- the typed text resets only when the finder opens
     }, [start, selfieUrl]);
 
     async function picked(file: File | undefined, source: Source) {
@@ -88,6 +93,7 @@ export function Finder({ start, findUrl, selfieUrl, initial, onClose }: Props) {
 
     const title = {
         search: GALLERY_COPY.list.findPhotos,
+        interrupted: GALLERY_COPY.finder.interrupted,
         selfie: COPY.title,
         preview: COPY.confirm,
         searching: COPY.searching,
@@ -99,10 +105,28 @@ export function Finder({ start, findUrl, selfieUrl, initial, onClose }: Props) {
             {start !== null && step.kind === 'search' && (
                 <FindForm
                     findUrl={findUrl}
-                    initial={initial}
+                    value={typed}
+                    retry={step.retry ?? false}
+                    onChange={setTyped}
                     onFound={onClose}
+                    onInterrupted={() => setStep({ kind: 'interrupted' })}
                     onSelfie={selfieUrl ? () => setStep({ kind: 'selfie' }) : null}
                 />
+            )}
+            {step.kind === 'interrupted' && (
+                <>
+                    <p>{GALLERY_COPY.finder.interruptedHint}</p>
+                    <button
+                        type="button"
+                        className="wb-primary"
+                        onClick={() => setStep({ kind: 'search', retry: true })}
+                    >
+                        {GALLERY_COPY.finder.tryAgain}
+                    </button>
+                    <button type="button" className="wb-text" onClick={() => setStep({ kind: 'search' })}>
+                        {GALLERY_COPY.finder.back}
+                    </button>
+                </>
             )}
             {step.kind === 'selfie' && (
                 <>
@@ -203,40 +227,67 @@ function SelfiePreview({ photo }: { photo: Blob }) {
 
 function FindForm({
     findUrl,
-    initial,
+    value,
+    retry,
+    onChange,
     onFound,
+    onInterrupted,
     onSelfie,
 }: {
     findUrl: string;
-    initial: string;
+    value: string;
+    /** Searches what was typed at once, after "Try again". */
+    retry: boolean;
+    onChange: (value: string) => void;
     onFound: () => void;
+    onInterrupted: () => void;
     onSelfie: (() => void) | null;
 }) {
-    const [value, setValue] = useState(initial);
     const [warning, setWarning] = useState('');
     const [busy, setBusy] = useState(false);
+    const request = useRef<AbortController | null>(null);
     const copy = GALLERY_COPY.finder;
 
-    async function submit(event: FormEvent) {
-        event.preventDefault();
+    async function submit() {
+        request.current?.abort();
+        const controller = new AbortController();
+        request.current = controller;
         setBusy(true);
         setWarning('');
-        try {
-            const result = await find(findUrl, value.trim());
-            if ('url' in result) {
-                onFound();
-                router.visit(result.url);
-            } else {
-                setWarning(result.message);
-            }
-        } finally {
-            setBusy(false);
+        const result = await find(findUrl, value.trim(), controller.signal);
+        if (controller.signal.aborted) {
+            return;
+        }
+        setBusy(false);
+        if ('url' in result) {
+            onFound();
+            router.visit(result.url);
+        } else if ('message' in result) {
+            setWarning(result.message);
+        } else {
+            onInterrupted();
         }
     }
 
+    // Closing the finder cancels a search still on its way.
+    useEffect(() => () => request.current?.abort(), []);
+
+    useEffect(() => {
+        if (retry) {
+            void submit();
+        }
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs once, when the form comes back for a retry
+    }, []);
+
     return (
         <>
-            <form onSubmit={(event) => void submit(event)} aria-busy={busy}>
+            <form
+                onSubmit={(event: FormEvent) => {
+                    event.preventDefault();
+                    void submit();
+                }}
+                aria-busy={busy}
+            >
                 <input
                     // oxlint-disable-next-line jsx-a11y/no-autofocus -- the dialog exists to type into this field
                     autoFocus
@@ -245,7 +296,7 @@ function FindForm({
                     placeholder={window.innerWidth < 465 ? copy.placeholderShort : copy.placeholder}
                     value={value}
                     onChange={(event) => {
-                        setValue(event.target.value);
+                        onChange(event.target.value);
                         setWarning('');
                     }}
                 />
@@ -254,7 +305,7 @@ function FindForm({
                 </div>
                 <button type="submit" className="wb-primary" disabled={busy}>
                     <Icon name="find" />
-                    {copy.submit}
+                    {busy ? copy.searching : copy.submit}
                 </button>
             </form>
             {onSelfie && (
@@ -267,10 +318,14 @@ function FindForm({
     );
 }
 
-async function find(findUrl: string, q: string): Promise<{ url: string } | { message: string }> {
+type FindResult = { url: string } | { message: string } | { interrupted: true };
+
+async function find(findUrl: string, q: string, signal: AbortSignal): Promise<FindResult> {
     try {
-        const response = await fetch(`${findUrl}?${new URLSearchParams({ q })}`, {
+        const separator = findUrl.includes('?') ? '&' : '?';
+        const response = await fetch(`${findUrl}${separator}${new URLSearchParams({ q })}`, {
             headers: { Accept: 'application/json' },
+            signal,
         });
         if (response.status === 429) {
             return { message: GALLERY_COPY.finder.busy };
@@ -283,8 +338,8 @@ async function find(findUrl: string, q: string): Promise<{ url: string } | { mes
             return { message: body.message };
         }
     } catch {
-        // Falls through to the general message.
+        // A lost connection, or a search the guest closed.
     }
 
-    return { message: GALLERY_COPY.finder.failed };
+    return { interrupted: true };
 }

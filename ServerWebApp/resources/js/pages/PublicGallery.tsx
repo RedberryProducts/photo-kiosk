@@ -130,7 +130,8 @@ export default function PublicGallery(props: PublicGalleryProps) {
 
             <Finder
                 start={finding}
-                findUrl={links.find}
+                // A search keeps the shot the guest is looking at.
+                findUrl={view === 'coverup' ? `${links.find}?view=coverup` : links.find}
                 selfieUrl={links.selfie}
                 initial={search?.kind === 'words' ? search.q : ''}
                 onClose={() => setFinding(null)}

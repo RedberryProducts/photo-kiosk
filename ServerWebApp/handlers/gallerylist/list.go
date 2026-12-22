@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.laravel.com/date"
@@ -21,6 +22,21 @@ const (
 	CoverUp   = "coverup"   // the posed, second photo
 )
 
+// maxPage keeps a typed page number from overflowing the offset; no party fills 10,000 pages.
+const maxPage = 10_000
+
+// queryLength is how much of a search the gallery reads.
+const queryLength = 100
+
+// Query is a search as the gallery reads it: trimmed, and cut to queryLength characters.
+func Query(q string) string {
+	q = strings.TrimSpace(q)
+	if runes := []rune(q); len(runes) > queryLength {
+		q = strings.TrimSpace(string(runes[:queryLength]))
+	}
+	return q
+}
+
 // List is a gallery list as its URL describes it.
 type List struct {
 	View  string
@@ -35,7 +51,7 @@ type List struct {
 // FromRequest reads the list from the query string, ignoring values that don't parse.
 func FromRequest(r *web.Request) List {
 	query := r.URL.Query()
-	list := List{View: Breakdown, Q: query.Get("q"), Page: 1}
+	list := List{View: Breakdown, Q: Query(query.Get("q")), Page: 1}
 	if query.Get("view") == CoverUp {
 		list.View = CoverUp
 	}
@@ -50,7 +66,7 @@ func FromRequest(r *web.Request) List {
 	} else {
 		list.Until = date.Now(r).Unix()
 	}
-	if page, err := strconv.Atoi(query.Get("page")); err == nil && page > 1 {
+	if page, err := strconv.Atoi(query.Get("page")); err == nil && page > 1 && page <= maxPage {
 		list.Page = page
 	}
 

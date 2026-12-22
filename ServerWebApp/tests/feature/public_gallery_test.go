@@ -137,14 +137,15 @@ func TestFindingAWrongNumberSaysWhy(t *testing.T) {
 	_, gallery := galleryOf(t, client)
 
 	for typed, message := range map[string]string{
-		"":      "Enter a Damage Report number or a few words from the roast.",
-		"0":     "Check your Damage Report number.",
-		"#":     "Check your Damage Report number.",
-		"12345": "Check your Damage Report number.",
-		"#12a":  "Check your Damage Report number.",
-		"9999":  "No photos found. Check the number or scan your QR.",
-		"a !":   "Try a word from the roast or a Damage Report number.",
-		"zebra": "No matching roasts. Try another word or a Damage Report number.",
+		"":        "Enter a Damage Report number or a few words from the roast.",
+		"0":       "Check your Damage Report number.",
+		"#":       "Check your Damage Report number.",
+		"1234567": "Check your Damage Report number.",
+		"12345":   "No photos found. Check the number or scan your QR.",
+		"#12a":    "Check your Damage Report number.",
+		"9999":    "No photos found. Check the number or scan your QR.",
+		"a !":     "Try a word from the roast or a Damage Report number.",
+		"zebra":   "No matching roasts. Try another word or a Damage Report number.",
 	} {
 		client.GetJSON(gallery+"/find?q="+url.QueryEscape(typed)).AssertUnprocessable().AssertJSONPath("message", message)
 	}
@@ -213,6 +214,34 @@ func TestTheQRLinkShowsTheWholeGalleryAround(t *testing.T) {
 	}
 	if next := page.Prop[string]("nextUrl"); !strings.Contains(next, "/1?") {
 		t.Fatalf("next link %q", next)
+	}
+}
+
+func TestAWildPageOrSearchStillShowsTheGallery(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	tests.FakeFaces(client)
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 0), "a coat")
+	_, gallery := galleryOf(t, client)
+
+	client.Get(gallery+"?page=1000000000000000000").AssertOK().AssertProp("page", 1).AssertProp("total", 1)
+	client.Get(gallery+"?q="+url.QueryEscape(strings.Repeat("coat ", 500))).AssertOK().
+		AssertProp("total", 1).
+		AssertInertiaMatches(func(p *webtest.JSON) {
+			p.Where("query.q", func(q string) bool { return len(q) == 99 })
+		})
+}
+
+func TestFindingWordsKeepsTheShot(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	tests.FakeFaces(client)
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 0), "a coat")
+	_, gallery := galleryOf(t, client)
+
+	found := client.GetJSON(gallery + "/find?q=coat&view=coverup").AssertOK().JSON[struct {
+		URL string `json:"url"`
+	}]()
+	if !strings.Contains(found.URL, "view=coverup") {
+		t.Fatalf("found %q", found.URL)
 	}
 }
 

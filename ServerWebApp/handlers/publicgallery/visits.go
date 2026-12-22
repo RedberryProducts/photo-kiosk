@@ -34,16 +34,15 @@ func Show(r *web.Request) *web.Response {
 	return sessiongallery.Render(r, session, gallerylist.FromRequest(r))
 }
 
-var reportNumber = regexp.MustCompile(`^#?\d{1,4}$`)
+var reportNumber = regexp.MustCompile(`^#?\d{1,6}$`)
 
 // What Find tells a guest whose search found nothing.
 const (
-	findEmpty       = "Enter a Damage Report number or a few words from the roast."
-	findBadNumber   = "Check your Damage Report number."
-	findNoNumber    = "No photos found. Check the number or scan your QR."
-	findNoWords     = "Try a word from the roast or a Damage Report number."
-	findNoRoast     = "No matching roasts. Try another word or a Damage Report number."
-	findQueryLength = 100
+	findEmpty     = "Enter a Damage Report number or a few words from the roast."
+	findBadNumber = "Check your Damage Report number."
+	findNoNumber  = "No photos found. Check the number or scan your QR."
+	findNoWords   = "Try a word from the roast or a Damage Report number."
+	findNoRoast   = "No matching roasts. Try another word or a Damage Report number."
 )
 
 // Find answers the search dialog with where to go: a number opens its visit, words open the matching visits.
@@ -53,10 +52,7 @@ func Find(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	text := strings.TrimSpace(r.URL.Query().Get("q"))
-	if len([]rune(text)) > findQueryLength {
-		text = string([]rune(text)[:findQueryLength])
-	}
+	text := gallerylist.Query(r.URL.Query().Get("q"))
 	list := gallerylist.FromRequest(r).Whole()
 
 	switch {
