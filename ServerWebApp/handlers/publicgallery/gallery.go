@@ -3,6 +3,7 @@
 package publicgallery
 
 import (
+	"slices"
 	"strings"
 
 	"go.laravel.com/inertia"
@@ -91,15 +92,31 @@ func Index(r *web.Request) *web.Response {
 			list.Guest = nil
 		}
 	}
+	if list.Guest == nil && r.URL.Query().Has("guest") {
+		// A guest the gallery doesn't list (any more) opens the whole gallery, at its own address.
+		return web.Redirect(list.GalleryURL(event.Slug))
+	}
 	filter := list.Filter(event.ID)
 
+	hours, err := actions.VisitHours(r, filter)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if list.Hour != nil && !slices.Contains(hours, *list.Hour) {
+		// A saved link to an hour whose visits have since expired opens the whole night.
+		list.Hour = nil
+		list.Page = 1
+		return web.Redirect(list.GalleryURL(event.Slug))
+	}
 	visits, total, err := actions.Visits(r, filter, list.Page)
 	if err != nil {
 		return web.Fail(err)
 	}
-	hours, err := actions.VisitHours(r, filter)
-	if err != nil {
-		return web.Fail(err)
+	pages := max(1, (total+actions.VisitsPerPage-1)/actions.VisitsPerPage)
+	if list.Page > pages {
+		// A saved link to a page that visits expiring have since emptied opens the last page there is.
+		list.Page = pages
+		return web.Redirect(list.GalleryURL(event.Slug))
 	}
 	return inertia.Render("PublicGallery", inertia.Props{
 		"event":  eventInfo{Name: event.Name, Slug: event.Slug, Date: event.StartsAt.In(actions.GalleryLocation).Format("02.01.2006")},
@@ -107,7 +124,7 @@ func Index(r *web.Request) *web.Response {
 		"visits": Cards(list, event.Slug, visits),
 		"hours":  hours,
 		"page":   list.Page,
-		"pages":  max(1, (total+actions.VisitsPerPage-1)/actions.VisitsPerPage),
+		"pages":  pages,
 		"total":  total,
 		"search": searchOf(list, portrait),
 		"links":  links(event, list),

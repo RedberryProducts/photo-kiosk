@@ -126,6 +126,25 @@ func TestTheGalleryPagesThroughVisits(t *testing.T) {
 	client.Get(gallery+"?page=2").AssertOK().AssertInertiaMatches(func(p *webtest.JSON) { p.Count("visits", 1) }).AssertProp("visits.0.number", "0001")
 }
 
+func TestAPagePastTheEndOpensTheLastPage(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	tests.FakeFaces(client)
+	for i := range 13 {
+		visitAt(t, client, assignment.EventID, tbilisi(t, client, 21, i), "r")
+	}
+	_, gallery := galleryOf(t, client)
+	until := client.Now().UnixMilli()
+
+	client.Get(fmt.Sprintf("%s?hour=21&until=%d&page=3", gallery, until)).
+		AssertRedirect(fmt.Sprintf("%s?hour=21&page=2&until=%d", gallery, until)).
+		AssertProp("page", 2).
+		AssertProp("visits.0.number", "0001")
+	client.Get(fmt.Sprintf("%s?q=nothing&until=%d&page=2", gallery, until)).
+		AssertRedirect(fmt.Sprintf("%s?q=nothing&until=%d", gallery, until)).
+		AssertProp("page", 1).
+		AssertProp("total", 0)
+}
+
 func TestFindingANumberOpensItsVisit(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
 	tests.FakeFaces(client)
@@ -302,6 +321,25 @@ func TestAWildPageOrSearchStillShowsTheGallery(t *testing.T) {
 	_, gallery := galleryOf(t, client)
 
 	client.Get(gallery+"?page=1000000000000000000").AssertOK().AssertProp("page", 1).AssertProp("total", 1)
+	until := client.Now().UnixMilli()
+	// An hour or guest the gallery no longer lists opens the whole gallery, at its own address.
+	client.Get(fmt.Sprintf("%s?hour=3&until=%d&page=2", gallery, until)).
+		AssertRedirect(fmt.Sprintf("%s?until=%d", gallery, until)).
+		AssertProp("query.hour", nil).
+		AssertProp("total", 1)
+	client.Get(fmt.Sprintf("%s?guest=999999&until=%d", gallery, until)).
+		AssertRedirect(fmt.Sprintf("%s?until=%d", gallery, until)).
+		AssertProp("search", nil)
+	client.Get(fmt.Sprintf("%s?hour=22&until=%d", gallery, until)).AssertOK().AssertProp("query.hour", 22)
+
+	for _, until := range []string{"9000000000000000000", "99999999999999"} {
+		client.Get(gallery+"?until="+until).AssertOK().
+			AssertProp("total", 1).
+			AssertInertiaMatches(func(p *webtest.JSON) {
+				p.Where("query.until", func(u float64) bool { return int64(u) <= client.Now().UnixMilli() })
+			})
+		client.Get(gallery + "/1?until=" + until).AssertOK()
+	}
 	client.Get(gallery+"?q="+url.QueryEscape(strings.Repeat("coat ", 500))).AssertOK().
 		AssertProp("total", 1).
 		AssertInertiaMatches(func(p *webtest.JSON) {

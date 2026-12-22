@@ -87,7 +87,7 @@ export const GALLERY_COPY = {
     faces: {
         title: 'Which one are you?',
         intro: 'Choose your face to find more photos from tonight.',
-        person: (index: number) => `Person ${index + 1} from the left`,
+        person: (index: number, count: number) => `Person ${index + 1} of ${count}`,
         more: 'More from your night',
         others: (count: number) => `${count} other ${count === 1 ? 'visit' : 'visits'} · ${count * 2} photos`,
         loading: 'Looking for other visits…',

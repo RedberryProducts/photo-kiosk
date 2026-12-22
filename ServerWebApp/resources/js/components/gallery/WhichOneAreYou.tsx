@@ -57,7 +57,7 @@ export function WhichOneAreYou({
                                 key={person.guest_id}
                                 type="button"
                                 className="wb-person"
-                                aria-label={COPY.person(index)}
+                                aria-label={COPY.person(index, people.length)}
                                 aria-pressed={chosen?.guest_id === person.guest_id}
                                 onClick={() => setChosen(person)}
                             >

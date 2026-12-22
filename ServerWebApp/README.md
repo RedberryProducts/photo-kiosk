@@ -113,11 +113,12 @@ The completion response is the signal that the QR code can be shown and printed.
   "session_id": "c651e092-b01a-4436-a3a1-2b96a86ad1c8",
   "status": "completed",
   "event_gallery_url": "https://example.com/gallery/company-party",
-  "session_gallery_url": "https://example.com/s/7DPMN4QVT8XK2RFZNC6HJA"
+  "session_gallery_url": "https://example.com/s/7DPMN4QVT8XK2RFZNC6HJA",
+  "report_number": 7
 }
 ```
 
-Both URLs start with `APP_URL`, not the host the kiosk called. Generate the QR codes from `session_gallery_url`.
+Both URLs start with `APP_URL`, not the host the kiosk called. Generate the QR codes from `session_gallery_url`. `report_number` is the visit's number in its event, which the receipt prints as `#0007`.
 
 ## Public event gallery
 
@@ -129,7 +130,7 @@ Each page contains up to 20 photos, newest capture first. Higher IDs come first 
 
 `GET /gallery/{slug}` with `Accept: application/json` returns the same gallery by the event's slug; a browser gets the public gallery page instead (see "Public gallery"). Each event gets a unique ASCII slug from its name when it is created (`company-party`, then `company-party-2`; a name without Latin, Greek or Cyrillic letters becomes `event`). Renaming the event keeps the slug.
 
-`GET /s/{share_token}` returns one completed photo session: `session_id`, `event_name`, `event_gallery_url`, `roast` (the booth caption, or `null`) and `photos` in position order. Each photo contains `id`, `position`, `captured_at` and a temporary `url` valid for 15 minutes, or until the link expires if that comes first. The link works for 30 days after completion. Unknown, unfinished and expired links return 404.
+`GET /s/{share_token}` returns one completed photo session: `session_id`, `report_number`, `event_name`, `event_gallery_url`, `roast` (the booth caption, or `null`), `photos` in position order and `people` (each recognized guest's `guest_id` and face `thumbnail`, empty while the event's face search is off). Each photo contains `id`, `position`, `captured_at` and a temporary `url` valid for 15 minutes, or until the link expires if that comes first. The link works for 30 days after completion. Unknown, unfinished and expired links return 404.
 
 ## About Laravel
 
@@ -166,7 +167,7 @@ Laravel for Go is open-sourced software licensed under the [MIT license](https:/
 
 ## Public gallery
 
-`/gallery/{slug}` is the party's gallery: every completed visit as a card, 12 to a page, newest first, in Tbilisi time. The shot (`view=coverup`), hour (`hour=0`–`23`), search (`q`), page and `until` (the Unix second the list was opened, so new visits don't push pages along) all live in the query string. The server numbers each completed visit per event (`report_number`, shown as `#0001`); the kiosk prints that number on the receipt.
+`/gallery/{slug}` is the party's gallery: every completed visit as a card, 12 to a page, newest first, in Tbilisi time. The shot (`view=coverup`), hour (`hour=0`–`23`), search (`q`), page and `until` (when the list was opened, in Unix milliseconds, so new visits don't push pages along; one in the future counts as now) all live in the query string. The server numbers each completed visit per event (`report_number`, shown as `#0001`); the kiosk prints that number on the receipt.
 
 - `GET /gallery/{slug}/find?q=` answers `{"url"}` for a report number (`7`, `0007`, `#7`) or words from the roast, or `422` with the message to show.
 - `GET /gallery/{slug}/{number}` opens a visit. With the list's query it keeps "Back to results" and Previous/Next across pages.

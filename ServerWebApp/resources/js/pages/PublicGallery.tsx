@@ -154,11 +154,14 @@ export default function PublicGallery(props: PublicGalleryProps) {
                 </div>
 
                 {visits.length > 0 ? (
-                    <div className={`wb-grid${search?.kind === 'face' ? ' wb-matches' : ''}`} aria-label={COPY.photos}>
+                    <section
+                        className={`wb-grid${search?.kind === 'face' ? ' wb-matches' : ''}`}
+                        aria-label={COPY.photos}
+                    >
                         {visits.map((card) => (
                             <VisitCardLink key={card.number} card={card} view={view} face={search?.kind === 'face'} />
                         ))}
-                    </div>
+                    </section>
                 ) : (
                     <div className="wb-empty">
                         <h2>{waiting ? COPY.emptyNightTitle : COPY.emptyTitle}</h2>
@@ -186,6 +189,8 @@ export default function PublicGallery(props: PublicGalleryProps) {
                 findUrl={view === 'coverup' ? `${links.find}?view=coverup` : links.find}
                 selfieUrl={links.selfie}
                 initial={search?.kind === 'words' ? search.q : ''}
+                // With the server's cutoff, so going back to it later shows the same cards.
+                listUrl={listUrl(links.base, { ...query, view, page })}
                 onClose={() => setFinding(null)}
             />
         </div>

@@ -61,10 +61,10 @@ func FromRequest(r *web.Request) List {
 	if guest, err := strconv.ParseInt(query.Get("guest"), 10, 64); err == nil && guest > 0 {
 		list.Guest = &guest
 	}
-	if until, err := strconv.ParseInt(query.Get("until"), 10, 64); err == nil && until > 0 {
+	// The server sets until when a list opens, so one in the future is no list's and the list starts now.
+	list.Until = date.Now(r).UnixMilli()
+	if until, err := strconv.ParseInt(query.Get("until"), 10, 64); err == nil && until > 0 && until < list.Until {
 		list.Until = until
-	} else {
-		list.Until = date.Now(r).UnixMilli()
 	}
 	if page, err := strconv.Atoi(query.Get("page")); err == nil && page > 1 && page <= maxPage {
 		list.Page = page
