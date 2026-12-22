@@ -41,21 +41,23 @@ export function GalleryDialogs(props: Props) {
     );
 }
 
-function Modal({
+export function Modal({
     open,
     title,
+    className,
     onClose,
     children,
 }: {
     open: boolean;
     title: string;
+    className?: string;
     onClose: () => void;
     children: ReactNode;
 }) {
     const ref = useModal(open, onClose);
 
     return (
-        <dialog ref={ref} aria-label={title}>
+        <dialog ref={ref} aria-label={title} className={className}>
             <button type="button" className="wb-close" aria-label={GALLERY_COPY.close} onClick={onClose}>
                 <Icon name="close" />
             </button>

@@ -20,6 +20,7 @@ type completedSession struct {
 	Status            string    `json:"status"`
 	EventGalleryURL   string    `json:"event_gallery_url"`
 	SessionGalleryURL string    `json:"session_gallery_url"`
+	ReportNumber      *int      `json:"report_number"`
 }
 
 type CompleteSession struct {
@@ -62,5 +63,6 @@ func Store(r *web.Request) *web.Response {
 		Status:            session.Status,
 		EventGalleryURL:   actions.EventGalleryURL(r, event),
 		SessionGalleryURL: actions.SessionGalleryURL(r, *session.ShareToken),
+		ReportNumber:      session.ReportNumber,
 	})
 }

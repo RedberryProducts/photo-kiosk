@@ -30,7 +30,7 @@ async function render(receipt: Receipt): Promise<Blob> {
     document.body.append(host);
     const root = createRoot(host);
     try {
-        const details = { ...receipt, venue: VENUE, number: nextNumber(), date: new Date() };
+        const details = { ...receipt, venue: VENUE, number: receipt.number ?? nextNumber(), date: new Date() };
         flushSync(() => root.render(createElement(DamageReceipt, { details })));
         const node = host.firstElementChild as HTMLElement;
         await loaded(node);

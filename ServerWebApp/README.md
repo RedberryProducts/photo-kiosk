@@ -127,7 +127,7 @@ The response contains `id`, `name`, `photos` and `next_page_url`. Each photo con
 
 Each page contains up to 20 photos, newest capture first. Higher IDs come first when capture times match. For Load More, follow `next_page_url` as returned and append the results. An empty string marks the last page.
 
-`GET /gallery/{slug}` returns the same gallery by the event's slug. Each event gets a unique ASCII slug from its name when it is created (`company-party`, then `company-party-2`; a name without Latin, Greek or Cyrillic letters becomes `event`). Renaming the event keeps the slug.
+`GET /gallery/{slug}` with `Accept: application/json` returns the same gallery by the event's slug; a browser gets the public gallery page instead (see "Public gallery"). Each event gets a unique ASCII slug from its name when it is created (`company-party`, then `company-party-2`; a name without Latin, Greek or Cyrillic letters becomes `event`). Renaming the event keeps the slug.
 
 `GET /s/{share_token}` returns one completed photo session: `session_id`, `event_name`, `event_gallery_url`, `roast` (the booth caption, or `null`) and `photos` in position order. Each photo contains `id`, `position`, `captured_at` and a temporary `url` valid for 15 minutes, or until the link expires if that comes first. The link works for 30 days after completion. Unknown, unfinished and expired links return 404.
 
@@ -163,3 +163,11 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 Laravel for Go is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+## Public gallery
+
+`/gallery/{slug}` is the party's gallery: every completed visit as a card, 12 to a page, newest first, in Tbilisi time. The shot (`view=coverup`), hour (`hour=0`–`23`), search (`q`), page and `until` (the Unix second the list was opened, so new visits don't push pages along) all live in the query string. The server numbers each completed visit per event (`report_number`, shown as `#0001`); the kiosk prints that number on the receipt.
+
+- `GET /gallery/{slug}/find?q=` answers `{"url"}` for a report number (`7`, `0007`, `#7`) or words from the roast, or `422` with the message to show.
+- `GET /gallery/{slug}/{number}` opens a visit. With the list's query it keeps "Back to results" and Previous/Next across pages.
+- `/s/{token}/photos/{1|2}?size=card` serves a 720 px copy for cards, made once and kept under `cards/`.

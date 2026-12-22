@@ -12,7 +12,7 @@ import type { GalleryProps } from '../gallery/types';
 import { useGallery } from '../gallery/useGallery';
 
 export default function Gallery(props: GalleryProps) {
-    const { roast, report, damage, galleryUrl, previousUrl, nextUrl, people, findYourself } = props;
+    const { roast, report, damage, galleryUrl, fullGalleryUrl, previousUrl, nextUrl, people, findYourself } = props;
     const gallery = useGallery(props);
     const title = reportTitle(report);
     const photoName = GALLERY_COPY.photoNames[gallery.view];
@@ -26,10 +26,13 @@ export default function Gallery(props: GalleryProps) {
             <main className="wb-main">
                 <header className="wb-header">
                     {galleryUrl ? (
-                        <a href={galleryUrl}>
-                            <Icon name="prev" />
-                            {GALLERY_COPY.fullGallery}
-                        </a>
+                        <div className="wb-headlinks">
+                            <a href={galleryUrl}>
+                                <Icon name="prev" />
+                                {fullGalleryUrl ? GALLERY_COPY.backToResults : GALLERY_COPY.fullGallery}
+                            </a>
+                            {fullGalleryUrl && <a href={fullGalleryUrl}>{GALLERY_COPY.fullGallery}</a>}
+                        </div>
                     ) : (
                         <span />
                     )}

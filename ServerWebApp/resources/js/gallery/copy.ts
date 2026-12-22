@@ -41,6 +41,45 @@ export const GALLERY_COPY = {
     next: 'Next',
     photoView: 'Photo view',
     reportNav: 'Damage reports',
+    backToResults: 'Back to results',
+    list: {
+        title: 'Wrecking Ball — party gallery',
+        headline: 'The damage is done.',
+        tag: 'And extensively documented.',
+        findPhotos: 'Find my photos',
+        shots: { breakdown: 'Breakdown', coverup: 'Cover-Up' },
+        shotGroup: 'Photo format',
+        allNight: 'All night',
+        hourLabel: 'Filter by hour in Tbilisi',
+        hour: (hour: number) => `${pad(hour)}:00`,
+        hourRange: (hour: number) => `${pad(hour)}:00 – ${pad(hour)}:59`,
+        photos: 'Gallery photos',
+        open: (number: string, time: string) => `Open photos ${number} at ${time}`,
+        emptyTitle: 'No damage here.',
+        emptyHour: 'No photos for this hour.',
+        emptyNight: 'No photos yet. Come back once the booth gets busy.',
+        allNightButton: 'Show all night',
+        pages: 'Gallery pages',
+        previousPage: 'Previous page',
+        nextPage: 'Next page',
+        page: (page: number) => `Page ${page}`,
+        visits: (count: number) => `${count} booth ${count === 1 ? 'visit' : 'visits'} · ${count * 2} photos`,
+        clearSearch: 'Clear search',
+        endSearch: 'End search',
+        editSearch: 'Edit search',
+        matches: 'Possible matches',
+        anotherSelfie: 'Try another selfie',
+        inBreakdown: 'In Breakdown',
+    },
+    finder: {
+        label: 'Damage Report number or part of the roast',
+        placeholder: 'Damage Report # or a bit of the roast',
+        placeholderShort: 'Damage Report # or roast',
+        submit: 'Find photos',
+        selfie: 'Find me by selfie',
+        failed: 'Search didn’t work. Check your signal and try again.',
+        busy: 'Too many searches. Try again in a minute.',
+    },
     find: {
         title: 'Find yourself',
         intro: 'Tap your face to see every photo of you at this party.',
@@ -71,3 +110,7 @@ export const GALLERY_COPY = {
         toast: ['Whatever broke you is so last year.', 'Here’s to your next big break.'],
     },
 } as const;
+
+function pad(hour: number): string {
+    return String(hour).padStart(2, '0');
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"time"
 	"uuid"
 
@@ -52,6 +53,16 @@ func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string) (mode
 			return session, ErrPhotoSessionIncomplete
 		}
 
+		// Two kiosks of one event may finish at once; each visit still gets its own number.
+		if _, err := db.Exec(ctx, "select pg_advisory_xact_lock(7, ?)", session.EventID); err != nil {
+			return session, err
+		}
+		number, err := db.SelectOne[int](ctx, `
+			select coalesce(max(report_number), 0) + 1 from photo_sessions where event_id = ?`, session.EventID)
+		if err != nil {
+			return session, err
+		}
+
 		now := date.Now(ctx).UTC()
 		expiresAt := now.Add(sessionGalleryLifetime)
 		token := rand.Text()
@@ -59,6 +70,7 @@ func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string) (mode
 		session.CompletedAt = &now
 		session.GalleryExpiresAt = &expiresAt
 		session.ShareToken = &token
+		session.ReportNumber = &number
 		if roast != "" {
 			session.Roast = &roast
 		}
@@ -87,4 +99,14 @@ func SharedPhotoSession(ctx context.Context, shareToken string) (models.PhotoSes
 // most, and never past the gallery link itself.
 func SharedLinkLifetime(ctx context.Context, session models.PhotoSession) time.Duration {
 	return min(15*time.Minute, session.GalleryExpiresAt.Sub(date.Now(ctx).UTC()))
+}
+
+// ReportLabel is a report number as the receipt prints it, without the #: 7 is "0007".
+func ReportLabel(number *int) *string {
+	if number == nil {
+		return nil
+	}
+	label := fmt.Sprintf("%04d", *number)
+
+	return &label
 }

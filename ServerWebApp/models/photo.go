@@ -18,6 +18,9 @@ type Photo struct {
 	SizeBytes      int64      `json:"size_bytes"`
 	CapturedAt     time.Time  `json:"captured_at"`
 	RecognizedAt   *time.Time `json:"recognized_at"`
+	// Width and Height are learned when the photo's faces are looked for.
+	Width  *int `json:"width"`
+	Height *int `json:"height"`
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`

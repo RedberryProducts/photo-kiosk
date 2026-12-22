@@ -78,3 +78,15 @@ func FoundPhotos(ctx context.Context, photos []models.Photo, lifetime time.Durat
 
 	return found, nil
 }
+
+// GuestPortrait is a guest's face as a data: URL, or "" for no guest of the event.
+func GuestPortrait(ctx context.Context, eventID, guestID int64) (string, error) {
+	portraits, err := db.Select[string](ctx, `
+		select 'data:image/jpeg;base64,' || translate(encode(thumbnail, 'base64'), E'\n', '')
+		from guests where id = ? and event_id = ?`, guestID, eventID)
+	if err != nil || len(portraits) == 0 {
+		return "", err
+	}
+
+	return portraits[0], nil
+}

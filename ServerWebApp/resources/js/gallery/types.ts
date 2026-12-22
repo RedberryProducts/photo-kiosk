@@ -44,6 +44,8 @@ export type GalleryProps = {
     report: GalleryReport;
     damage: DamageDetails | null;
     galleryUrl: string | null;
+    /** The whole gallery, when the visit was opened from a search. */
+    fullGalleryUrl: string | null;
     previousUrl: string | null;
     nextUrl: string | null;
 };
@@ -51,3 +53,43 @@ export type GalleryProps = {
 export const VIEWS = ['pair', 'before', 'after'] as const;
 
 export type View = (typeof VIEWS)[number];
+
+/** A face's box as fractions of its photo's width and height. */
+export type FaceMark = { x: number; y: number; w: number; h: number };
+
+export type VisitCard = {
+    number: string;
+    time: string;
+    url: string;
+    before: string;
+    after: string;
+    roast: string[];
+    markBefore: FaceMark | null;
+    markAfter: FaceMark | null;
+};
+
+export const SHOTS = ['breakdown', 'coverup'] as const;
+
+export type Shot = (typeof SHOTS)[number];
+
+export type ListQuery = {
+    view: Shot;
+    hour: number | null;
+    q: string;
+    guest: number | null;
+    until: number;
+};
+
+export type ListSearch = { kind: 'words'; q: string } | { kind: 'face'; guest: number; portrait: string };
+
+export type PublicGalleryProps = {
+    event: { name: string; slug: string; date: string };
+    query: ListQuery;
+    visits: VisitCard[];
+    hours: number[];
+    page: number;
+    pages: number;
+    total: number;
+    search: ListSearch | null;
+    links: { base: string; find: string; selfie: string | null; clear: string };
+};

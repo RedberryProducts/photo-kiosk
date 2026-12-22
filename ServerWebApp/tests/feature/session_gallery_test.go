@@ -23,11 +23,11 @@ func TestEventGalleryOpensBySlug(t *testing.T) {
 	event := client.Create(factories.Event)
 	client.Create(factories.Photo.For("event", event))
 
-	bySlug := client.Get("/gallery/"+event.Slug).AssertOK().
+	bySlug := client.GetJSON("/gallery/"+event.Slug).AssertOK().
 		AssertJSONPath("id", event.ID).
 		AssertJSONCount("photos", 1)
 
-	byID := client.Get("/events/" + strconv.FormatInt(event.ID, 10)).AssertOK()
+	byID := client.GetJSON("/events/" + strconv.FormatInt(event.ID, 10)).AssertOK()
 	if bySlug.Body != byID.Body {
 		t.Errorf("expected the same gallery by slug and by ID:\n%s\n%s", bySlug.Body, byID.Body)
 	}
@@ -50,14 +50,14 @@ func TestEventGalleryBySlugPaginates(t *testing.T) {
 		p.CapturedAt = now
 	})
 
-	page := client.Get("/gallery/"+event.Slug).AssertOK().AssertJSONCount("photos", 20).JSON[struct {
+	page := client.GetJSON("/gallery/"+event.Slug).AssertOK().AssertJSONCount("photos", 20).JSON[struct {
 		NextPageURL string `json:"next_page_url"`
 	}]()
 	if page.NextPageURL == "" {
 		t.Fatal("expected next page URL")
 	}
 
-	client.Get(page.NextPageURL).AssertOK().
+	client.GetJSON(page.NextPageURL).AssertOK().
 		AssertJSONCount("photos", 1).
 		AssertJSONPath("photos.0.id", oldest.ID)
 }

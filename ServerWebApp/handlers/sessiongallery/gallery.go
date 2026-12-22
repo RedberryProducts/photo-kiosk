@@ -3,6 +3,7 @@ package sessiongallery
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 	"uuid"
@@ -13,6 +14,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/handlers/gallerylist"
 	"app/models"
 )
 
@@ -25,6 +27,7 @@ type galleryPhoto struct {
 
 type gallery struct {
 	SessionID       uuid.UUID        `json:"session_id"`
+	ReportNumber    *int             `json:"report_number"`
 	EventName       string           `json:"event_name"`
 	EventGalleryURL string           `json:"event_gallery_url"`
 	Roast           *string          `json:"roast"`
@@ -38,6 +41,12 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+
+	return Render(r, session, gallerylist.FromRequest(r))
+}
+
+// Render shows a visit, from its QR link or from a list of the public gallery; Back, Previous and Next follow the list.
+func Render(r *web.Request, session models.PhotoSession, list gallerylist.List) *web.Response {
 	event, err := models.Events().WhereEq("id", session.EventID).First(r)
 	if err != nil {
 		return web.Fail(err)
@@ -55,6 +64,7 @@ func Show(r *web.Request) *web.Response {
 	lifetime := actions.SharedLinkLifetime(r, session)
 	response := gallery{
 		SessionID:       session.ID,
+		ReportNumber:    session.ReportNumber,
 		EventName:       event.Name,
 		EventGalleryURL: actions.EventGalleryURL(r, event),
 		Roast:           session.Roast,
@@ -75,7 +85,47 @@ func Show(r *web.Request) *web.Response {
 		return web.JSON(response)
 	}
 
-	return inertia.Render("Gallery", galleryPageProps(r.PathValue("share_token"), response))
+	navigation, err := navigate(r, event, session, list)
+	if err != nil {
+		return web.Fail(err)
+	}
+	props := galleryPageProps(*session.ShareToken, response)
+	maps.Copy(props, navigation)
+
+	return inertia.Render("Gallery", props)
+}
+
+// navigate places the visit in its list. A visit the list no longer holds, say after its hour or search changed,
+// is placed in the whole gallery instead.
+func navigate(r *web.Request, event models.Event, session models.PhotoSession, list gallerylist.List) (inertia.Props, error) {
+	neighbors, err := actions.VisitNeighbors(r, list.Filter(event.ID), session.ID)
+	if err != nil {
+		return nil, err
+	}
+	if neighbors.Place == 0 && (list.Searching() || list.Hour != nil) {
+		list = list.Whole()
+		if neighbors, err = actions.VisitNeighbors(r, list.Filter(event.ID), session.ID); err != nil {
+			return nil, err
+		}
+	}
+
+	link := func(number *int) any {
+		if number == nil {
+			return nil
+		}
+		return list.VisitURL(event.Slug, *number)
+	}
+	props := inertia.Props{
+		"galleryUrl":     list.OnPageOf(neighbors.Place).GalleryURL(event.Slug),
+		"fullGalleryUrl": nil,
+		"previousUrl":    link(neighbors.Previous),
+		"nextUrl":        link(neighbors.Next),
+	}
+	if list.Searching() {
+		props["fullGalleryUrl"] = list.Whole().GalleryURL(event.Slug)
+	}
+
+	return props, nil
 }
 
 type sharedPhoto struct {
@@ -100,7 +150,7 @@ func galleryPageProps(shareToken string, session gallery) inertia.Props {
 		})
 	}
 
-	report := sharedReport{Venue: session.EventName}
+	report := sharedReport{Venue: session.EventName, Number: actions.ReportLabel(session.ReportNumber)}
 	if len(session.Photos) > 0 {
 		report.CapturedAt = &session.Photos[0].CapturedAt
 	}
@@ -114,12 +164,9 @@ func galleryPageProps(shareToken string, session gallery) inertia.Props {
 			"guestsUrl": gallery + "/guests",
 			"selfieUrl": gallery + "/selfie-searches",
 		},
-		"roast":       roastLines(session.Roast),
-		"report":      report,
-		"damage":      nil,
-		"galleryUrl":  nil,
-		"previousUrl": nil,
-		"nextUrl":     nil,
+		"roast":  roastLines(session.Roast),
+		"report": report,
+		"damage": nil,
 	}
 }
 

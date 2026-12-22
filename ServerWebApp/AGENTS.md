@@ -47,6 +47,12 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - Build gallery links from `APP_URL` (`actions.EventGalleryURL`, `actions.SessionGalleryURL`), never from the request host.
 - Run `go test -count=1 ./tests/feature -run 'PhotoSession|SessionGallery|SessionPhoto|Complet'` after session changes.
 
+## Public gallery
+
+- `/gallery/{slug}` renders the `PublicGallery` page; JSON clients still get the event gallery. List state lives in the URL (`handlers/gallerylist`), and its query names must match `listUrl` in `resources/js/pages/PublicGallery.tsx`.
+- Visits are numbered in `CompletePhotoSession` under `pg_advisory_xact_lock(7, event_id)`; a retried completion keeps its number.
+- Run `go test -count=1 ./tests/feature -run 'Gallery|Visit|Find|Number'` after changes here.
+
 ## Finding yourself
 
 - Every photo is recognized. A session gallery lists its `people`; the guest-photos and selfie-search routes hang off `/s/{share_token}` and answer 404 once the link expires.

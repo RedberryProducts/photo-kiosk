@@ -1,0 +1,641 @@
+/* The public gallery list, from the Gallery 07 handoff. Shares tokens and dialogs with gallery.css. */
+
+.wb-list-header .wb-brand {
+    width: 119px;
+}
+
+.wb-list-header button {
+    color: var(--paper);
+}
+
+.wb-list-header button:hover,
+.wb-text:hover {
+    color: #fff;
+}
+
+.wb-venue,
+.wb-small,
+.wb-time {
+    font: 700 12px/1.35 'WB Sora';
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--soft);
+    white-space: pre;
+}
+
+.wb-venue {
+    margin-left: auto;
+    margin-right: 24px;
+}
+
+.wb-hero {
+    height: clamp(215px, 21vw, 286px);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    isolation: isolate;
+    overflow: hidden;
+}
+
+.wb-hero h1 {
+    margin: 0;
+    width: 69%;
+    transform: rotate(-1.5deg);
+    padding: 0 0 0 1%;
+}
+
+.wb-hero h1 img {
+    width: 100%;
+}
+
+.wb-hero .wb-stack {
+    display: none;
+}
+
+.wb-tag {
+    display: inline-block;
+    color: #000;
+    background: var(--paper);
+    font: 700 clamp(18px, 2vw, 28px) / 1.25 'WB Sora';
+    letter-spacing: -0.04em;
+    transform: rotate(-1deg);
+    margin: 1.5% 0 0 1%;
+    padding: 0.12em 0.38em 0.18em;
+}
+
+.wb-ball {
+    position: absolute;
+    height: 128%;
+    top: -37%;
+    right: 7%;
+    transform: rotate(19deg);
+    transform-origin: 50% 58%;
+    z-index: -1;
+}
+
+.wb-chip {
+    position: absolute;
+    width: 4%;
+    z-index: -2;
+    right: 1%;
+    top: 45%;
+    transform: rotate(22deg);
+}
+
+.wb-c2 {
+    right: 24%;
+    top: 77%;
+    width: 3%;
+    transform: rotate(-32deg);
+}
+
+.wb-c3 {
+    right: 3%;
+    top: 16%;
+    width: 2.8%;
+}
+
+.wb-c4 {
+    right: 6%;
+    top: 84%;
+    width: 2.4%;
+}
+
+.wb-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0 18px;
+}
+
+.wb-bar .wb-tabs {
+    order: 0;
+    width: auto;
+    margin: 0;
+}
+
+.wb-filter span {
+    white-space: nowrap;
+}
+
+.wb-bar .wb-tabs button {
+    padding: 0 20px;
+}
+
+.wb-filter {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--paper);
+    font-weight: 700;
+    position: relative;
+    min-height: 44px;
+}
+
+.wb-filter select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+    font: inherit;
+}
+
+.wb-filter:focus-within {
+    outline: 2px solid var(--paper);
+}
+
+.wb-filter option {
+    background: #000;
+}
+
+.wb-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 25px 18px;
+}
+
+.wb .wb-card {
+    display: block;
+    min-width: 0;
+    font-weight: 500;
+}
+
+.wb-pic {
+    position: relative;
+    aspect-ratio: 3 / 2;
+    background: #161612;
+}
+
+.wb-crop {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+.wb-crop img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    transition: transform 0.2s;
+}
+
+.wb-card:hover .wb-crop img {
+    transform: scale(1.025);
+}
+
+.wb-matches .wb-pic {
+    overflow: hidden;
+}
+
+.wb-matches .wb-card:hover .wb-crop img {
+    transform: none;
+}
+
+.wb-card-meta {
+    display: flex;
+    align-items: center;
+    padding-top: 10px;
+    justify-content: flex-start;
+    gap: 12px;
+}
+
+.wb-number,
+.wb-card .wb-time {
+    font-family: var(--mono);
+    font-weight: 700;
+}
+
+.wb-number {
+    color: var(--paper);
+    font-size: 15px;
+}
+
+.wb-card .wb-time {
+    margin-left: auto;
+}
+
+.wb-card-meta svg {
+    color: var(--paper);
+    margin-left: 6px;
+}
+
+.wb-card:hover .wb-number {
+    text-decoration: underline;
+}
+
+.wb-caption {
+    margin: 0;
+    padding-top: 10px;
+    overflow-wrap: anywhere;
+    font-size: 15px;
+    line-height: 1.5;
+}
+
+.wb-caption b {
+    color: var(--paper);
+}
+
+.wb-mark {
+    position: absolute;
+    border: 2px solid var(--paper);
+    border-radius: 50%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 0 800px #0004;
+    pointer-events: none;
+}
+
+.wb-where {
+    position: absolute;
+    left: 7px;
+    bottom: 7px;
+    background: #000;
+    color: var(--paper);
+    font: 700 12px/1.35 'WB Sora';
+    padding: 5px 8px;
+}
+
+.wb-empty {
+    max-width: 520px;
+    margin: 10vh auto;
+    text-align: center;
+}
+
+.wb-empty h2 {
+    margin: 0;
+    font:
+        400 36px/1 Soulcraft,
+        sans-serif;
+    text-transform: uppercase;
+    color: var(--paper);
+}
+
+.wb-empty p {
+    margin: 16px 0 24px;
+    color: var(--soft);
+}
+
+.wb-empty .wb-primary {
+    width: 100%;
+}
+
+.wb-pages {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid var(--line);
+    margin-top: 32px;
+    padding-top: 20px;
+    color: var(--paper);
+}
+
+.wb-pages + .wb-footer {
+    margin-top: 20px;
+}
+
+.wb-pages div {
+    display: flex;
+    gap: 4px;
+}
+
+.wb-pages :is(a, button) {
+    min-width: 44px;
+    gap: 7px;
+}
+
+.wb-pages div a {
+    border: 1px solid #565540;
+}
+
+.wb-pages [aria-current] {
+    background: var(--paper);
+    color: #000;
+    border-color: var(--paper);
+}
+
+.wb-pages button:disabled {
+    color: #aaa;
+}
+
+.wb-pages a:hover {
+    background: var(--paper);
+    color: #000;
+}
+
+.wb-list-title {
+    margin: 24px 0 12px;
+}
+
+.wb-list-title h1 {
+    font: 400 clamp(24px, 3.6vw, 42px) / 1.12 Soulcraft;
+    color: var(--paper);
+    text-transform: uppercase;
+    letter-spacing: -0.03em;
+    overflow-wrap: anywhere;
+    margin: 6px 0;
+}
+
+.wb-row,
+.wb-face-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.wb-row a,
+.wb-text {
+    color: var(--paper);
+}
+
+.wb-row .wb-small {
+    font-family: var(--mono);
+}
+
+.wb-text {
+    font-size: 13px;
+}
+
+.wb-face-bar {
+    justify-content: flex-start;
+    gap: 16px;
+}
+
+.wb-round {
+    width: 64px;
+    height: 64px;
+    border: 2px solid var(--paper);
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.wb dialog.wb-finder {
+    width: min(476px, 100% - 32px);
+    padding: 28px;
+}
+
+.wb-finder h2 {
+    margin-bottom: 20px;
+    padding-right: 36px;
+    font-size: 26px;
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+}
+
+.wb-finder input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin: 0 0 15px;
+    padding: 14px 12px;
+    background: #000;
+    border: 1px solid #878779;
+    color: #fff;
+    font: inherit;
+    font-size: 16px;
+}
+
+.wb-finder input::placeholder {
+    color: #b5b5ad;
+}
+
+.wb-finder input:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 3px;
+}
+
+.wb-finder .wb-secondary {
+    width: 100%;
+    margin-top: 10px;
+}
+
+.wb-warning {
+    color: #ffe794;
+    font-size: 13px;
+}
+
+.wb-warning:not(:empty) {
+    margin: 0 0 12px;
+}
+
+.wb-finder [aria-busy='true'] .wb-primary {
+    opacity: 0.55;
+}
+
+@media (max-width: 960px) {
+    .wb-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .wb-caption {
+        font-size: 14px;
+    }
+
+    .wb-ball {
+        right: 5%;
+    }
+
+    .wb-c2 {
+        right: 32%;
+    }
+}
+
+@media (max-width: 740px) {
+    .wb-list-header {
+        height: 64px;
+    }
+
+    .wb-list-header .wb-brand {
+        width: 98px;
+    }
+
+    .wb-venue {
+        display: none;
+    }
+
+    .wb-hero {
+        height: clamp(148px, 39vw, 210px);
+    }
+
+    .wb-hero h1 {
+        width: 65%;
+    }
+
+    .wb-hero .wb-stack {
+        display: block;
+        width: 92%;
+    }
+
+    .wb-hero .wb-one {
+        display: none;
+    }
+
+    .wb-tag {
+        white-space: nowrap;
+        font-size: clamp(12px, 3.6vw, 19px);
+        margin: 1.2% 0 0 1%;
+    }
+
+    .wb-ball {
+        height: 106%;
+        right: 1%;
+        top: -17%;
+    }
+
+    .wb-c1 {
+        top: 76%;
+        right: 1%;
+    }
+
+    .wb-c3 {
+        right: 0;
+        top: 18%;
+    }
+
+    .wb-c4 {
+        right: 17%;
+        top: 88%;
+    }
+
+    .wb-bar {
+        padding: 0 0 14px;
+        gap: 6px;
+    }
+
+    .wb-bar .wb-tabs button {
+        font-size: 12px;
+        padding: 0 10px;
+    }
+
+    .wb-filter {
+        font-size: 12px;
+        gap: 4px;
+    }
+
+    .wb-grid {
+        gap: 20px 12px;
+    }
+
+    .wb-card-meta {
+        padding-top: 8px;
+        gap: 4px;
+    }
+
+    .wb-card-meta svg {
+        margin-left: 1px;
+        width: 15px;
+    }
+
+    .wb-card .wb-time {
+        font-size: 10px;
+    }
+
+    .wb-number {
+        font-size: 13px;
+    }
+
+    .wb-caption {
+        font-size: 12px;
+        padding-top: 5px;
+    }
+
+    .wb-pages {
+        margin-top: 22px;
+        padding-top: 16px;
+        gap: 6px;
+    }
+
+    .wb-pages :is(a, button) {
+        font-size: 12px;
+    }
+
+    .wb-list-title {
+        margin: 16px 0;
+    }
+
+    .wb-list-title h1 {
+        font-size: 22px;
+    }
+
+    .wb-round {
+        width: 48px;
+        height: 48px;
+    }
+
+    .wb dialog.wb-finder {
+        padding: 20px;
+    }
+
+    .wb-finder h2 {
+        font-size: 22px;
+    }
+
+    .wb-finder input {
+        padding: 12px 9px;
+    }
+
+    .wb-finder .wb-primary,
+    .wb-finder .wb-secondary {
+        min-height: 48px;
+    }
+
+    .wb-small {
+        font-size: 10px;
+    }
+}
+
+@media (max-width: 390px) {
+    .wb-pages > :is(a, button) span {
+        display: none;
+    }
+}
+
+@media (max-width: 380px) {
+    .wb {
+        --space: 12px;
+    }
+
+    .wb-bar .wb-tabs button {
+        padding: 0 6px;
+        font-size: 11px;
+    }
+
+    .wb-filter {
+        font-size: 11px;
+    }
+
+    .wb-filter > svg:first-child {
+        display: none;
+    }
+
+    .wb dialog.wb-finder {
+        padding: 16px;
+    }
+
+    .wb-finder h2 {
+        font-size: 20px;
+    }
+
+    .wb-finder input::placeholder {
+        font-size: 13px;
+    }
+
+    .wb-list-title h1 {
+        font-size: 21px;
+    }
+
+    .wb-small {
+        font-size: 9px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wb-crop img {
+        transition: none;
+    }
+}

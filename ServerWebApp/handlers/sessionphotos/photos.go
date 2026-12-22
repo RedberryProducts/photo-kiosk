@@ -31,5 +31,13 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	if r.URL.Query().Get("size") == "card" {
+		card, err := actions.CardImage(r, photo)
+		if err != nil {
+			return web.Fail(err)
+		}
+		return web.DiskFile(storage.From(r), card)
+	}
+
 	return web.DiskFile(storage.From(r), photo.StoragePath)
 }

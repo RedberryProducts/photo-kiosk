@@ -32,7 +32,7 @@ func TestTheSessionLinkOpensTheGalleryPage(t *testing.T) {
 		AssertProp("photos.0.url", gallery.path+"/photos/1").
 		AssertProp("photos.1.filename", "after.jpg").
 		AssertProp("roast", []string{}).
-		AssertProp("report.number", nil).
+		AssertProp("report.number", "0001").
 		AssertProp("damage", nil)
 }
 
