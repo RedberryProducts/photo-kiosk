@@ -28,6 +28,30 @@ After applying migrations, run `laravel admin:create` and follow the prompts to 
 
 User email addresses must be unique regardless of case. The migration checks existing rows and stops with the conflicting email and user IDs if it finds duplicates; resolve those accounts before rerunning migrations. It blocks writes to `users` during the check and index creation, and preserves existing email casing.
 
+### Face recognition
+
+The `faces` package finds the faces in a photo and turns each into a fingerprint, using the InsightFace `buffalo_l` models through ONNX Runtime (cgo). Download both once:
+
+```sh
+laravel faces:install
+```
+
+They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `FACES_MODELS` in `.env` to keep them somewhere else. The Docker image downloads them at build time into `/opt/faces`; it is built with cgo on Debian, because ONNX Runtime needs glibc.
+
+Recognition needs cgo, since ONNX Runtime is a C library, and glibc at run time. Build with `CGO_ENABLED=1` on a host with a C compiler, and run `./app faces:install` as part of the build, so the models ship with the app. Without cgo the app still builds and serves photos and galleries, but every recognition fails and nobody can find themselves. CI builds it both ways.
+
+Every stored photo, both photos of a session and standalone ones, queues `RecognizeFaces`, which credits every face to a guest of the photo's event, so keep a queue worker running.
+
+Guests use this to find themselves, once an admin turns on face search for the event. A visit (`/s/{share_token}` or `/gallery/{slug}/{number}`) lists the guests recognized in its photos in `people`, each with a face thumbnail as a data URL, posed photo first, left to right; picking one shows that guest's other visits (see "Public gallery"). The selfie search lives on the event's gallery:
+
+- `POST /gallery/{slug}/selfie-searches` takes a multipart `selfie` (JPEG or PNG up to 10 MiB, 30 a minute per client; the page sends a JPEG of at most 1600 px) and answers `202` with the search's `id`. The `FindSelfie` job refuses a selfie with a second face at least a quarter the size of the largest, matches the face against the event's guests (`faces.SameGuest`) and deletes the file whether it matched or not; a selfie never joins a guest.
+- `GET /gallery/{slug}/selfie-searches/{id}` answers `status` (`pending`, `found`, `not_found`, `no_face`, `many_faces`, `unreadable` or `failed`) and, when found, the `url` of the guest's visits. Searches live in the cache for an hour; the page asks every 1.5 s.
+- Both are 404 while the event's face search is off.
+
+To try it with a kiosk, run this app on another port (`SERVER_PORT=8001`, `APP_URL=http://localhost:8001`), create the kiosk and an event that is on now in the admin panel, assign the kiosk to it, and set `SERVER_URL` and `KIOSK_TOKEN` in KioskWebApp's `.env`. The kiosk asks the server which event it is at for each turn, so its photos follow the assignment.
+
+Tests that need the models are skipped unless you point them at test photos: `FACES_LFW` (the extracted [LFW](https://vis-www.cs.umass.edu/lfw/) folder) for `TestThresholdSafety`, and `FACES_EVAL` (any folder of photos) for `TestEvalFolder`.
+
 ## Server QA
 
 [Server QA](../.github/workflows/server-qa.yml) runs three reusable jobs on pull requests and pushes to `main`. To run the same checks locally, start in `ServerWebApp` with the Go version from `go.mod` and Node.js 26.
@@ -70,7 +94,7 @@ A successful upload or retry returns HTTP 200 with the photo record in `data`. M
 
 ### Photo sessions
 
-A booth visit groups two photos into one session. The kiosk generates the session UUID, so it can repeat any request after a lost response. All three routes use the kiosk token.
+A booth visit groups two photos into one session. The kiosk generates the session UUID, so it can repeat any request after a lost response. All of its routes use the kiosk token.
 
 1. `POST /api/v1/photo-sessions` with JSON `{"session_id": "<uuid>", "event_id": 42}` starts an `in_progress` session for the kiosk's active event.
 2. `POST /api/v1/photos` with multipart `photo`, `captured_at`, `photo_session_id` and `position` (`1` or `2`) uploads one photo. The kiosk and event come from the session, and `client_photo_id` is not sent. `(photo_session_id, position)` is the retry key: a repeat returns the stored photo and keeps its image, even after the assignment ends.
@@ -103,7 +127,7 @@ The response contains `id`, `name`, `photos` and `next_page_url`. Each photo con
 
 Each page contains up to 20 photos, newest capture first. Higher IDs come first when capture times match. For Load More, follow `next_page_url` as returned and append the results. An empty string marks the last page.
 
-`GET /gallery/{slug}` returns the same gallery by the event's slug. Each event gets a unique ASCII slug from its name when it is created (`company-party`, then `company-party-2`; a name without Latin, Greek or Cyrillic letters becomes `event`). Renaming the event keeps the slug.
+`GET /gallery/{slug}` with `Accept: application/json` returns the same gallery by the event's slug; a browser gets the public gallery page instead (see "Public gallery"). Each event gets a unique ASCII slug from its name when it is created (`company-party`, then `company-party-2`; a name without Latin, Greek or Cyrillic letters becomes `event`). Renaming the event keeps the slug.
 
 `GET /s/{share_token}` returns one completed photo session: `session_id`, `event_name`, `event_gallery_url`, `roast` (the booth caption, or `null`) and `photos` in position order. Each photo contains `id`, `position`, `captured_at` and a temporary `url` valid for 15 minutes, or until the link expires if that comes first. The link works for 30 days after completion. Unknown, unfinished and expired links return 404.
 
@@ -139,3 +163,12 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 Laravel for Go is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+## Public gallery
+
+`/gallery/{slug}` is the party's gallery: every completed visit as a card, 12 to a page, newest first, in Tbilisi time. The shot (`view=coverup`), hour (`hour=0`–`23`), search (`q`), page and `until` (the Unix second the list was opened, so new visits don't push pages along) all live in the query string. The server numbers each completed visit per event (`report_number`, shown as `#0001`); the kiosk prints that number on the receipt.
+
+- `GET /gallery/{slug}/find?q=` answers `{"url"}` for a report number (`7`, `0007`, `#7`) or words from the roast, or `422` with the message to show.
+- `GET /gallery/{slug}/{number}` opens a visit. With the list's query it keeps "Back to results" and Previous/Next across pages.
+- `/s/{token}/photos/{1|2}?size=card` serves a 720 px copy for cards, made once and kept under `cards/`.
+- `GET /gallery/{slug}/guests/{guest}/visits?exclude={number}` answers a guest's three newest other visits, `total` and the `url` of all of them (`guest=`, Cover-Up), with each face's box as fractions of its photo for the yellow circle. Only while the event's face search is on; an admin turns it on in the event form.

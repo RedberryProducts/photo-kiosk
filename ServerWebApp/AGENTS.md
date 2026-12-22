@@ -47,6 +47,24 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - Build gallery links from `APP_URL` (`actions.EventGalleryURL`, `actions.SessionGalleryURL`), never from the request host.
 - Run `go test -count=1 ./tests/feature -run 'PhotoSession|SessionGallery|SessionPhoto|Complet'` after session changes.
 
+## Public gallery
+
+- `/gallery/{slug}` renders the `PublicGallery` page; JSON clients still get the event gallery. List state lives in the URL (`handlers/gallerylist`), and its query names must match `listUrl` in `resources/js/pages/PublicGallery.tsx`.
+- Faces show only while the event's `face_search` is on (admin event form, off by default): otherwise a visit has no `people`, `faces` is null, `/gallery/{slug}/guests/{guest}/visits` is 404 and a list ignores `guest=`. People go left to right on the posed photo, then candid-only.
+- A visit link that leads nowhere (`/s/{token}` or `/gallery/{slug}/{number}`: unknown, unfinished or expired) renders `GalleryExpired` with a 404 and a link to the event's gallery, so it never tells whether the visit existed.
+- A gallery page that can't reach the server on its way to another page shows "Lost the connection." (`useConnectionLost`), and Try again asks for the same page. A visit in the background opts out with `onNetworkError: () => false`.
+- "Find my photos" answers from `handlers/visitsearches`. Its word search follows the handoff's prototype (`actions.RoastWords`, `wordScore`): common words are dropped, a word scores 3 whole and 1.6 as the start of a roast word, and a visit needs 46% of the event's best score. It has no typo tolerance yet.
+- Visits are numbered in `CompletePhotoSession` under `pg_advisory_xact_lock(7, event_id)`; a retried completion keeps its number.
+- Run `go test -count=1 ./tests/feature -run 'Gallery|Visit|Find|Number'` after changes here.
+
+## Finding yourself
+
+- Every photo is recognized. A visit lists its `people` and the selfie search lives at `/gallery/{slug}/selfie-searches`, both only while the event's face search is on.
+- A selfie is matched on the queue (`jobs.FindSelfie`), never joins a guest, and its file is deleted whatever happens. Searches live in the cache for an hour; the `sweep-selfies` schedule deletes any selfie older than that, in case a search left one behind.
+- The `recognize-missed-photos` schedule queues recognition again for photos still unrecognized after 30 minutes (photos from before recognition, or ones whose job failed every try).
+- A merged guest is recorded in `guest_merges`, so a `?guest=` link to them redirects to the guest who stayed.
+- Run `go test -count=1 ./tests/feature -run 'People|Person|Face|Selfie|Search|Guest'` after changes here.
+
 ## Skills
 
 Load the relevant skill under `.agents/skills/` when working on these areas:
