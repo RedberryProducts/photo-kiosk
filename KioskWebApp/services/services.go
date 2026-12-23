@@ -43,10 +43,13 @@ func New(env *config.Env, app *laravel.App) Services {
 		),
 	}
 
+	receipts := printer.New(env.String("PRINTER_DEVICE", "/dev/usb/lp0"), env.String("PRINTER_QUEUE", ""))
+	receipts.JobFile = env.String("PRINTER_JOB_FILE", "")
+
 	return Services{
 		Server:  server,
 		Cloud:   cloud.NewClient(server.URL, server.Token),
-		Printer: printer.New(env.String("PRINTER_DEVICE", "/dev/usb/lp0"), env.String("PRINTER_QUEUE", "")),
+		Printer: receipts,
 		Camera:  camera.New(env.String("CAMERA_COMMAND", "gphoto2")),
 	}
 }

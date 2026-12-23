@@ -2,6 +2,7 @@ import type { Detector } from './detectors';
 import { createDetector } from './detectors';
 import type { Head, SeenHead } from './heads';
 import { holdHeads, toStageHeads } from './heads';
+import { view } from './stage';
 
 export interface HeadTracker {
     heads(): Head[];
@@ -49,7 +50,7 @@ export function startHeadTracker(current: () => Frame | null): HeadTracker {
                 resizeQuality: 'low',
             });
             const boxes = await detector.detect(bitmap);
-            if (active) seen = holdHeads(seen, toStageHeads(boxes, frame, true), performance.now());
+            if (active) seen = holdHeads(seen, toStageHeads(boxes, frame, true, view), performance.now());
         } catch (error) {
             console.warn('Face detection failed', error);
             seen = [];

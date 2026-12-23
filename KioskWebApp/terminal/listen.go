@@ -49,10 +49,14 @@ type grant struct {
 // The event the server sends to restart this kiosk. It has no client- prefix, so a browser cannot send it.
 const rebootEvent = "kiosk.reboot"
 
+// The event the server sends to install the latest release on this kiosk. A browser cannot send it either.
+const deployEvent = "kiosk.deploy"
+
 // Listen connects to the server, subscribes to this kiosk's channel and serves the web terminal on it.
-// It calls reboot when the server asks this kiosk to restart.
+// It calls reboot when the server asks this kiosk to restart, and deploy when it asks for the latest release.
+// Neither may block for long: no other event is read meanwhile.
 // It returns when the connection drops or ctx ends; the caller decides whether to connect again.
-func Listen(ctx context.Context, ready func(kioskID int64), reboot func()) error {
+func Listen(ctx context.Context, ready func(kioskID int64), reboot, deploy func()) error {
 	server := services.From(ctx).Server
 	if server.URL == "" || server.Token == "" {
 		return errors.New("set SERVER_URL and KIOSK_TOKEN in .env")
@@ -159,6 +163,12 @@ func Listen(ctx context.Context, ready func(kioskID int64), reboot func()) error
 			// The payload is ignored on purpose: nothing in the message may change what the reboot does.
 			if in.Channel == channel {
 				reboot()
+			}
+
+		case deployEvent:
+			// The payload is ignored here too: the kiosk alone decides what a deploy runs.
+			if in.Channel == channel {
+				deploy()
 			}
 
 		case shellInput, shellResize, shellPing, shellClose:

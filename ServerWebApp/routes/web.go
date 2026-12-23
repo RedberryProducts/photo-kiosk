@@ -19,6 +19,7 @@ import (
 	"app/handlers/gallerylist"
 	"app/handlers/guestvisits"
 	"app/handlers/kioskassignments"
+	"app/handlers/kioskdeploys"
 	"app/handlers/kioskreboots"
 	"app/handlers/kiosks"
 	"app/handlers/publicgallery"
@@ -46,8 +47,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 			route.Delete("/users/{user}", adminusers.Destroy).Where("user", routing.Number)
 			route.Get("/kiosks", kiosks.Index).Name("admin.kiosks.index")
 			route.Post("/kiosks", kiosks.Store).Name("admin.kiosks.store")
+			route.Put("/kiosks/{kiosk}", kiosks.Update).Where("kiosk", routing.Number)
 			route.Delete("/kiosks/{kiosk}", kiosks.Destroy).Where("kiosk", routing.Number)
 			route.Post("/kiosks/{kiosk}/reboot", kioskreboots.Store).Where("kiosk", routing.Number)
+			route.Post("/kiosks/{kiosk}/deploy", kioskdeploys.Store).Where("kiosk", routing.Number)
 			route.Get("/events", adminevents.Index).Name("admin.events.index")
 			route.Get("/events/create", adminevents.Create)
 			route.Post("/events", adminevents.Store)

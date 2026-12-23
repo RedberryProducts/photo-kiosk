@@ -45,7 +45,8 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - The kiosk generates the session UUID. `(photo_session_id, position)` is the retry key for session uploads; a repeat returns the stored photo and never replaces its file.
 - Concurrent inserts use `InsertOrIgnore` (`on conflict do nothing`) and then read the row. Never catch a unique violation: on PostgreSQL it aborts the surrounding transaction, and tests run inside one.
 - Build gallery links from `APP_URL` (`actions.EventGalleryURL`, `actions.SessionGalleryURL`), never from the request host.
-- Run `go test -count=1 ./tests/feature -run 'PhotoSession|SessionGallery|SessionPhoto|Complet'` after session changes.
+- A completion keeps the roast and the rest of the damage report (`photo_sessions.damage`, `models.Damage`); the visit's page shows "View damage report" only for a visit that has one, so visits from before kiosks sent it show none.
+- Run `go test -count=1 ./tests/feature -run 'PhotoSession|SessionGallery|SessionPhoto|Complet|Damage'` after session changes.
 
 ## Public gallery
 

@@ -21,6 +21,13 @@ describe('toStageHeads', () => {
         expect(toStageHeads([box(750)], wide, false)).toEqual([[600, 275]]);
     });
 
+    it('maps faces seen above the stage when the screen is taller than it', () => {
+        const tall = { x: 0, y: -100, width: 1200, height: 1000 };
+        const frame = { width: 1200, height: 1000 };
+        expect(toStageHeads([box(550, 100, 400)], frame, false, tall)).toEqual([[600, 275]]);
+        expect(toStageHeads([box(250, 100, 50)], frame, true, tall)).toEqual([[900, -75]]);
+    });
+
     it('keeps a visible face near the top and aims at the stage edge', () => {
         expect(toStageHeads([{ x: 520, y: 20, width: 160, height: 160 }], stage, false)).toEqual([[600, 0]]);
     });

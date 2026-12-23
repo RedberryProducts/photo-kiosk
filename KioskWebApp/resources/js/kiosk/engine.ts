@@ -2,11 +2,12 @@ import type { Assets, Sound } from './assets';
 import type { Camera, Moment, Photo } from './camera';
 import { capture, drawCover } from './camera';
 import type { RoastPacket } from './content';
-import { BUDGET, COPY, LAYOUT, STAGE, TIMING } from './content';
+import { BUDGET, COPY, LAYOUT, TIMING } from './content';
 import type { Devices, Simulation } from './devices';
 import { failureText } from './failure';
 import type { Head } from './heads';
 import { pickRandom } from './heads';
+import { viewRect } from './stage';
 import { fallbackFor, seedFor } from './roast';
 import { RoastMemory } from './roastMemory';
 import type { FlowEvent, FlowState, Screen } from './flow';
@@ -344,7 +345,7 @@ export class Kiosk {
         const { ctx } = this;
         ctx.save();
         ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, STAGE.width, STAGE.height);
+        ctx.fillRect(...viewRect());
         const s = this.session;
 
         switch (this.screen) {
@@ -410,7 +411,7 @@ export class Kiosk {
         this.ctx.save();
         this.ctx.globalAlpha = alpha;
         this.ctx.translate(dx, 0);
-        drawCover(this.ctx, source, this.camera.live);
+        drawCover(this.ctx, source, this.camera.live, viewRect());
         this.ctx.restore();
     }
 
@@ -577,7 +578,7 @@ export class Kiosk {
 
         if (!less && t >= TIMING.portrait && t < TIMING.portrait + TIMING.flash) {
             ctx.fillStyle = `rgba(255,255,255,${1 - (t - TIMING.portrait) / TIMING.flash})`;
-            ctx.fillRect(0, 0, STAGE.width, STAGE.height);
+            ctx.fillRect(...viewRect());
         }
 
         if (this.canDiscard()) this.drawButton(COPY.discard, 144);
