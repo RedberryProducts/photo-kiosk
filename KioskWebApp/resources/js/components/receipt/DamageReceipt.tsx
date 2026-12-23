@@ -9,7 +9,6 @@ export const RECEIPT_WIDTH = 576;
 
 export interface ReceiptDetails extends Receipt {
     venue: string;
-    number: number;
     date: Date;
 }
 
@@ -102,7 +101,8 @@ export function DamageReceipt({ details }: { details: ReceiptDetails }) {
             </header>
             <div className="relative bg-black py-2 text-center text-[33px] leading-none text-white" style={DISPLAY}>
                 <span style={{ fontFamily: 'Soulcraft, sans-serif' }}>
-                    {RECEIPT_COPY.band} #{String(number).padStart(4, '0')}
+                    {RECEIPT_COPY.band}
+                    {number !== null && ` #${String(number).padStart(4, '0')}`}
                 </span>
             </div>
 

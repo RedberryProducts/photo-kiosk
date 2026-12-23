@@ -16,7 +16,10 @@ export interface Receipt {
     packet: RoastPacket;
     scores: [number, number];
     url: string;
-    /** The server's report number; null for the demo link, which falls back to the kiosk's own counter. */
+    /**
+     * The server's report number, or the kiosk's own counter for the demo link. Null prints no number: guests type
+     * it into "Find my photos", so a number the server didn't give could open someone else's visit.
+     */
     number: number | null;
 }
 
@@ -55,6 +58,15 @@ const wait = (ms: number, signal?: AbortSignal) =>
         });
     });
 
+const DEMO_NUMBER_KEY = 'kiosk:receipt-number';
+
+/** The demo gallery has no server to number visits, so its receipts count on this kiosk. */
+function demoNumber(): number {
+    const number = (Number(localStorage.getItem(DEMO_NUMBER_KEY)) || 0) + 1;
+    localStorage.setItem(DEMO_NUMBER_KEY, String(number));
+    return number;
+}
+
 export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSignal): Promise<Delivered> {
     const form = new FormData();
     form.append('session_id', crypto.randomUUID());
@@ -83,7 +95,7 @@ export function simulatedDevices(sim: Simulation, liveGallery = false, livePrint
             await wait(1200, signal);
             if (sim.galleryFails) await new Promise<never>(() => {});
             if (!DEMO_GALLERY_URL) throw new Error('Set VITE_GALLERY_URL to the server gallery link');
-            return { url: DEMO_GALLERY_URL, number: null };
+            return { url: DEMO_GALLERY_URL, number: demoNumber() };
         },
         roast: requestRoast,
         print(receipt) {
