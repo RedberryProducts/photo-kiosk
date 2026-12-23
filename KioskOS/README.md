@@ -63,7 +63,7 @@ curl -i --max-time 3 http://127.0.0.1:8081/
 tail /tmp/kiosk-sensor-error.log
 ```
 
-A successful response contains one signed reading and both voltages in volts, for example `{"raw":12345,"adc_voltage":1.543125,"fc22_voltage":3.08625}`. The service reads continuously, waiting half a second between attempts. Every attempt reopens the bus in a separate process with a one-second timeout. All clients share the latest sample.
+A successful response contains one signed reading and both voltages in volts, for example `{"raw":12345,"adc_voltage":1.543125,"fc22_voltage":3.08625}`. The service sends `Access-Control-Allow-Origin: *` even on 503 responses and skips request logging. The service reads continuously, waiting half a second between attempts. Every attempt reopens the bus in a separate process with a one-second timeout. All clients share the latest sample, so polling four times per second can return the same sample more than once.
 
 Before the first reading, after a failed attempt or when the sample reaches 1.5 seconds old, the endpoint returns HTTP 503 with `{"error":"sensor unavailable"}`. To check recovery, start with the ADC unavailable and repeat the request after restoring it. Expect HTTP 200 without restarting the service. If 503 persists, check the log and `ls -l /dev/i2c-1`. A disconnected analog probe can still produce a voltage if the ADC itself remains reachable.
 
