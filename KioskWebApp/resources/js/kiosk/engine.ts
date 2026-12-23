@@ -590,6 +590,8 @@ export class Kiosk {
             const size = stripSize(ctx, COPY[cue]);
             const scale = Math.min(620 / size.width, 115 / size.height);
             strip(ctx, COPY[cue], 600, 647, scale, cue === 'meeny' ? 4 : -4);
+        } else if (t < TIMING.clear && s.liveAgain !== null) {
+            this.drawCamera('reaction');
         } else if (t < TIMING.clear) {
             this.burst(s, t - TIMING.hit);
             if (t < TIMING.youUntil) {

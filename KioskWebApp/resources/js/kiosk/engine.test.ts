@@ -2,12 +2,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import type { Assets } from './assets';
 import type { Camera } from './camera';
+import type { RoastPacket } from './content';
 import { BUDGET, COPY, TIMING } from './content';
 import type { Devices } from './devices';
 import { Kiosk } from './engine';
 import { NORMAL_SIMULATION } from './simulation';
 
 const PREVIEW_FRAME_MS = 50;
+
+const ROAST: RoastPacket = {
+    setup: 'You booked a meeting.',
+    beat: 'About having fewer meetings.',
+    punchline: 'Every Monday.',
+    item_a: 'One meeting',
+    item_b: 'Weekly repeat',
+    condition: 'You added a meeting to remove one.',
+    repair: 'Cancel it.',
+    warranty: 'Void if we meet.',
+    bright_side: 'You gave everyone an hour back.',
+};
 
 class FakeCanvas {
     constructor(
@@ -58,7 +71,7 @@ function booth({ still = true } = {}) {
     const assets = { image: () => bitmap(), play() {} } as unknown as Assets;
     const devices = {
         sensorAvailable: true,
-        roast: async () => null,
+        roast: async () => ROAST,
         deliver: () => new Promise(() => {}),
     } as unknown as Devices;
     const engine = new Kiosk(fakeContext(texts), assets, camera, devices, {
@@ -129,6 +142,19 @@ describe('the hold screen', () => {
         kiosk.resumePreview();
         await kiosk.run(0.2);
         expect(kiosk.shows(COPY.holdFace)).toBe(false);
+    });
+
+    it('keeps the roast off the live preview that follows the candid', async () => {
+        const kiosk = booth();
+        kiosk.engine.trigger(0);
+        await kiosk.run(TIMING.candid - 0.2);
+        expect(kiosk.shows(ROAST.punchline)).toBe(true);
+        await kiosk.run(0.4);
+        kiosk.shot(0).finish();
+        kiosk.resumePreview();
+        await kiosk.run(0.3);
+        expect(kiosk.shows(COPY.holdFace)).toBe(false);
+        expect(kiosk.shows(ROAST.punchline)).toBe(false);
     });
 
     it('shows guests the live preview for a second before asking for a smile', async () => {
