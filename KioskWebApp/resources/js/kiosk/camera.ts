@@ -1,5 +1,6 @@
 import type { Assets } from './assets';
 import { BUDGET, LAYOUT, STAGE } from './content';
+import type { Head } from './heads';
 import { startHeadTracker } from './headTracker';
 import { readMjpeg } from './mjpeg';
 
@@ -8,7 +9,7 @@ export type Moment = 'blow' | 'look' | 'reaction' | 'pose';
 export interface Camera {
     readonly live: boolean;
     source(moment: Moment): CanvasImageSource | null;
-    crowns(): [number, number][];
+    crowns(): Head[];
     track(on: boolean): void;
     stop(): void;
     still?(signal: AbortSignal): Promise<ImageBitmap>;
