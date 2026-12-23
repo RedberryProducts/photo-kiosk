@@ -1,5 +1,5 @@
 import { Form, usePage } from '@inertiajs/react';
-import { Copy, Monitor, Plus, RotateCw, Terminal, Trash2 } from 'lucide-react';
+import { Copy, Monitor, Pencil, Plus, RotateCw, Terminal, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import {
     EmptyState,
@@ -55,6 +55,68 @@ function KioskToken({ token }: { token: string }) {
     );
 }
 
+function KioskName({ kiosk }: { kiosk: Kiosk }) {
+    const [editing, setEditing] = useState(false);
+
+    if (!editing) {
+        return (
+            <div className="flex min-w-0 items-center gap-3 font-semibold">
+                <Monitor aria-hidden="true" className="size-5 shrink-0 text-[var(--admin-accent)]" />
+                <span className="wrap-anywhere">{kiosk.name}</span>
+                <Button
+                    aria-label={`Rename ${kiosk.name}`}
+                    onClick={() => setEditing(true)}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                >
+                    <Pencil aria-hidden="true" /> Rename
+                </Button>
+            </div>
+        );
+    }
+
+    return (
+        <Form
+            action={`/admin/kiosks/${kiosk.id}`}
+            className="grid gap-1"
+            method="put"
+            onSuccess={() => setEditing(false)}
+            options={{ preserveScroll: true }}
+        >
+            {({ errors, processing }) => (
+                <>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Input
+                            aria-invalid={Boolean(errors.name)}
+                            aria-label={`New name for ${kiosk.name}`}
+                            autoFocus
+                            className={`${fieldClass} w-56 max-w-full`}
+                            defaultValue={kiosk.name}
+                            maxLength={120}
+                            name="name"
+                            required
+                        />
+                        <Button className={primaryClass} disabled={processing} size="sm" type="submit">
+                            {processing ? 'Saving…' : 'Save'}
+                        </Button>
+                        <Button
+                            disabled={processing}
+                            onClick={() => setEditing(false)}
+                            size="sm"
+                            type="button"
+                            variant="outline"
+                        >
+                            Cancel
+                        </Button>
+                    </div>
+                    <FieldError>{errors.name}</FieldError>
+                </>
+            )}
+        </Form>
+    );
+}
+
 function RebootButton({ kiosk }: { kiosk: Kiosk }) {
     return (
         <Form
@@ -105,7 +167,7 @@ function DeleteButton({ kiosk }: { kiosk: Kiosk }) {
             </Button>
             <dialog
                 aria-labelledby={`${inputId}-title`}
-                className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--admin-border)] bg-white p-6 text-left backdrop:bg-black/50"
+                className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[var(--admin-border)] bg-[var(--admin-surface)] p-6 text-left text-inherit backdrop:bg-black/50"
                 onClose={() => setTyped('')}
                 ref={dialog}
             >
@@ -141,7 +203,7 @@ function DeleteButton({ kiosk }: { kiosk: Kiosk }) {
                                     Cancel
                                 </Button>
                                 <Button
-                                    disabled={processing || typed !== deleteWord}
+                                    disabled={processing || typed.toLowerCase() !== deleteWord.toLowerCase()}
                                     type="submit"
                                     variant="destructive"
                                 >
@@ -158,7 +220,8 @@ function DeleteButton({ kiosk }: { kiosk: Kiosk }) {
 
 export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null; assignments: Assignment[] | null }) {
     const { flash } = usePage();
-    const [terminalKiosk, setTerminalKiosk] = useState<Kiosk | null>(null);
+    const [terminalKioskId, setTerminalKioskId] = useState<number | null>(null);
+    const terminalKiosk = kiosks?.find((kiosk) => kiosk.id === terminalKioskId);
     const token = flash.kiosk_token;
     const byKiosk = new Map(assignments?.map((assignment) => [assignment.kiosk_id, assignment]));
 
@@ -209,13 +272,7 @@ export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null
                             const assignment = byKiosk.get(kiosk.id);
                             return (
                                 <li className={rowClass} key={kiosk.id}>
-                                    <div className="flex items-center gap-3 font-semibold">
-                                        <Monitor
-                                            aria-hidden="true"
-                                            className="size-5 shrink-0 text-[var(--admin-accent)]"
-                                        />
-                                        {kiosk.name}
-                                    </div>
+                                    <KioskName kiosk={kiosk} />
                                     <div className="flex flex-wrap items-center gap-4">
                                         <span className="grid gap-1 text-sm text-[var(--admin-muted)] sm:text-right">
                                             {assignment?.event ? (
@@ -233,7 +290,7 @@ export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null
                                             aria-expanded={terminalKiosk?.id === kiosk.id}
                                             aria-label={`Terminal for ${kiosk.name}`}
                                             onClick={() =>
-                                                setTerminalKiosk((open) => (open?.id === kiosk.id ? null : kiosk))
+                                                setTerminalKioskId((open) => (open === kiosk.id ? null : kiosk.id))
                                             }
                                             size="sm"
                                             type="button"
@@ -254,7 +311,7 @@ export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null
             </Panel>
             {terminalKiosk && (
                 <div className="pb-[60vh]">
-                    <Session key={terminalKiosk.id} kiosk={terminalKiosk} onClose={() => setTerminalKiosk(null)} />
+                    <Session key={terminalKiosk.id} kiosk={terminalKiosk} onClose={() => setTerminalKioskId(null)} />
                 </div>
             )}
         </AdminLayout>
