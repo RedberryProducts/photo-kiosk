@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
@@ -151,6 +152,50 @@ func TestFacesGoWhenTheirGalleryExpires(t *testing.T) {
 
 	assertFaceData(t, client, 1, 1, 0)
 	guestAt(t, client, 8)
+}
+
+func TestFacesOfAVisitNeverFinishedGoAfterADay(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	enableFaceSearch(t, client, assignment.EventID)
+	tests.FakeFaces(client, []faces.Face{faceAt(2, fingerprint(1))}, nil, []faces.Face{faceAt(8, fingerprint(0, 1))}, nil)
+	abandoned := newSession(t, client, assignment.EventID)
+	uploadSessionPhotos(t, client, abandoned, 1, 2)
+	fresh := newSession(t, client, assignment.EventID)
+	uploadSessionPhotos(t, client, fresh, 1, 2)
+	assertFaceData(t, client, 2, 2, 0)
+
+	// The kiosk never finished the first visit, a day and more ago.
+	if _, err := db.Exec(client.Context(), "update photo_sessions set created_at = ? where id = ?",
+		client.Now().UTC().Add(-25*time.Hour), abandoned); err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.ForgetExpiredFaces(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	assertFaceData(t, client, 1, 1, 0)
+	guestAt(t, client, 8)
+
+	// Queued late, its photos are no longer recognized.
+	if _, err := db.Exec(client.Context(), "update photos set recognized_at = null where photo_session_id = ?", abandoned); err != nil {
+		t.Fatal(err)
+	}
+	tests.FakeFaces(client, []faces.Face{faceAt(2, fingerprint(1))}, nil)
+	for _, id := range photoIDsOf(t, client, abandoned) {
+		if err := actions.RecognizeFaces(client.Context(), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertFaceData(t, client, 1, 1, 2)
+}
+
+func photoIDsOf(t *testing.T, client *laraveltest.Client, session uuid.UUID) []int64 {
+	t.Helper()
+	ids, err := db.Select[int64](client.Context(), "select id from photos where photo_session_id = ? order by position", session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ids
 }
 
 // assertFaceData checks how many guests and faces the app keeps, and how many photos wait for recognition.

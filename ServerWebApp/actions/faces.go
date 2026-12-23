@@ -44,6 +44,10 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 	if on, err := faceSearchOn(ctx, photo.EventID); err != nil || !on {
 		return err
 	}
+	// A photo whose face data may no longer be kept, queued late, is left alone.
+	if kept, err := photoFacesKept(ctx, photo.ID); err != nil || !kept {
+		return err
+	}
 
 	contents, err := storage.Get(ctx, photo.StoragePath)
 	if err != nil {
@@ -81,6 +85,9 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 			return err
 		}
 		if on, err := faceSearchOn(ctx, photo.EventID); err != nil || !on {
+			return err
+		}
+		if kept, err := photoFacesKept(ctx, photo.ID); err != nil || !kept {
 			return err
 		}
 		if err := model.Update(ctx, &photo, db.Values{
@@ -159,6 +166,14 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 
 		return mergeGuests(ctx, guests, touched)
 	})
+}
+
+// photoFacesKept says whether the photo's face data may still be kept (photoKept).
+func photoFacesKept(ctx context.Context, photoID int64) (bool, error) {
+	kept, args := photoKept(date.Now(ctx).UTC())
+	return db.SelectOne[bool](ctx, `
+		select `+kept+` from photos p left join photo_sessions s on s.id = p.photo_session_id where p.id = ?`,
+		append(args, photoID)...)
 }
 
 // faceSearchOn says whether the event is listed with its face search on.

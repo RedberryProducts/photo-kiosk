@@ -85,6 +85,21 @@ const unrecognizedFor = 30 * time.Minute
 // queue or a server that was down for a while, without retrying a photo that always fails every run forever.
 const maxRequeues = 3
 
+// unfinishedFor is how long the faces of a visit that was never finished are kept: a kiosk finishes a visit within
+// seconds, or never.
+const unfinishedFor = 24 * time.Hour
+
+// photoKept is SQL that holds while the face data of photo p (left joined to its session s) may be kept: until its
+// visit's gallery expires, a day for a visit never finished, and a visit's lifetime for a photo outside any visit.
+// Its arguments go with it.
+func photoKept(now time.Time) (string, []any) {
+	return `(case
+		when s.id is null then p.created_at > ?
+		when s.status = '` + models.PhotoSessionCompleted + `' then s.gallery_expires_at > ?
+		else s.created_at > ?
+	end)`, []any{now.Add(-sessionGalleryLifetime), now, now.Add(-unfinishedFor)}
+}
+
 // TakeUnrecognizedPhotos lists up to limit photos still waiting for recognition, and counts this as one of their
 // requeues: photos stored before recognition existed, and photos whose recognition failed every try. Only photos of
 // an event whose face search is on, and whose visit's gallery hasn't expired, are recognized. None in a
@@ -96,18 +111,19 @@ func TakeUnrecognizedPhotos(ctx context.Context, limit int) ([]int64, error) {
 	}
 
 	now := date.Now(ctx).UTC()
+	kept, keptArgs := photoKept(now)
+	args := append([]any{now.Add(-unrecognizedFor), maxRequeues}, keptArgs...)
 	return db.Select[int64](ctx, `
 		update photos set recognition_requeues = recognition_requeues + 1
 		where id in (
 			select p.id from photos p
 			join events e on e.id = p.event_id and e.face_search and e.deleted_at is null
 			left join photo_sessions s on s.id = p.photo_session_id
-			where p.recognized_at is null and p.created_at < ? and p.recognition_requeues < ?
-				and (s.id is null or s.gallery_expires_at is null or s.gallery_expires_at > ?)
+			where p.recognized_at is null and p.created_at < ? and p.recognition_requeues < ? and `+kept+`
 			order by p.id limit ?
 		)
 		returning id`,
-		now.Add(-unrecognizedFor), maxRequeues, now, limit)
+		append(args, limit)...)
 }
 
 // GiveBackRequeues undoes TakeUnrecognizedPhotos' count for photos that never reached the queue or found no
@@ -123,12 +139,12 @@ func GiveBackRequeues(ctx context.Context, ids []int64) error {
 // PhotosToRecognize lists the event's photos waiting for recognition whose visit's gallery hasn't expired: the photos
 // to queue when the event's face search is turned on.
 func PhotosToRecognize(ctx context.Context, eventID int64) ([]int64, error) {
+	kept, keptArgs := photoKept(date.Now(ctx).UTC())
 	return db.Select[int64](ctx, `
 		select p.id from photos p
 		left join photo_sessions s on s.id = p.photo_session_id
-		where p.event_id = ? and p.recognized_at is null
-			and (s.id is null or s.gallery_expires_at is null or s.gallery_expires_at > ?)
-		order by p.id`, eventID, date.Now(ctx).UTC())
+		where p.event_id = ? and p.recognized_at is null and `+kept+`
+		order by p.id`, append([]any{eventID}, keptArgs...)...)
 }
 
 // ForgetFaces deletes everything recognition learned about an event's guests, for when its face search is turned
@@ -152,17 +168,18 @@ func ForgetFaces(ctx context.Context, eventID int64) error {
 	})
 }
 
-// ForgetExpiredFaces deletes the faces in photos whose visit's gallery has expired, and the guests left with no
-// face. A guest still in a visit guests can see keeps their fingerprint and portrait until that visit expires too:
-// an event's visits expire within a day or so of each other.
+// ForgetExpiredFaces deletes the faces in photos whose face data may no longer be kept (photoKept), and the guests
+// left with no face. A guest still in a visit guests can see keeps their fingerprint and portrait until that visit
+// expires too: an event's visits expire within a day or so of each other.
 func ForgetExpiredFaces(ctx context.Context) error {
 	now := date.Now(ctx).UTC()
+	kept, keptArgs := photoKept(now)
 	events, err := db.Select[int64](ctx, `
 		select distinct f.event_id from photo_faces f
 		join photos p on p.id = f.photo_id
-		join photo_sessions s on s.id = p.photo_session_id
-		where s.gallery_expires_at <= ?
-		order by f.event_id`, now)
+		left join photo_sessions s on s.id = p.photo_session_id
+		where not `+kept+`
+		order by f.event_id`, keptArgs...)
 	if err != nil {
 		return err
 	}
@@ -173,9 +190,12 @@ func ForgetExpiredFaces(ctx context.Context) error {
 				return err
 			}
 			if _, err := db.Exec(ctx, `
-				delete from photo_faces f using photos p, photo_sessions s
-				where f.event_id = ? and f.photo_id = p.id and s.id = p.photo_session_id and s.gallery_expires_at <= ?`,
-				eventID, now); err != nil {
+				delete from photo_faces where id in (
+					select f.id from photo_faces f
+					join photos p on p.id = f.photo_id
+					left join photo_sessions s on s.id = p.photo_session_id
+					where f.event_id = ? and not `+kept+`
+				)`, append([]any{eventID}, keptArgs...)...); err != nil {
 				return err
 			}
 			_, err := db.Exec(ctx, `
