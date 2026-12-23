@@ -36,6 +36,16 @@ const sessionGalleryLifetime = 30 * 24 * time.Hour
 
 var ErrPhotoSessionIncomplete = errors.New("photo session is missing photos")
 
+// ErrPhotoSessionAbandoned is a visit never finished within a day: a kiosk finishes one within seconds, and its face
+// data is gone by then (ForgetExpiredFaces), so it can't be finished later.
+var ErrPhotoSessionAbandoned = errors.New("photo session was abandoned")
+
+// PhotoSessionAbandoned says whether the unfinished visit is past the day it had to be finished in.
+func PhotoSessionAbandoned(ctx context.Context, session models.PhotoSession) bool {
+	return session.Status != models.PhotoSessionCompleted &&
+		!session.CreatedAt.After(date.Now(ctx).UTC().Add(-unfinishedFor))
+}
+
 // CompletePhotoSession closes the session once every slot holds a photo and keeps the roast the
 // guest saw. Completing it again returns it unchanged, so a retry gets the same links and roast; only a
 // visit an older server completed without a report number gets one.
@@ -56,6 +66,9 @@ func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string) (mode
 		}
 		if session.Status == models.PhotoSessionCompleted {
 			return session, catchUp(ctx, &session)
+		}
+		if PhotoSessionAbandoned(ctx, session) {
+			return session, ErrPhotoSessionAbandoned
 		}
 
 		photos, err := model.Query[models.Photo]().WhereEq("photo_session_id", id).Count(ctx)
@@ -124,29 +137,36 @@ func catchUp(ctx context.Context, session *models.PhotoSession) error {
 
 // NumberUnnumberedVisits numbers completed visits that have no report number, in the order they were completed. An
 // older server still running during a deploy completes visits without one, and the gallery lists only numbered
-// visits.
+// visits. Each event is numbered under its own numbering lock, so a visit completed meanwhile can't take a number
+// twice.
 func NumberUnnumberedVisits(ctx context.Context) error {
-	return db.Transaction(ctx, func(ctx context.Context) error {
-		// The same lock as completing a visit, so a visit completed meanwhile can't take a number twice.
-		if _, err := db.Exec(ctx, `
-			select pg_advisory_xact_lock(7, event_id::int) from (
-				select distinct event_id from photo_sessions where status = ? and report_number is null
-			) unnumbered order by event_id`, models.PhotoSessionCompleted); err != nil {
+	events, err := db.Select[int64](ctx, `
+		select distinct event_id from photo_sessions where status = ? and report_number is null order by event_id`,
+		models.PhotoSessionCompleted)
+	if err != nil {
+		return err
+	}
+	for _, eventID := range events {
+		if err := db.Transaction(ctx, func(ctx context.Context) error {
+			if err := lockNumbering(ctx, eventID); err != nil {
+				return err
+			}
+			_, err := db.Exec(ctx, `
+				update photo_sessions s set report_number = numbered.number
+				from (
+					select id, (select coalesce(max(report_number), 0) from photo_sessions where event_id = ?)
+						+ row_number() over (order by completed_at, id) as number
+					from photo_sessions
+					where event_id = ? and status = ? and report_number is null
+				) numbered
+				where s.id = numbered.id`, eventID, eventID, models.PhotoSessionCompleted)
+			return err
+		}); err != nil {
 			return err
 		}
-		_, err := db.Exec(ctx, `
-			update photo_sessions s set report_number = numbered.number
-			from (
-				select p.id, coalesce(top.number, 0) + row_number() over (partition by p.event_id order by p.completed_at, p.id) as number
-				from photo_sessions p
-				left join (
-					select event_id, max(report_number) as number from photo_sessions group by event_id
-				) top on top.event_id = p.event_id
-				where p.status = ? and p.report_number is null
-			) numbered
-			where s.id = numbered.id`, models.PhotoSessionCompleted)
-		return err
-	})
+	}
+
+	return nil
 }
 
 // Gallery links are printed in QR codes, so they use APP_URL rather than the host the kiosk called.

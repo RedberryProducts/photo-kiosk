@@ -3,6 +3,7 @@ package feature_test
 import (
 	"crypto/rand"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -301,6 +302,24 @@ func TestCompletingSessionWithMissingSlotConflicts(t *testing.T) {
 	client.AssertDatabaseHas("photo_sessions", db.Values{
 		"id": sessionID, "status": models.PhotoSessionInProgress, "share_token": nil, "completed_at": nil,
 	})
+}
+
+func TestAVisitNotFinishedWithinADayCantBeFinished(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	full := newSession(t, client, assignment.EventID)
+	uploadSessionPhotos(t, client, full, 1, 2)
+	half := newSession(t, client, assignment.EventID)
+	uploadSessionPhotos(t, client, half, 1)
+	if _, err := db.Exec(client.Context(), "update photo_sessions set created_at = ?", client.Now().UTC().Add(-25*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Its faces are gone by now, so it never gets a gallery that would show none.
+	completeSession(client, full).AssertStatus(http.StatusGone)
+	uploadSessionPhoto(client, half, 2, webtest.FakeImage("photo", "photo.png", 32, 32)).AssertStatus(http.StatusGone)
+	// A retried upload of a photo it already has still answers with it.
+	uploadSessionPhoto(client, half, 1, webtest.FakeImage("photo", "photo.png", 32, 32)).AssertOK()
+	client.AssertDatabaseHas("photo_sessions", db.Values{"id": full, "status": models.PhotoSessionInProgress})
 }
 
 func TestCompletingSessionReturnsBothGalleryURLs(t *testing.T) {

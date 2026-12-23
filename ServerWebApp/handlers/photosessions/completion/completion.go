@@ -50,6 +50,9 @@ func Store(r *web.Request) *web.Response {
 	if errors.Is(err, actions.ErrPhotoSessionIncomplete) {
 		return web.Abortf(http.StatusConflict, "Both photos must be uploaded before the session is completed.")
 	}
+	if errors.Is(err, actions.ErrPhotoSessionAbandoned) {
+		return web.Abortf(http.StatusGone, "This photo session was abandoned and can't be completed.")
+	}
 	if err != nil {
 		return web.Fail(err)
 	}

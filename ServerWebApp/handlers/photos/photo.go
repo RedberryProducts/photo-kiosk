@@ -108,6 +108,9 @@ func storeSessionPhoto(r *web.Request) *web.Response {
 	if session.Status == models.PhotoSessionCompleted {
 		return web.Abortf(http.StatusConflict, "This photo session is already completed.")
 	}
+	if actions.PhotoSessionAbandoned(r, session) {
+		return web.Abortf(http.StatusGone, "This photo session was abandoned; start a new one.")
+	}
 
 	photo, err := actions.StoreSessionPhoto(r, actions.StoreSessionPhotoInput{
 		Photo:      form.Photo,
