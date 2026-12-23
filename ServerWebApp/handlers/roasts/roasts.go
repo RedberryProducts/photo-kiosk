@@ -15,16 +15,14 @@ import (
 
 type StoreRoast struct {
 	Theme string   `json:"theme"`
-	Scene string   `json:"scene"`
-	Shape string   `json:"shape"`
+	Cue   string   `json:"cue"`
 	Avoid []string `json:"avoid"`
 }
 
 func (f *StoreRoast) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Theme, rule.Required, rule.In(roast.Themes...)),
-		rule.Field(&f.Scene, rule.Max(80)),
-		rule.Field(&f.Shape, rule.In(append([]string{""}, roast.Shapes...)...)),
+		rule.Field(&f.Cue, rule.Max(80)),
 		rule.Field(&f.Avoid, rule.Max(10), rule.Each(rule.Required, rule.Max(200))),
 	)
 }
@@ -38,8 +36,7 @@ func Store(r *web.Request) *web.Response {
 	writer := services.From(r).Roasts
 	seed := roast.Seed{
 		Theme: form.Theme,
-		Scene: form.Scene,
-		Shape: form.Shape,
+		Cue:   form.Cue,
 		Avoid: form.Avoid,
 	}
 	start := time.Now()
@@ -47,7 +44,7 @@ func Store(r *web.Request) *web.Response {
 	packet, err := writer.Write(r, seed)
 	took := slog.Int64("ms", time.Since(start).Milliseconds())
 	if err != nil {
-		slog.WarnContext(r, "The kiosk gets a fallback roast.", "model", writer.Model(), "seed", seed, took, "error", err)
+		slog.WarnContext(r, "The kiosk got no roast.", "model", writer.Model(), "seed", seed, took, "error", err)
 
 		return web.JSON(map[string]string{"message": "No roast this time."}).WithStatus(http.StatusServiceUnavailable)
 	}

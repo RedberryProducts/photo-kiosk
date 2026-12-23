@@ -16,8 +16,7 @@ import (
 
 var seed = map[string]any{
 	"theme": "WORK_BREAKDOWN",
-	"scene": "putting off a deadline",
-	"shape": "story",
+	"cue":   "deadline procrastination",
 	"avoid": []string{},
 }
 
@@ -61,16 +60,16 @@ func TestAKioskGetsARoastForItsSeed(t *testing.T) {
 	if err := json.Unmarshal([]byte(call.Prompt), &sent); err != nil {
 		t.Fatal(err)
 	}
-	if sent.Scene != "putting off a deadline" || sent.Shape != "story" {
-		t.Errorf("the model should get every choice the kiosk made, got %+v", sent)
+	if sent.Cue != "deadline procrastination" {
+		t.Errorf("the model should get the cue the kiosk picked, got %+v", sent)
 	}
 }
 
-func TestAnOlderKioskWithoutASceneOrShapeGetsARoast(t *testing.T) {
+func TestAnOlderKioskThatSendsASceneAndShapeGetsARoast(t *testing.T) {
 	client := kiosk(t, &roasttest.Fake{Answer: meeting})
 
 	client.
-		PostJSON("/api/v1/roasts", map[string]any{"theme": "WORK_BREAKDOWN", "cue": "deadline", "avoid": []string{}}).
+		PostJSON("/api/v1/roasts", map[string]any{"theme": "WORK_BREAKDOWN", "scene": "going to the gym", "shape": "story", "avoid": []string{}}).
 		AssertOK()
 }
 
@@ -79,14 +78,6 @@ func TestASeedMustNameAKnownTheme(t *testing.T) {
 
 	client.
 		PostJSON("/api/v1/roasts", map[string]any{"theme": "LOOKS"}).
-		AssertStatus(http.StatusUnprocessableEntity)
-}
-
-func TestASeedMustUseAKnownShape(t *testing.T) {
-	client := kiosk(t, &roasttest.Fake{Answer: meeting})
-
-	client.
-		PostJSON("/api/v1/roasts", map[string]any{"theme": "WORK_BREAKDOWN", "shape": "poem"}).
 		AssertStatus(http.StatusUnprocessableEntity)
 }
 
@@ -100,7 +91,7 @@ func TestRoastRequestsAreLimitedToTenPerMinute(t *testing.T) {
 	client.PostJSON("/api/v1/roasts", seed).AssertTooManyRequests()
 }
 
-func TestAProviderOutageLetsTheKioskFallBack(t *testing.T) {
+func TestAProviderOutageTellsTheKioskToAskAgain(t *testing.T) {
 	client := kiosk(t, &roasttest.Fake{Err: errors.New("gemini is down")})
 
 	client.PostJSON("/api/v1/roasts", seed).AssertStatus(http.StatusServiceUnavailable)

@@ -311,15 +311,3 @@ export function prepareRoast(ctx: Ctx, packet: RoastPacket): Painter {
         }
     };
 }
-
-export function validRoast(packet: RoastPacket) {
-    return [packet.setup, packet.beat, packet.punchline].every(
-        (v, i) =>
-            v.trim() === v &&
-            v.length <= 30 &&
-            v.split(/\s+/).length <= 6 &&
-            /^[-a-zA-Z .!?,’'"“”]+$/.test(v) &&
-            /[.!?]["”]?$/.test(v) &&
-            (i > 0 || /\byou(?:r)?\b/i.test(v)),
-    );
-}

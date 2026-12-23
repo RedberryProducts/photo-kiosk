@@ -18,7 +18,7 @@ func Store(r *web.Request) *web.Response {
 
 	packet, err := services.From(r).Cloud.Roast(r, seed)
 	if err != nil {
-		slog.WarnContext(r, "The booth uses a fallback roast.", "error", err)
+		slog.WarnContext(r, "The booth got no roast.", "error", err)
 
 		return web.JSON(map[string]string{"message": "No roast this time."}).WithStatus(http.StatusServiceUnavailable)
 	}

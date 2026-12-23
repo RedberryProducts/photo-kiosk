@@ -2,13 +2,13 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vite-plus/test';
 
-import { FALLBACKS } from '@/kiosk/content';
+import { TEST_ROAST } from '@/kiosk/roast.fixture';
 
 import { DamageReceipt } from './DamageReceipt';
 
 function receipt(number: number | null): string {
     const details = {
-        packet: FALLBACKS[0],
+        packet: TEST_ROAST,
         scores: [40, 60] as [number, number],
         url: 'https://server.test/s/1',
         number,

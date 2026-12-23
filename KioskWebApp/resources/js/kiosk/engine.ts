@@ -8,9 +8,8 @@ import { failureText } from './failure';
 import type { Head } from './heads';
 import { pickRandom } from './heads';
 import { view, viewRect } from './stage';
+import { RoastWriter } from './roastWriter';
 import { finalSwing, strikeOn } from './strike';
-import { fallbackFor, seedFor } from './roast';
-import { RoastMemory } from './roastMemory';
 import type { FlowEvent, FlowState, Screen } from './flow';
 import { flow, initialFlow, sessionOf } from './flow';
 import type { Painter } from './draw';
@@ -44,10 +43,8 @@ interface Session {
     prev: number;
     aim: Head | null;
     side: 1 | -1;
-    turn: number;
-    packet: RoastPacket;
-    written: RoastPacket | null;
-    roast: AbortController;
+    packet: RoastPacket | null;
+    waitingSince: number | null;
     paint: Painter | null;
     photos: { a?: Photo; b?: Photo };
     failed: 'a' | 'b' | null;
@@ -65,6 +62,9 @@ const CUES = [
     [TIMING.meeny, 'meeny'],
     [TIMING.miney, 'miney'],
 ] as const;
+
+// The ball swings there and back one and a half times before the apex...
+const SWING = (TIMING.apex - TIMING.turn) / 1.5;
 
 const SOUNDS: [number, Sound][] = [
     [3, 'chain'],
@@ -98,7 +98,7 @@ export class Kiosk {
     private since = performance.now();
     private session: Session | null = null;
     private sessions = 0;
-    private memory = new RoastMemory();
+    private roasts: RoastWriter;
     private lastFailure: string | null = null;
     onChange?: (screen: Screen) => void;
 
@@ -108,7 +108,10 @@ export class Kiosk {
         public camera: Camera,
         private devices: Devices,
         public options: KioskOptions,
-    ) {}
+    ) {
+        this.roasts = new RoastWriter((seed) => this.devices.roast(seed));
+        this.roasts.prepare();
+    }
 
     get failure(): string | null {
         return this.lastFailure;
@@ -141,7 +144,6 @@ export class Kiosk {
         const now = performance.now();
         const id = ++this.sessions;
         this.lastFailure = null;
-        const turn = this.memory.nextTurn();
         this.session = {
             id,
             band,
@@ -151,10 +153,8 @@ export class Kiosk {
             prev: opening - 1,
             aim: null,
             side: Math.random() < 0.5 ? -1 : 1,
-            turn,
-            packet: fallbackFor(turn),
-            written: null,
-            roast: new AbortController(),
+            packet: null,
+            waitingSince: null,
             paint: null,
             photos: {},
             failed: null,
@@ -166,7 +166,7 @@ export class Kiosk {
                 'WB-' +
                 Array.from({ length: 4 }, () => 'ACDEFGHJKMNPQRTUVWXY2346789'[Math.floor(Math.random() * 27)]).join(''),
         };
-        void this.writeRoast(this.session);
+        this.roasts.prepare();
         this.dispatch({ type: 'start', session: id });
     }
 
@@ -212,6 +212,20 @@ export class Kiosk {
         if (s.pausedAt === null && this.clock(s, now) >= holdAt) s.pausedAt = s.start + s.pausedTotal + holdAt * 1000;
     }
 
+    // Until the roast is there, the ball swings on and the booth counts "Eeny, meeny, miney" again: a whole swing back
+    // is the same place in the same motion, so nothing stops or jumps. After BUDGET.roastMs, or at once when the model
+    // failed, the run goes on with a ready-made roast.
+    private swingUntilRoast(s: Session, now: number) {
+        const late = this.clock(s, now) - TIMING.apex;
+        if (s.pausedAt !== null || late < 0 || s.prev >= TIMING.apex) return;
+        if (this.roasts.ready || this.roasts.failed) return;
+        s.waitingSince ??= now;
+        if (now - s.waitingSince > BUDGET.roastMs) return;
+        const back = SWING * (Math.floor(late / SWING) + 1);
+        s.pausedTotal += back * 1000;
+        s.prev -= back;
+    }
+
     private pause(s: Session) {
         s.pausedAt ??= performance.now();
     }
@@ -222,23 +236,20 @@ export class Kiosk {
         s.pausedAt = null;
     }
 
+    close() {
+        this.roasts.stop();
+        this.reset();
+    }
+
     reset() {
         this.dispatch({ type: 'reset' });
     }
 
     private purge() {
         this.session?.abort.abort('cleared');
-        this.session?.roast.abort('cleared');
         this.session?.photos.a?.bitmap.close();
         this.session?.photos.b?.bitmap.close();
         this.session = null;
-    }
-
-    private async writeRoast(s: Session) {
-        const seed = seedFor(s.turn, this.memory.recent);
-        const packet = await this.devices.roast(seed, s.roast.signal).catch(() => null);
-        if (!packet || this.session !== s || s.roast.signal.aborted) return;
-        s.written = packet;
     }
 
     private advance(s: Session, t: number) {
@@ -261,11 +272,8 @@ export class Kiosk {
     }
 
     private lockPacket(s: Session) {
-        s.roast.abort('locked');
-        const packet = s.written ?? fallbackFor(s.turn);
-        s.packet = packet;
-        s.paint = prepareRoast(this.ctx, packet);
-        this.memory.remember(packet);
+        s.packet = this.roasts.take();
+        s.paint = prepareRoast(this.ctx, s.packet);
     }
 
     private pickTarget(s: Session) {
@@ -294,8 +302,9 @@ export class Kiosk {
     }
 
     private async release(s: Session) {
+        const { packet } = s;
         const { a, b } = s.photos;
-        if (!a || !b) return;
+        if (!packet || !a || !b) return;
         s.released = true;
         const timeout = new Promise<null>((resolve) =>
             setTimeout(() => {
@@ -304,7 +313,7 @@ export class Kiosk {
             }, BUDGET.galleryMs),
         );
         const delivered = await Promise.race([
-            this.devices.deliver({ a: a.blob, b: b.blob, packet: s.packet }, s.abort.signal).catch((error: unknown) => {
+            this.devices.deliver({ a: a.blob, b: b.blob, packet }, s.abort.signal).catch((error: unknown) => {
                 this.lastFailure = failureText(error);
                 return null;
             }),
@@ -318,7 +327,7 @@ export class Kiosk {
         s.url = url;
         const scoreA = 5 + Math.floor(Math.random() * 11);
         const scoreB = 10 + Math.floor(Math.random() * 36);
-        const job = this.devices.print({ packet: s.packet, scores: [scoreA, scoreB], url, number });
+        const job = this.devices.print({ packet, scores: [scoreA, scoreB], url, number });
         const ack = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), BUDGET.printerAckMs));
         const accepted = await Promise.race([job.accepted.then(() => true), ack]);
         if (!accepted) {
@@ -332,6 +341,7 @@ export class Kiosk {
     }
 
     frame(now: number) {
+        if (this.session && this.screen === 'run') this.swingUntilRoast(this.session, now);
         const s = this.session;
         if (s && this.screen === 'run') this.holdForCandid(s, now);
         if (s && (this.screen === 'run' || this.screen === 'prep')) this.advance(s, this.clock(s, now));
@@ -607,7 +617,7 @@ export class Kiosk {
         const dir = this.side(s);
         if (this.options.reduced) return [600, 94, 130, 0];
         if (t < TIMING.apex) {
-            const phase = (Math.PI * 3 * (t - 3)) / (TIMING.apex - 3);
+            const phase = (Math.PI * 2 * (t - TIMING.turn)) / SWING;
             const entry = clamp((t - 3) / 0.64);
             const theta = -dir * (amplitude + 0.35 * (1 - smooth(entry))) * Math.cos(phase);
             const wobble = high ? 10 * (1 - entry) * Math.sin(17 * t) : 0;

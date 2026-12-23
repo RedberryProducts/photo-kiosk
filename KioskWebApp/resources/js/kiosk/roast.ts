@@ -1,75 +1,58 @@
 import type { RoastPacket } from './content';
-import { FALLBACKS } from './content';
 import { pickRandom } from './heads';
 
-// Same order as FALLBACKS, so the reserve for a turn is always from the theme the model was asked for...
 export const THEMES = ['WORK_BREAKDOWN', 'BREAK_UP', 'BROKEN_PROMISE', 'SOMETHING_ELSE'] as const;
 
 export type Theme = (typeof THEMES)[number];
 
-// The habits a roast can be about. The booth picks one at random, because the model has no memory of earlier guests
-// and keeps choosing the same favourite when it picks for itself.
-export const SCENES: Record<Theme, string[]> = {
+// The starting areas system.txt lists under each theme, and nothing else. Keep both in step.
+export const CUES: Record<Theme, string[]> = {
     WORK_BREAKDOWN: [
-        'looking at other jobs after a bad meeting',
-        'planning to quit on Sunday, then going to work on Monday',
-        'writing I hope this email finds you well',
-        'leaving work until the last minute',
-        'taking all day for a two-minute task',
-        'pretending to listen in a meeting',
-        'laughing at a joke you did not hear at work',
-        'saying no problem when it is a problem',
-        'practising how to quit, then not quitting',
-        'agreeing to more work while trying to quit',
-        'blaming Tbilisi traffic for being late to work',
+        'Taking a break before starting work',
+        'Pretending to understand a meeting',
+        'Saying you’ll finish something today',
+        'Laughing at a joke you didn’t hear',
+        'Preparing to work instead of actually working',
+        'Checking the time repeatedly',
+        'Forgetting why you opened a tab',
+        'Saying “no worries” when something is clearly annoying',
+        'Agreeing to something before understanding it',
     ],
     BREAK_UP: [
-        'writing a message, then deleting it',
-        'showing a message to friends before answering',
-        'worrying about a short reply',
-        'checking who viewed your story',
-        'muting someone, then checking their page',
-        'scrolling too far down a profile',
-        'accidentally liking an old photo',
-        'keeping screenshots of a chat',
-        'forgetting to answer a message',
-        'deleting a dating app, then downloading it again',
-        'saying never again, then looking again',
+        'Asking friends what to reply',
+        'Checking someone’s profile after saying you don’t care',
+        'Writing and deleting messages',
+        'Checking who viewed your story',
+        'Pretending not to be interested',
+        'Bringing up someone you said you would stop talking about',
+        'Taking too long to reply on purpose',
+        'Overthinking a simple message',
     ],
     BROKEN_PROMISE: [
-        'saying you are outside when you are not',
-        'leaving in five minutes',
-        'starting on Monday',
-        'going to the gym',
-        'watching only one episode',
-        'promising to catch up soon',
-        'promising to leave a party early, then staying late',
-        'finishing it tomorrow',
-        'telling the Bolt driver you are coming down',
-        'telling your mother you are almost home',
+        'Being ready in five minutes',
+        'Saying you’re already on your way',
+        'Leaving a party early',
+        'Having just one drink',
+        'Watching one more episode',
+        'Going to bed early',
+        'Starting something tomorrow',
+        'Promising to stop checking your phone',
+        'Saying you won’t order food and then ordering food',
     ],
     SOMETHING_ELSE: [
-        'using the wrong door',
-        'saying you are full, then eating more khinkali',
-        'eating khinkali with a fork',
-        'saying goodbye at the door for an hour',
-        'telling your grandmother you already ate',
-        'using the wrong door',
-        'saying goodbye, then walking the same way',
-        'laughing at something you did not hear',
-        'being happy when plans are cancelled',
-        'refusing food, then taking some',
-        'waving back at someone who waved at another person',
-        'forgetting a name right after hearing it',
-        'opening the fridge again and again',
-        'saying you too to the waiter',
-        'pretending to be busy to avoid small talk',
+        'Taking food after saying you don’t want any',
+        'Making plans and rejecting everyone’s suggestions',
+        'Saying goodbye and continuing the conversation',
+        'Telling a story that takes too long',
+        'Laughing without knowing what happened',
+        'Pretending you know a song',
+        'Being relieved when plans are cancelled',
+        'Taking forever to choose what to eat',
+        'Repeating a story everyone has already heard',
+        'Asking someone a question and immediately getting distracted',
+        'Walking in the wrong direction with complete confidence',
     ],
 };
-
-export const SHAPES = ['story', 'diagnosis'] as const;
-
-export type Shape = (typeof SHAPES)[number];
 
 // The most the server accepts...
 export const AVOID_LIMIT = 10;
@@ -77,16 +60,11 @@ const LONGEST_AVOID = 200;
 
 export interface Seed {
     theme: Theme;
-    scene: string;
-    shape: Shape;
+    cue: string;
     avoid: string[];
 }
 
-// Shapes alternate from guest to guest. The theme order moves along by one each round, so every theme gets both shapes.
-export function shapeFor(turn: number): Shape {
-    return turn % 2 === 0 ? 'story' : 'diagnosis';
-}
-
+// The order moves along by one each round, so a theme isn't tied to one shape while the model alternates them.
 function themeIndex(turn: number): number {
     return (turn + Math.floor(turn / THEMES.length)) % THEMES.length;
 }
@@ -95,14 +73,9 @@ export function seedFor(turn: number, avoid: string[]): Seed {
     const theme = THEMES[themeIndex(turn)];
     return {
         theme,
-        scene: pickRandom(SCENES[theme]) ?? '',
-        shape: shapeFor(turn),
+        cue: pickRandom(CUES[theme]) ?? '',
         avoid: avoid.slice(-AVOID_LIMIT).map((roast) => roast.slice(0, LONGEST_AVOID)),
     };
-}
-
-export function fallbackFor(turn: number): RoastPacket {
-    return FALLBACKS[themeIndex(turn)];
 }
 
 const FIELDS: (keyof RoastPacket)[] = [
@@ -124,28 +97,15 @@ export function validPacket(value: unknown): value is RoastPacket {
     return FIELDS.every((key) => typeof packet[key] === 'string' && packet[key].trim() !== '');
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-    !!value && typeof value === 'object' && !Array.isArray(value);
-
-// The model may wrap the packet in { roast: ... } and nest item_a, item_b and condition under situation;
-// the booth works with the flat packet either way.
-export function toPacket(value: unknown): RoastPacket | null {
-    const body = isObject(value) && isObject(value.roast) ? value.roast : value;
-    if (!isObject(body)) return null;
-    const packet = isObject(body.situation) ? { ...body.situation, ...body } : body;
-    if (!validPacket(packet)) return null;
-    return Object.fromEntries(FIELDS.map((key) => [key, packet[key]])) as unknown as RoastPacket;
-}
-
-export async function requestRoast(seed: Seed, signal: AbortSignal): Promise<RoastPacket | null> {
+export async function requestRoast(seed: Seed): Promise<RoastPacket | null> {
     const response = await fetch('/api/roasts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(seed),
-        signal,
     });
     if (!response.ok) return null;
-    return toPacket(await response.json());
+    const packet: unknown = await response.json();
+    return validPacket(packet) ? packet : null;
 }
 
 // The caption the guest saw on screen, kept with their photos in the gallery.

@@ -38,7 +38,7 @@ export interface PrintJob {
 export interface Devices {
     sensorAvailable: boolean;
     deliver(delivery: Delivery, signal: AbortSignal): Promise<Delivered>;
-    roast(seed: Seed, signal: AbortSignal): Promise<RoastPacket | null>;
+    roast(seed: Seed): Promise<RoastPacket | null>;
     print(receipt: Receipt): PrintJob;
 }
 

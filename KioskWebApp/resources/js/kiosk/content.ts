@@ -83,6 +83,7 @@ export const TIMING = {
 } as const;
 
 export const BUDGET = {
+    roastMs: 6000,
     emptyFrameMs: 5000,
     galleryMs: 8000,
     shotMs: 15000,
@@ -130,53 +131,6 @@ export interface RoastPacket {
     warranty: string;
     bright_side: string;
 }
-
-export const FALLBACKS: RoastPacket[] = [
-    {
-        setup: 'You booked a meeting.',
-        beat: 'About having fewer meetings.',
-        punchline: 'Every Monday.',
-        item_a: 'One meeting',
-        item_b: 'Weekly repeat',
-        condition: 'You added a meeting to remove one.',
-        repair: 'Cancel Monday’s meeting. Goal reached.',
-        warranty: 'Void if we meet to celebrate.',
-        bright_side: 'You just gave everyone an hour of Monday back.',
-    },
-    {
-        setup: 'You deleted your ex’s number.',
-        beat: 'Then you called it.',
-        punchline: 'From memory.',
-        item_a: 'Deleted contact',
-        item_b: 'Perfect memory',
-        condition: 'The number is gone. You still know it.',
-        repair: 'Learn the pizza place’s number instead.',
-        warranty: 'Covers one call. Pizza only.',
-        bright_side: 'You remember the little things people tell you. Keep that.',
-    },
-    {
-        setup: 'You said you’d come.',
-        beat: 'We saved you a seat.',
-        punchline: 'It’s wearing a coat now.',
-        item_a: 'One empty seat',
-        item_b: 'One warm coat',
-        condition: 'The coat has met everyone.',
-        repair: 'Come get your seat before dessert.',
-        warranty: 'The coat gets dessert if you’re late.',
-        bright_side: 'We saved the seat because we wanted you there.',
-    },
-    {
-        setup: 'You asked AI for honesty.',
-        beat: 'It answered.',
-        punchline: '“Try again. Be nicer.”',
-        item_a: 'Honest answer',
-        item_b: 'Emergency rewrite',
-        condition: 'The truth is getting a nicer version.',
-        repair: 'Read the first answer once. Quietly.',
-        warranty: 'Unlimited edits until you’re right.',
-        bright_side: 'You can laugh at yourself. That makes the edits worth it.',
-    },
-];
 
 const LOCAL_DEMO_GALLERY_URL = 'http://localhost:8001/photos/demo';
 

@@ -40,6 +40,6 @@ Sober breath lowers the reading. Blows recorded on the kiosk:
 | Had a little | 985 | 1260 |
 | Had a lot | 555 | 16448 |
 
-After 4 failed reads in a row the booth shows "TAP TO START" and tries again every 5 seconds. A tap starts a run without a band, whether or not the sensor works. It has no blow to answer, so it skips the sensor line and "My turn." and opens on "Eeny,". The AI roast then has about 4 seconds to arrive instead of 7; after that the booth uses a ready-made one.
+After 4 failed reads in a row the booth shows "TAP TO START" and tries again every 5 seconds. A tap starts a run without a band, whether or not the sensor works. It has no blow to answer, so it skips the sensor line and "My turn." and opens on "Eeny,". The AI roast is written before the guest starts (`kiosk/roastWriter.ts`), so a tapped run gets it too. If it isn't ready, the ball keeps swinging and the booth repeats "Eeny, meeny, miney" for about 6 seconds, then shows a ready-made one.
 
 `?sensor=off` turns the sensor off and `?sensor=demo` keeps the blow screen without reading it.
