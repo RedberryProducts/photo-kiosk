@@ -10,7 +10,12 @@ import (
 	"app/tests"
 )
 
-var seed = map[string]any{"theme": "WORK_BREAKDOWN", "cue": "fewer meetings", "avoid": []string{}}
+var seed = map[string]any{
+	"theme": "WORK_BREAKDOWN",
+	"scene": "putting off a deadline",
+	"shape": "story",
+	"avoid": []string{},
+}
 
 func connected(t *testing.T) *laraveltest.Client {
 	return tests.New(t, laraveltest.Env(map[string]string{
@@ -30,7 +35,9 @@ func TestTheBoothGetsItsRoastFromTheServer(t *testing.T) {
 		return req.Method == http.MethodPost &&
 			req.URL == "https://server.test/api/v1/roasts" &&
 			req.HasHeader("Authorization", "Bearer kiosk-secret") &&
-			req.Data()["cue"] == "fewer meetings"
+			req.Data()["theme"] == "WORK_BREAKDOWN" &&
+			req.Data()["scene"] == "putting off a deadline" &&
+			req.Data()["shape"] == "story"
 	})
 }
 

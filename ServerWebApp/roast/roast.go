@@ -20,7 +20,10 @@ const (
 
 var Themes = []string{BreakUp, BrokenPromise, WorkBreakdown, SomethingElse}
 
-// The booth locks the roast six seconds into a session, so the model gets one short deadline...
+// Shapes are the ways system.txt can build a roast.
+var Shapes = []string{"story", "diagnosis"}
+
+// The booth locks the roast about seven seconds into a session, so the model gets one short deadline...
 const timeout = 4500 * time.Millisecond
 
 //go:embed prompt/system.txt
@@ -28,7 +31,8 @@ var systemPrompt string
 
 type Seed struct {
 	Theme string   `json:"theme"`
-	Cue   string   `json:"cue"`
+	Scene string   `json:"scene,omitzero"`
+	Shape string   `json:"shape,omitzero"`
 	Avoid []string `json:"avoid"`
 }
 

@@ -10,7 +10,7 @@ apk cache sync
 git clone https://github.com/RedberryProducts/photo-kiosk.git /tmp/photo-kiosk
 ```
 
-Each deployment overwrites the installed OpenRC scripts for `kiosk-web`, `kiosk` and `bootsplash`, the Chromium launcher and the managed browser policy from the checkout. Boot splash enablement stays unchanged. If the checkout is missing any of these files, the installer stops before making changes.
+Each deployment overwrites the installed OpenRC scripts for `kiosk-sensor`, `kiosk-web`, `kiosk` and `bootsplash`, the Chromium launcher and the managed browser policy from the checkout. Boot splash enablement stays unchanged. If the checkout is missing any of these files, the installer stops before making changes.
 
 The installer adds `kiosk-web` to the `camera` group and installs the Canon USB rule for udev. After reboot, check `id kiosk-web` and `gphoto2 --auto-detect`. With the booth running, test the preview via `curl -s --max-time 8 http://127.0.0.1:8080/api/camera-preview | head -c 100 | strings`. A working stream starts with a frame header and `Content-Type: image/jpeg`. Avoid a second capture process while the booth holds the USB device.
 
@@ -18,7 +18,7 @@ Before deploying, prepare `/home/kiosk/.env` as root with mode 600. For an exist
 
 Every deployment copies `/home/kiosk/.env` over `/home/kiosk/kiosk-web/.env`. Edit the source and rerun the installer to apply changes. A service restart alone reads the deployed copy. The installer stops before downloading if the source is missing, empty or a symlink.
 
-Run as root between sessions. Clone again if a reboot cleared the temporary checkout. Each invocation downloads the matching Linux asset from the [latest GitHub release](https://github.com/RedberryProducts/photo-kiosk/releases/latest), checks GitHub’s SHA-256 digest when supplied, installs the application, runs `lbu commit` and `sync`, then **automatically reboots the Pi**. OpenRC starts both services at boot. If saving fails, the script exits without rebooting. No version argument is needed. The installer detects ARM64 on the Pi or AMD64 on an x86_64 VM.
+Run as root between sessions. Clone again if a reboot cleared the temporary checkout. Each invocation downloads the matching Linux asset from the [latest GitHub release](https://github.com/RedberryProducts/photo-kiosk/releases/latest), checks GitHub’s SHA-256 digest when supplied, installs the application, runs `lbu commit` and `sync`, then **automatically reboots the Pi**. OpenRC starts the sensor, web app and browser at boot. If saving fails, the script exits without rebooting. No version argument is needed. The installer detects ARM64 on the Pi or AMD64 on an x86_64 VM.
 
 ```sh
 cd /tmp/photo-kiosk
@@ -50,6 +50,24 @@ wget -O /dev/null http://127.0.0.1:8080/up
 ```
 
 OpenRC retries exited processes indefinitely with a two-second delay. An administrative stop or a hung process will not trigger this recovery. Check `/tmp/kiosk-web-error.log` and `/tmp/kiosk-error.log` for startup failures.
+
+## FC-22 sensor
+
+The installer adds Python 3 if needed, loads `i2c-dev` at boot and grants the dedicated `kiosk-sensor` account access to `/dev/i2c-1` through udev. The Pi must have I2C bus 1 enabled and the ADC at address `0x49`. The sensor service starts independently of the browser and web app, even with the ADC missing.
+
+`GET /` on TCP port 8081 allows unauthenticated reads on all IPv4 interfaces, including cross-origin browser requests. Keep this port on a trusted network. From another machine, replace `127.0.0.1` with the Pi's IP address.
+
+```sh
+rc-service kiosk-sensor status
+curl -i --max-time 3 http://127.0.0.1:8081/
+tail /tmp/kiosk-sensor-error.log
+```
+
+A successful response contains one signed reading and both voltages in volts, for example `{"raw":12345,"adc_voltage":1.543125,"fc22_voltage":3.08625}`. The service reads continuously, waiting half a second between attempts. Every attempt reopens the bus in a separate process with a one-second timeout. All clients share the latest sample.
+
+Before the first reading, after a failed attempt or when the sample reaches 1.5 seconds old, the endpoint returns HTTP 503 with `{"error":"sensor unavailable"}`. To check recovery, start with the ADC unavailable and repeat the request after restoring it. Expect HTTP 200 without restarting the service. If 503 persists, check the log and `ls -l /dev/i2c-1`. A disconnected analog probe can still produce a voltage if the ADC itself remains reachable.
+
+Run the hardware-independent tests from the repository root with `python3 -B -m unittest discover -s KioskOS/tests`.
 
 ## Deploy or reboot from the Admin terminal
 

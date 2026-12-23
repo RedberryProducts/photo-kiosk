@@ -15,15 +15,17 @@ import (
 
 type StoreRoast struct {
 	Theme string   `json:"theme"`
-	Cue   string   `json:"cue"`
+	Scene string   `json:"scene"`
+	Shape string   `json:"shape"`
 	Avoid []string `json:"avoid"`
 }
 
 func (f *StoreRoast) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Theme, rule.Required, rule.In(roast.Themes...)),
-		rule.Field(&f.Cue, rule.Required, rule.Max(40)),
-		rule.Field(&f.Avoid, rule.Max(10), rule.Each(rule.Required, rule.Max(80))),
+		rule.Field(&f.Scene, rule.Max(80)),
+		rule.Field(&f.Shape, rule.In(append([]string{""}, roast.Shapes...)...)),
+		rule.Field(&f.Avoid, rule.Max(10), rule.Each(rule.Required, rule.Max(200))),
 	)
 }
 
@@ -34,7 +36,12 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	writer := services.From(r).Roasts
-	seed := roast.Seed{Theme: form.Theme, Cue: form.Cue, Avoid: form.Avoid}
+	seed := roast.Seed{
+		Theme: form.Theme,
+		Scene: form.Scene,
+		Shape: form.Shape,
+		Avoid: form.Avoid,
+	}
 	start := time.Now()
 
 	packet, err := writer.Write(r, seed)

@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+
+description="FC-22 voltage HTTP service"
+supervisor=supervise-daemon
+command=/usr/bin/python3
+command_args="-I /usr/local/bin/kiosk_sensor.py"
+command_user="kiosk-sensor:kiosk-sensor"
+respawn_delay=2
+respawn_max=0
+error_log="/tmp/kiosk-sensor-error.log"
+
+depend() {
+    need localmount
+    after loopback modules
+}
