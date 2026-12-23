@@ -11,5 +11,15 @@ error_log="/tmp/kiosk-sensor-error.log"
 
 depend() {
     need localmount
-    after loopback modules
+    after loopback modules udev-trigger udev-settle
+}
+
+start_pre() {
+    # A bus present before udev starts can retain the kernel's permissions.
+    # The udev rule handles devices that appear later.
+    if [ -c /dev/i2c-1 ]; then
+        chgrp kiosk-sensor /dev/i2c-1 && chmod 0660 /dev/i2c-1 ||
+            ewarn "Could not set /dev/i2c-1 permissions, sensor will retry"
+    fi
+    return 0
 }

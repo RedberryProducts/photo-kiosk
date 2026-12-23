@@ -56,6 +56,8 @@ OpenRC retries exited processes indefinitely with a two-second delay. An adminis
 
 The installer adds Python 3 if needed, loads `i2c-dev` at boot and grants the dedicated `kiosk-sensor` account access to `/dev/i2c-1` through udev. The Pi must have I2C bus 1 enabled and the ADC at address `0x49`. The sensor service starts independently of the browser and web app, even with the ADC missing.
 
+At service startup OpenRC also sets group `kiosk-sensor` and mode `0660` on an existing `/dev/i2c-1`. If the log reports permission denied, run `rc-service kiosk-sensor restart` and check `ls -l /dev/i2c-1`. Expect `crw-rw----` and group `kiosk-sensor`. The device node is recreated at boot, so saving a manual permission change with LBU alone will not work.
+
 `GET /` on TCP port 8081 allows unauthenticated reads on all IPv4 interfaces, including cross-origin browser requests. Keep this port on a trusted network. From another machine, replace `127.0.0.1` with the Pi's IP address.
 
 ```sh
