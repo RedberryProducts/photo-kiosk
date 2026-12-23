@@ -265,23 +265,23 @@ func SearchedRoast(roast string) string {
 	return strings.Join(RoastWords(roast), " ")
 }
 
-// FillSearchedRoasts stores SearchedRoast for visits completed without it: an older server still running during a
-// deploy completes visits that word search would otherwise never find.
+// FillSearchedRoasts stores SearchedRoast for visits that don't have it: visits from before it was stored, and
+// visits an older server still running during a deploy completed. Word search finds a visit only once it has it.
 func FillSearchedRoasts(ctx context.Context) error {
-	sessions, err := model.Query[models.PhotoSession]().
-		WhereNotNull("roast").WhereNull("searched_roast").Limit(500).Get(ctx)
-	if err != nil {
-		return err
-	}
-	for _, session := range sessions {
-		searched := SearchedRoast(*session.Roast)
-		if _, err := db.Table("photo_sessions").WhereEq("id", session.ID).WhereNull("searched_roast").
-			Update(ctx, db.Values{"searched_roast": searched}); err != nil {
+	for {
+		sessions, err := model.Query[models.PhotoSession]().
+			WhereNotNull("roast").WhereNull("searched_roast").OrderBy("id").Limit(500).Get(ctx)
+		if err != nil || len(sessions) == 0 {
 			return err
 		}
+		for _, session := range sessions {
+			searched := SearchedRoast(*session.Roast)
+			if _, err := db.Table("photo_sessions").WhereEq("id", session.ID).WhereNull("searched_roast").
+				Update(ctx, db.Values{"searched_roast": searched}); err != nil {
+				return err
+			}
+		}
 	}
-
-	return nil
 }
 
 // maxSearchWords keeps a long search from scoring every roast of the event dozens of times.
