@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import type { RoastPacket } from './content';
+import { FALLBACKS } from './fallbacks';
 import type { Seed } from './roast';
-import { AVOID_LIMIT, roastLine, THEMES } from './roast';
+import { AVOID_LIMIT, roastLine, THEMES, validPacket } from './roast';
 import { TEST_ROAST } from './roast.fixture';
 import { RETRY_MS, RoastWriter } from './roastWriter';
 
@@ -50,14 +51,39 @@ describe('RoastWriter', () => {
         expect(seeds[1].theme).not.toBe(seeds[0].theme);
     });
 
-    it('has nothing to hand over until the model answers', async () => {
+    it('hands over a ready-made roast when the model is late, and keeps the late one for the next guest', async () => {
         const { writer, seeds, answer } = slowModel();
         writer.prepare();
         expect(writer.ready).toBe(false);
-        expect(writer.take()).toBeNull();
+        expect(writer.failed).toBe(false);
+        expect(FALLBACKS).toContain(writer.take());
         expect(seeds).toHaveLength(1);
         await answer(0, roast(1));
         expect(writer.take()).toEqual(roast(1));
+    });
+
+    it('knows when the model failed, and shows every ready-made roast before repeating one', async () => {
+        const writer = new RoastWriter(() => Promise.reject(new Error('offline')));
+        const shown = new Set<RoastPacket>();
+        for (let i = 0; i < FALLBACKS.length; i++) {
+            writer.prepare();
+            await settle();
+            expect(writer.failed).toBe(true);
+            shown.add(writer.take());
+        }
+        writer.stop();
+        expect(shown.size).toBe(FALLBACKS.length);
+    });
+
+    it('has only complete ready-made roasts within the prompt’s length rules', () => {
+        const words = (text: string) => text.split(/\s+/).length;
+        for (const packet of FALLBACKS) {
+            const { setup, beat, punchline, ...followUp } = packet;
+            expect(validPacket(packet)).toBe(true);
+            for (const line of [setup, beat, punchline]) expect(words(line), line).toBeLessThanOrEqual(9);
+            expect(words([setup, beat, punchline].join(' '))).toBeLessThanOrEqual(25);
+            for (const bullet of Object.values(followUp)) expect(words(bullet), bullet).toBeLessThanOrEqual(10);
+        }
     });
 
     it('keeps asking after a failure until a roast is written', async () => {

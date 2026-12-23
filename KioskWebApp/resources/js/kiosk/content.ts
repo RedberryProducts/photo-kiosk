@@ -80,7 +80,7 @@ export const TIMING = {
 } as const;
 
 export const BUDGET = {
-    roastMs: 20000,
+    roastMs: 6000,
     emptyFrameMs: 5000,
     galleryMs: 8000,
     shotMs: 7000,

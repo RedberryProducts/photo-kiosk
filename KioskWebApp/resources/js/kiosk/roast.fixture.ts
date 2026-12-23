@@ -1,6 +1,6 @@
 import type { RoastPacket } from './content';
 
-/** A roast for tests only; the booth shows nothing but what the model writes. */
+/** A roast for tests only. */
 export const TEST_ROAST: RoastPacket = {
     setup: 'You said one thing.',
     beat: 'Then you did another.',

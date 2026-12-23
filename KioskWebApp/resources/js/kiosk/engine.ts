@@ -211,19 +211,18 @@ export class Kiosk {
         if (s.pausedAt === null && this.clock(s, now) >= holdAt) s.pausedAt = s.start + s.pausedTotal + holdAt * 1000;
     }
 
-    // Every roast comes from the model. Until it is there, the ball swings on and the booth counts "Eeny, meeny,
-    // miney" again: a whole swing back is the same place in the same motion, so nothing stops or jumps.
+    // Until the roast is there, the ball swings on and the booth counts "Eeny, meeny, miney" again: a whole swing back
+    // is the same place in the same motion, so nothing stops or jumps. After BUDGET.roastMs, or at once when the model
+    // failed, the run goes on with a ready-made roast.
     private swingUntilRoast(s: Session, now: number) {
         const late = this.clock(s, now) - TIMING.apex;
-        if (s.packet || s.pausedAt !== null || late < 0 || s.prev >= TIMING.apex || this.roasts.ready) return;
+        if (s.pausedAt !== null || late < 0 || s.prev >= TIMING.apex) return;
+        if (this.roasts.ready || this.roasts.failed) return;
+        s.waitingSince ??= now;
+        if (now - s.waitingSince > BUDGET.roastMs) return;
         const back = SWING * (Math.floor(late / SWING) + 1);
         s.pausedTotal += back * 1000;
         s.prev -= back;
-        s.waitingSince ??= now;
-        if (now - s.waitingSince > BUDGET.roastMs) {
-            console.error(`No roast after ${BUDGET.roastMs / 1000} s`);
-            this.discard();
-        }
     }
 
     private pause(s: Session) {
@@ -273,7 +272,7 @@ export class Kiosk {
 
     private lockPacket(s: Session) {
         s.packet = this.roasts.take();
-        if (s.packet) s.paint = prepareRoast(this.ctx, s.packet);
+        s.paint = prepareRoast(this.ctx, s.packet);
     }
 
     private pickTarget(s: Session) {
