@@ -87,12 +87,15 @@ export function useGallery({ photos, roast, report, damage }: GalleryProps) {
             toast.show(GALLERY_COPY.roastCopied);
             return;
         }
-        // The clipboard is blocked: the roast is selected instead, for the guest to copy themselves.
-        const quote = document.querySelector('.wb-roast');
+        // The clipboard is blocked: the roast's lines are selected instead, without the button's label, for the
+        // guest to copy themselves.
+        const lines = document.querySelectorAll('.wb-roast p');
         const selection = window.getSelection();
-        if (quote && selection) {
+        if (lines.length > 0 && selection) {
             const range = document.createRange();
-            range.selectNodeContents(quote);
+            const last = lines[lines.length - 1];
+            range.setStart(lines[0], 0);
+            range.setEnd(last, last.childNodes.length);
             selection.removeAllRanges();
             selection.addRange(range);
         }
