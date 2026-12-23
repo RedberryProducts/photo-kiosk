@@ -55,6 +55,7 @@ func Show(r *web.Request) *web.Response {
 		"kiosk_id": kiosk.ID,
 		"name":     kiosk.Name,
 		"event_id": eventID,
+		"sensor_enabled": kiosk.SensorEnabled,
 	})
 }
 

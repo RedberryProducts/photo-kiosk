@@ -10,12 +10,13 @@ import (
 )
 
 type Kiosk struct {
-	ID        int64      `json:"id"`
-	Name      string     `json:"name"`
-	TokenHash string     `json:"-"`
-	DeletedAt *time.Time `json:"-"`
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
+	ID            int64      `json:"id"`
+	Name          string     `json:"name"`
+	TokenHash     string     `json:"-"`
+	SensorEnabled bool       `json:"sensor_enabled" db:",default"`
+	DeletedAt     *time.Time `json:"-"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
 // Kiosks leaves out deleted kiosks. Their rows stay because photo sessions and assignment history point at them.

@@ -1,5 +1,5 @@
 import { Form, usePage } from '@inertiajs/react';
-import { Copy, Monitor, Plus, RotateCw, Terminal, Trash2 } from 'lucide-react';
+import { Copy, Monitor, Plus, RotateCw, Terminal, ToggleLeft, ToggleRight, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import {
     EmptyState,
@@ -52,6 +52,38 @@ function KioskToken({ token }: { token: string }) {
                 {copyStatus}
             </p>
         </section>
+    );
+}
+
+function SensorButton({ kiosk }: { kiosk: Kiosk }) {
+    const enabled = kiosk.sensor_enabled;
+    const Icon = enabled ? ToggleRight : ToggleLeft;
+
+    return (
+        <Form
+            action={`/admin/kiosks/${kiosk.id}/sensor`}
+            className="grid gap-1"
+            method="put"
+            options={{ preserveScroll: true }}
+            transform={() => ({ sensor_enabled: !enabled })}
+        >
+            {({ errors, processing }) => (
+                <>
+                    <Button
+                        aria-label={`Sensor for ${kiosk.name}`}
+                        aria-pressed={enabled}
+                        disabled={processing}
+                        size="sm"
+                        type="submit"
+                        variant="outline"
+                    >
+                        <Icon aria-hidden="true" className={enabled ? 'text-[var(--admin-accent)]' : undefined} />
+                        {processing ? 'Saving…' : enabled ? 'Sensor on' : 'Sensor off'}
+                    </Button>
+                    <FieldError>{errors.sensor_enabled}</FieldError>
+                </>
+            )}
+        </Form>
     );
 }
 
@@ -241,6 +273,7 @@ export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null
                                         >
                                             <Terminal aria-hidden="true" /> Terminal
                                         </Button>
+                                        <SensorButton kiosk={kiosk} />
                                         <RebootButton kiosk={kiosk} />
                                         <DeleteButton kiosk={kiosk} />
                                     </div>
