@@ -22,7 +22,8 @@ func TestHomePageDisplaysEventsOrderedByStartTime(t *testing.T) {
 	client.Get("/").AssertOK().AssertInertia("Events/Index").
 		AssertProp("events.0.id", event.ID).
 		AssertProp("events.1.id", otherEvent.ID).
-		AssertProp("events.0.starts_at", event.StartsAt)
+		AssertProp("events.0.starts_at", event.StartsAt).
+		AssertProp("events.0.slug", event.Slug)
 }
 
 func TestHomePageExcludesDeletedEvents(t *testing.T) {
