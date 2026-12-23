@@ -51,6 +51,98 @@ wget -O /dev/null http://127.0.0.1:8080/up
 
 OpenRC retries exited processes indefinitely with a two-second delay. An administrative stop or a hung process will not trigger this recovery. Check `/tmp/kiosk-web-error.log` and `/tmp/kiosk-error.log` for startup failures.
 
+## Deploy or reboot from the Admin terminal
+
+Complete the initial setup above first. Run `id -un` in the Admin terminal and confirm it prints `kiosk-web`. The [terminal shell](../KioskWebApp/terminal/pty_linux.go) inherits the [OpenRC service](etc/init.d/kiosk-web) account. Chromium runs separately as `kiosk`.
+
+**Access scope** — These rules allow any process running as `kiosk-web` to run both scripts as root. `doas` cannot distinguish an Admin terminal session from the rest of the app. If only terminal sessions may have this access, separate the terminal into its own service account before granting permissions.
+
+### One-time setup on the Pi
+
+Run the following once as root. Use a root-owned directory so `kiosk-web` cannot replace the scripts. The deploy script clones into a fresh private directory on every run and cleans it up on exit. This avoids running `rm -rf photo-kiosk` in the caller's working directory.
+
+```sh
+apk add doas git
+apk cache sync
+install -d -o root -g root -m 755 /usr/local/lib/kiosk
+
+cat > /usr/local/lib/kiosk/deploy.sh <<'EOF'
+#!/bin/sh
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd /
+work=$(mktemp -d /tmp/kiosk-deploy.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+git clone https://github.com/RedberryProducts/photo-kiosk.git "$work/photo-kiosk"
+cd "$work/photo-kiosk/KioskOS"
+./install-kiosk.sh
+EOF
+
+cat > /usr/local/lib/kiosk/reboot.sh <<'EOF'
+#!/bin/sh
+exec /sbin/reboot
+EOF
+
+chown root:root /usr/local/lib/kiosk/deploy.sh /usr/local/lib/kiosk/reboot.sh
+chmod 700 /usr/local/lib/kiosk/deploy.sh /usr/local/lib/kiosk/reboot.sh
+
+mkdir -p /etc/doas.d
+cat > /etc/doas.d/99-kiosk.conf <<'EOF'
+deny kiosk-web
+permit nopass kiosk-web as root cmd /usr/local/lib/kiosk/deploy.sh args
+permit nopass kiosk-web as root cmd /usr/local/lib/kiosk/reboot.sh args
+EOF
+chmod 600 /etc/doas.d/99-kiosk.conf
+lbu include /usr/local/lib/kiosk
+lbu status
+```
+
+The trailing `args` allows no arguments. Check for later rules granting `kiosk-web` broader access, including any `reboot.conf` for the separate Admin **Reboot** button. The terminal uses the wrapper below and needs no direct permission for `/sbin/reboot`. Review the pending LBU changes, then save as root.
+
+```sh
+lbu commit && sync
+```
+
+### Admin terminal commands
+
+Between photo sessions, open the kiosk’s Admin terminal and run **one** command. Keep the terminal open until the Pi reboots. Closing it early can interrupt deployment. Deployment runs the repository's default branch installer as root, saves all pending LBU changes and automatically reboots on success. Only enable it if you trust everyone who can change that branch or publish releases.
+
+```sh
+doas -n /usr/local/lib/kiosk/deploy.sh
+```
+
+To reboot without deploying, run
+
+```sh
+doas -n /usr/local/lib/kiosk/reboot.sh
+```
+
+## USB receipt printer
+
+The installer adds `kiosk-web` to Alpine's `lp` group. With `PRINTER_QUEUE` empty, the app sends ESC/POS data directly to `PRINTER_DEVICE` (default `/dev/usb/lp0`).
+
+After reboot, run these checks as root. The device should grant write access to group `lp`, and `id` should list `lp`.
+
+```sh
+ls -l /dev/usb/lp0
+id kiosk-web
+```
+
+On an older installation, if `lp` is missing from the user's groups, run these commands between sessions. Review all pending changes before you commit them.
+
+```sh
+addgroup kiosk-web lp
+rc-service kiosk-web restart
+lbu status
+lbu commit
+```
+
+To print a test receipt as the service user, run this as root. Substitute the configured device path if it differs.
+
+```sh
+su -s /bin/sh kiosk-web -c 'printf "Kiosk printer test\n\n\n\n" > /dev/usb/lp0'
+```
+
 ## Hide the pointer on Alpine 3.25
 
 Run `sh KioskOS/remove_mouse.sh` as root from the checkout between sessions. This downloads and verifies Cage 0.3.1, temporarily installs build tools, and builds a separate `/usr/local/bin/cage-no-cursor` against wlroots 0.20. It clears cursor images while leaving mouse and touch input enabled. The script removes the earlier invisible theme, updates the installed launcher, commits LBU and reboots.
