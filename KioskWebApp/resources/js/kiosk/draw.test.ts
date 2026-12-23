@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { underFace } from './draw';
+import { chainLinks, underFace } from './draw';
 
 const stage = { x: 0, y: 0, width: 1200, height: 800 };
 const wide = { x: -200, y: 0, width: 1600, height: 800 };
@@ -35,5 +35,22 @@ describe('underFace', () => {
 
     it('uses the designed height when the chin is unknown', () => {
         expect(underFace([500, 200], 400, 200, 0, stage)).toEqual([500, 605]);
+    });
+});
+
+describe('chainLinks', () => {
+    it('keeps the designed chain when it already reaches the top', () => {
+        expect(chainLinks(216, 269, 0)).toBe(9);
+    });
+
+    it('adds links so a small ball still hangs from the top of the screen', () => {
+        const width = 86.4;
+        const links = chainLinks(width, 500, 0);
+        const top = (985 + links * 92) * (width / 800);
+        expect(top).toBeGreaterThanOrEqual(500);
+    });
+
+    it('needs more links when the chain leans', () => {
+        expect(chainLinks(86.4, 500, 40)).toBeGreaterThan(chainLinks(86.4, 500, 0));
     });
 });
