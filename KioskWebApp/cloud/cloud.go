@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/httpclient"
 )
 
+// Longer than the server's own 4.5 seconds for the model...
 const roastTimeout = 5 * time.Second
 
 // Event Wi-Fi may need these tuned; DeliveryTimeout must stay under the booth's 8 s gallery budget.
@@ -72,7 +73,8 @@ var (
 
 type Seed struct {
 	Theme string   `json:"theme"`
-	Cue   string   `json:"cue"`
+	Scene string   `json:"scene"`
+	Shape string   `json:"shape"`
 	Avoid []string `json:"avoid"`
 }
 

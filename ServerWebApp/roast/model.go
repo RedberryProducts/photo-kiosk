@@ -66,7 +66,6 @@ func defaultModel(p Provider) string {
 	return "gemini-3.1-flash-lite"
 }
 
-// GoAI turns Gemini 3 thinking up to "high" by default; even "low" sometimes stalls past the booth's six-second budget...
 func defaultReasoning(p Provider) string {
 	if p == OpenAI {
 		return "low"

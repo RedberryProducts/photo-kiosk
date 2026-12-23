@@ -1,38 +1,108 @@
 import type { RoastPacket } from './content';
 import { FALLBACKS } from './content';
-
-export const THEMES = {
-    WORK_BREAKDOWN: ['fewer meetings', 'tiny change', 'the boss', 'as discussed', 'deadline'],
-    BREAK_UP: ['never again', 'deleted number', 'blocked ex', 'second date', 'single by choice'],
-    BROKEN_PROMISE: ['next week', 'reading goal', 'cancelled plans', 'screen time', 'new year planner'],
-    SOMETHING_ELSE: ['two drinks', 'hat', 'phone', 'pose', 'AI feedback'],
-} as const;
-
-export type Theme = keyof typeof THEMES;
+import { pickRandom } from './heads';
 
 // Same order as FALLBACKS, so the reserve for a turn is always from the theme the model was asked for...
-const ORDER: Theme[] = ['WORK_BREAKDOWN', 'BREAK_UP', 'BROKEN_PROMISE', 'SOMETHING_ELSE'];
+export const THEMES = ['WORK_BREAKDOWN', 'BREAK_UP', 'BROKEN_PROMISE', 'SOMETHING_ELSE'] as const;
 
-export const AVOID_LIMIT = 5;
+export type Theme = (typeof THEMES)[number];
+
+// The habits a roast can be about. The booth picks one at random, because the model has no memory of earlier guests
+// and keeps choosing the same favourite when it picks for itself.
+export const SCENES: Record<Theme, string[]> = {
+    WORK_BREAKDOWN: [
+        'looking at other jobs after a bad meeting',
+        'planning to quit on Sunday, then going to work on Monday',
+        'writing I hope this email finds you well',
+        'leaving work until the last minute',
+        'taking all day for a two-minute task',
+        'pretending to listen in a meeting',
+        'laughing at a joke you did not hear at work',
+        'saying no problem when it is a problem',
+        'practising how to quit, then not quitting',
+        'agreeing to more work while trying to quit',
+        'blaming Tbilisi traffic for being late to work',
+    ],
+    BREAK_UP: [
+        'writing a message, then deleting it',
+        'showing a message to friends before answering',
+        'worrying about a short reply',
+        'checking who viewed your story',
+        'muting someone, then checking their page',
+        'scrolling too far down a profile',
+        'accidentally liking an old photo',
+        'keeping screenshots of a chat',
+        'forgetting to answer a message',
+        'deleting a dating app, then downloading it again',
+        'saying never again, then looking again',
+    ],
+    BROKEN_PROMISE: [
+        'saying you are outside when you are not',
+        'leaving in five minutes',
+        'starting on Monday',
+        'going to the gym',
+        'watching only one episode',
+        'promising to catch up soon',
+        'promising to leave a party early, then staying late',
+        'finishing it tomorrow',
+        'telling the Bolt driver you are coming down',
+        'telling your mother you are almost home',
+    ],
+    SOMETHING_ELSE: [
+        'using the wrong door',
+        'saying you are full, then eating more khinkali',
+        'eating khinkali with a fork',
+        'saying goodbye at the door for an hour',
+        'telling your grandmother you already ate',
+        'using the wrong door',
+        'saying goodbye, then walking the same way',
+        'laughing at something you did not hear',
+        'being happy when plans are cancelled',
+        'refusing food, then taking some',
+        'waving back at someone who waved at another person',
+        'forgetting a name right after hearing it',
+        'opening the fridge again and again',
+        'saying you too to the waiter',
+        'pretending to be busy to avoid small talk',
+    ],
+};
+
+export const SHAPES = ['story', 'diagnosis'] as const;
+
+export type Shape = (typeof SHAPES)[number];
+
+// The most the server accepts...
+export const AVOID_LIMIT = 10;
+const LONGEST_AVOID = 200;
 
 export interface Seed {
     theme: Theme;
-    cue: string;
+    scene: string;
+    shape: Shape;
     avoid: string[];
 }
 
+// Shapes alternate from guest to guest. The theme order moves along by one each round, so every theme gets both shapes.
+export function shapeFor(turn: number): Shape {
+    return turn % 2 === 0 ? 'story' : 'diagnosis';
+}
+
+function themeIndex(turn: number): number {
+    return (turn + Math.floor(turn / THEMES.length)) % THEMES.length;
+}
+
 export function seedFor(turn: number, avoid: string[]): Seed {
-    const theme = ORDER[turn % ORDER.length];
-    const cues = THEMES[theme];
+    const theme = THEMES[themeIndex(turn)];
     return {
         theme,
-        cue: cues[Math.floor(turn / ORDER.length) % cues.length],
-        avoid: avoid.slice(-AVOID_LIMIT),
+        scene: pickRandom(SCENES[theme]) ?? '',
+        shape: shapeFor(turn),
+        avoid: avoid.slice(-AVOID_LIMIT).map((roast) => roast.slice(0, LONGEST_AVOID)),
     };
 }
 
 export function fallbackFor(turn: number): RoastPacket {
-    return FALLBACKS[turn % FALLBACKS.length];
+    return FALLBACKS[themeIndex(turn)];
 }
 
 const FIELDS: (keyof RoastPacket)[] = [
@@ -81,4 +151,9 @@ export async function requestRoast(seed: Seed, signal: AbortSignal): Promise<Roa
 // The caption the guest saw on screen, kept with their photos in the gallery.
 export function roastText(packet: RoastPacket): string {
     return [packet.setup, packet.beat, packet.punchline].join('\n');
+}
+
+// The roast on one line, so the model knows the whole joke it must not repeat.
+export function roastLine(packet: RoastPacket): string {
+    return [packet.setup, packet.beat, packet.punchline].join(' / ');
 }

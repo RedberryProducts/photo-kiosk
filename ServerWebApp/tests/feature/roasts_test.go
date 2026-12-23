@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -13,7 +14,12 @@ import (
 	"app/services"
 )
 
-var seed = map[string]any{"theme": "WORK_BREAKDOWN", "cue": "fewer meetings", "avoid": []string{}}
+var seed = map[string]any{
+	"theme": "WORK_BREAKDOWN",
+	"scene": "putting off a deadline",
+	"shape": "story",
+	"avoid": []string{},
+}
 
 var meeting = roast.Packet{
 	Setup:      "You booked a meeting.",
@@ -47,16 +53,40 @@ func TestAKioskGetsARoastForItsSeed(t *testing.T) {
 		t.Fatalf("got %d model calls, want one", len(model.Calls))
 	}
 	call := model.Calls[0]
-	if !strings.Contains(call.System, "You are Wrecking Ball.") || !strings.Contains(call.Prompt, `"cue": "fewer meetings"`) {
+	if !strings.Contains(call.System, "You are Wrecking Ball,") || !strings.Contains(call.Prompt, `"theme": "WORK_BREAKDOWN"`) {
 		t.Errorf("the roast should be written from system.txt and the seed, got %+v", call)
 	}
+
+	var sent roast.Seed
+	if err := json.Unmarshal([]byte(call.Prompt), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if sent.Scene != "putting off a deadline" || sent.Shape != "story" {
+		t.Errorf("the model should get every choice the kiosk made, got %+v", sent)
+	}
+}
+
+func TestAnOlderKioskWithoutASceneOrShapeGetsARoast(t *testing.T) {
+	client := kiosk(t, &roasttest.Fake{Answer: meeting})
+
+	client.
+		PostJSON("/api/v1/roasts", map[string]any{"theme": "WORK_BREAKDOWN", "cue": "deadline", "avoid": []string{}}).
+		AssertOK()
 }
 
 func TestASeedMustNameAKnownTheme(t *testing.T) {
 	client := kiosk(t, &roasttest.Fake{Answer: meeting})
 
 	client.
-		PostJSON("/api/v1/roasts", map[string]any{"theme": "LOOKS", "cue": "hair"}).
+		PostJSON("/api/v1/roasts", map[string]any{"theme": "LOOKS"}).
+		AssertStatus(http.StatusUnprocessableEntity)
+}
+
+func TestASeedMustUseAKnownShape(t *testing.T) {
+	client := kiosk(t, &roasttest.Fake{Answer: meeting})
+
+	client.
+		PostJSON("/api/v1/roasts", map[string]any{"theme": "WORK_BREAKDOWN", "shape": "poem"}).
 		AssertStatus(http.StatusUnprocessableEntity)
 }
 
