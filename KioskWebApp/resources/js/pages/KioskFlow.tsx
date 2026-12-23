@@ -27,7 +27,6 @@ export default function KioskFlow() {
         tracking: controls.tracking,
         liveCamera: query.liveCamera,
         developer: query.developer,
-        fitTo: 'container',
     });
     const moment = useKioskMoment(engine);
     const { startRun, runScenario, toggles, autoReplay } = useFlowControls(engine, assets, controls);
