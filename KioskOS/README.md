@@ -2,13 +2,14 @@
 
 ## Install or update
 
-Use a full checkout on the Pi. The installer assumes Chromium, Cage, seatd, D-Bus, the kiosk user and Alpine LBU are configured. As root, clone once into a temporary directory.
+Use a full checkout on the Pi. Enable Alpine's main and community repositories and configure the persistent APK cache, LBU, udev, seatd, D-Bus and the kiosk user during initial setup. As root, clone once into a temporary directory.
 
 ```sh
-apk add git curl jq ca-certificates gphoto2 libusb
-apk cache sync
+apk add doas git ca-certificates
 git clone https://github.com/RedberryProducts/photo-kiosk.git /tmp/photo-kiosk
 ```
+
+Every deployment runs `apk add` for `doas`, the download tools, browser and graphics stack, input devices, camera and Python sensor service. It then runs `apk cache sync` so the packages are available after a diskless reboot. If either step fails, deployment stops before downloading the release or rebooting.
 
 Each deployment overwrites the installed OpenRC scripts for `kiosk-sensor`, `kiosk-web`, `kiosk` and `bootsplash`, the Chromium launcher and the managed browser policy from the checkout. Boot splash enablement stays unchanged. If the checkout is missing any of these files, the installer stops before making changes.
 
@@ -77,11 +78,9 @@ Complete the initial setup above first. Run `id -un` in the Admin terminal and c
 
 ### One-time setup on the Pi
 
-Run the following once as root. Use a root-owned directory so `kiosk-web` cannot replace the scripts. The deploy script clones into a fresh private directory on every run and cleans it up on exit. This avoids running `rm -rf photo-kiosk` in the caller's working directory.
+The installer installs `doas` and Git on every deployment. If a restored backup lacks the scripts or permission rules, run the following once as root. Use a root-owned directory so `kiosk-web` cannot replace the scripts. The deploy script clones into a fresh private directory on every run and cleans it up on exit. This avoids running `rm -rf photo-kiosk` in the caller's working directory.
 
 ```sh
-apk add doas git
-apk cache sync
 install -d -o root -g root -m 755 /usr/local/lib/kiosk
 
 cat > /usr/local/lib/kiosk/deploy.sh <<'EOF'
@@ -161,11 +160,35 @@ To print a test receipt as the service user, run this as root. Substitute the co
 su -s /bin/sh kiosk-web -c 'printf "Kiosk printer test\n\n\n\n" > /dev/usb/lp0'
 ```
 
-## Mouse cursor
+## Mouse cursor and touchscreen recovery
 
-Cage draws a cursor as soon as any input device can point. The booth's touchscreen also reports itself as a mouse, and the Pi's HDMI ports as pointing sticks, so `90-kiosk-no-cursor.rules` tells libinput to ignore those devices. Touch is a separate device and still works. A real USB mouse also works, and shows a cursor while it is plugged in.
+The booth page hides the cursor with `cursor-none`. The udev rule in `90-kiosk-no-cursor.rules` ignores only the Pi's HDMI pointing sticks. Some touchscreens report taps as mouse clicks, so filtering USB mouse devices can disable touch.
 
-If a cursor appears without a mouse, for example with another touchscreen, run `libinput list-devices` as root, look for a device with the `pointer` capability and add it to the rules.
+The launcher sets `WLR_LIBINPUT_NO_DEVICES=1` so Cage can start before the touchscreen connects. A visible booth page alone does not confirm that taps work. Each deployment replaces the launcher and cursor rule with the versions in the checkout.
+
+On each OpenRC start, `kiosk` loads `hid-multitouch` and refreshes udev input events before launching Cage. This handles the ILITEK controller switching drivers during boot. Each udev settle wait is limited to five seconds. If the refresh fails, the service warns and starts the display anyway.
+
+After deploying, test a tap immediately after reboot, before reconnecting USB or restarting services. If touch fails, run `libinput debug-events` as root and tap the screen. Press Ctrl+C, then try `rc-service kiosk restart` and compare. LBU saves files, so a manual udev refresh alone does not persist across reboots.
+
+If a restored backup displays the booth but ignores taps, run these checks as root.
+
+```sh
+libinput list-devices
+grep -n '222a' /etc/udev/rules.d/90-kiosk-no-cursor.rules
+```
+
+If the rule filters vendor `222a`, disable the old rule between sessions to test touch without a full deployment.
+
+```sh
+rule=/etc/udev/rules.d/90-kiosk-no-cursor.rules
+mv "$rule" "$rule.disabled" &&
+    udevadm control --reload-rules &&
+    udevadm trigger --subsystem-match=input --action=add &&
+    udevadm settle &&
+    rc-service kiosk restart
+```
+
+Reconnect the touchscreen's USB data cable and test a tap on the booth page. If touch works, review `lbu status` and run `lbu commit && sync` to keep the workaround across reboots. The next deployment from an updated checkout restores the HDMI-only rule. If taps still fail, check the cable and run `libinput list-devices` again. Look for both touch and pointer devices.
 
 ## Build a release asset
 
