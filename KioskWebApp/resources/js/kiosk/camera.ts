@@ -12,7 +12,10 @@ export interface Camera {
     crowns(): Head[];
     track(on: boolean): void;
     stop(): void;
+    /** Takes a photo with a camera whose preview freezes meanwhile. */
     still?(signal: AbortSignal): Promise<ImageBitmap>;
+    /** When the preview last got a new picture, on the `performance.now()` clock. */
+    lastFrameAt?(): number;
 }
 
 export interface Photo {
@@ -70,6 +73,37 @@ export async function liveCamera(): Promise<Camera> {
     };
 }
 
+const FREEZE = { shutterMs: 2000, photoMs: 2500, previewMs: 3000 } as const;
+
+/** Freezes another camera at each photo like the DSLR does, to try the hold screen without one. */
+export function freezingCamera(camera: Camera): Camera {
+    let frozen: { picture: ImageBitmap | null; at: number } | null = null;
+    const picture = async () => {
+        const source = camera.source('pose');
+        return source ? createImageBitmap(source) : null;
+    };
+
+    return {
+        ...camera,
+        source: (moment) => (frozen ? frozen.picture : camera.source(moment)),
+        lastFrameAt: () => frozen?.at ?? performance.now(),
+        async still(signal) {
+            const freeze = { picture: await picture(), at: performance.now() };
+            frozen = freeze;
+            setTimeout(() => {
+                if (frozen === freeze) frozen = null;
+                freeze.picture?.close();
+            }, FREEZE.previewMs);
+            await new Promise((resolve) => setTimeout(resolve, FREEZE.shutterMs));
+            const photo = await picture();
+            await new Promise((resolve) => setTimeout(resolve, FREEZE.photoMs - FREEZE.shutterMs));
+            signal.throwIfAborted();
+            if (!photo) throw new Error('Camera frame unavailable');
+            return photo;
+        },
+    };
+}
+
 const PREVIEW_URL = '/api/camera-preview';
 const RECONNECT_MS = 1000;
 const KEPT_FRAMES = 8;
@@ -79,6 +113,7 @@ export function dslrCamera(): Camera {
     const frames: ImageBitmap[] = [];
     let pending: Uint8Array | null = null;
     let decoding = false;
+    let frameAt = 0;
 
     const decode = async () => {
         if (decoding) return;
@@ -88,6 +123,7 @@ export function dslrCamera(): Camera {
             pending = null;
             try {
                 frames.push(await createImageBitmap(new Blob([jpeg as BlobPart], { type: 'image/jpeg' })));
+                frameAt = performance.now();
                 while (frames.length > KEPT_FRAMES) frames.shift()?.close();
             } catch (error) {
                 console.warn('Camera preview frame unreadable', error);
@@ -127,6 +163,7 @@ export function dslrCamera(): Camera {
             frames.splice(0).forEach((frame) => frame.close());
         },
         still: dslrShot,
+        lastFrameAt: () => frameAt,
     };
 }
 

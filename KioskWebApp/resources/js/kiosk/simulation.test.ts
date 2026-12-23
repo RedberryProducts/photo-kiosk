@@ -27,6 +27,15 @@ describe('readKioskQuery', () => {
         expect(readKioskQuery('?camera=dslr')).toMatchObject({ dslrCamera: true, liveCamera: true });
     });
 
+    it('freezes the webcam at each photo like the DSLR with ?camera=freeze', () => {
+        expect(readKioskQuery('').freezingCamera).toBe(false);
+        expect(readKioskQuery('?camera=freeze')).toMatchObject({
+            freezingCamera: true,
+            liveCamera: true,
+            dslrCamera: false,
+        });
+    });
+
     it('reads the real alcohol sensor unless it is off or faked', () => {
         expect(readKioskQuery('').liveSensor).toBe(true);
         expect(readKioskQuery('?sensor=demo')).toMatchObject({
