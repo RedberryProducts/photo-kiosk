@@ -15,20 +15,30 @@ A guest blows into the alcohol sensor and the booth starts a run with their band
 `resources/js/kiosk/breath.ts` holds the address, the timings and the bands.
 
 1. It reads 4 times a second, one request at a time.
-2. The median of the last 3 seconds is the resting level. On the kiosk it was about 550 in calm air, and it drifts with heat and the alcohol in the room.
-3. A reading 400 or more above the resting level starts a blow. When the resting level is over 800, as it is right after a blow, the reading must rise by half that level instead. The booth keeps reading for 1.5 seconds and takes the highest value.
-4. The rise from the resting level to that value picks the band, and the run starts.
+2. The median of the last 3 seconds is the resting level. On the kiosk it was between 550 and 990 with nobody blowing, and it drifts with heat and the alcohol in the room.
+3. A sudden move away from the resting level starts a blow. The move must be at least 8% of the resting level and 1.5 times the spread of the last 3 seconds, so slow drift and a settling sensor start nothing.
+4. The booth keeps reading for 1.5 seconds and takes the highest value. The rise from the resting level to that value picks the band, and the run starts.
 5. Blows during a run are ignored. After a run the booth needs 3 seconds to learn the resting level again.
 
 | Rise above the resting level | Band |
 |---|---|
-| 0–399 | None |
-| 400–1199 | Low |
-| 1200–2999 | Medium |
-| 3000–5999 | High |
-| 6000 and up | Very high |
+| Less than 8%, or a drop | None |
+| 8% of the level, up to 749 | Low |
+| 750–2499 | Medium |
+| 2500–7999 | High |
+| 8000 and up | Very high |
 
-A sober blow that raises the reading by less than 400 looks like calm air, so it starts nothing. That guest taps the screen.
+Medium and High are estimates. Nobody has recorded such a blow on the kiosk yet, so their limits divide the range between "a little" (about 400) and "a lot" (about 14500) in equal ratios. Change `BAND_FLOORS` once there are readings from more guests.
+
+Sober breath lowers the reading. Blows recorded on the kiosk:
+
+| Guest | Before | During the blow |
+|---|---|---|
+| Sober | 735 | 610 |
+| Sober | 730 | 481 |
+| Had a little | 730 | 1128 |
+| Had a little | 985 | 1260 |
+| Had a lot | 555 | 16448 |
 
 After 4 failed reads in a row the booth shows "TAP TO START" and tries again every 5 seconds. A tap starts a run without a band, whether or not the sensor works. It has no blow to answer, so it skips the sensor line and "My turn." and opens on "Eeny,". The AI roast then has about 4 seconds to arrive instead of 7; after that the booth uses a ready-made one.
 
