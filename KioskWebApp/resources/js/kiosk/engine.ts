@@ -2,13 +2,14 @@ import type { Assets, Sound } from './assets';
 import type { Camera, Moment, Photo } from './camera';
 import { capture, drawCover } from './camera';
 import type { RoastPacket } from './content';
-import { BUDGET, COPY, LAYOUT, TIMING } from './content';
+import { BUDGET, COPY, DOUBLE_VISION, LAYOUT, TIMING } from './content';
 import type { Devices, Simulation } from './devices';
 import { failureText } from './failure';
 import type { Head } from './heads';
 import { pickRandom } from './heads';
 import { view, viewRect } from './stage';
 import { RoastWriter } from './roastWriter';
+import { finalSwing, strikeOn } from './strike';
 import type { FlowEvent, FlowState, Screen } from './flow';
 import { flow, initialFlow, sessionOf } from './flow';
 import type { Painter } from './draw';
@@ -541,9 +542,8 @@ export class Kiosk {
         return s.side;
     }
 
-    private contact(s: Session): Head {
-        const [x, y] = this.crown(s);
-        return [x + this.side(s) * 72, y + 90];
+    private strike(s: Session) {
+        return strikeOn(this.crown(s), this.side(s));
     }
 
     private portraitReady(s: Session) {
@@ -602,7 +602,8 @@ export class Kiosk {
         const { ctx } = this;
         const less = this.options.reduced;
         this.drawCamera('blow');
-        if (s.band === 4 && !less && t < TIMING.ghostUntil) this.drawCamera('blow', 50 * Math.sin(6 * t), 0.34);
+        const sway = DOUBLE_VISION[s.band ?? 0];
+        if (sway > 0 && !less && t < TIMING.ghostUntil) this.drawCamera('blow', sway * Math.sin(6 * t), 0.34);
         const u = smooth(t / TIMING.ballAway);
         if (t < TIMING.ballAway && !less)
             ball(ctx, this.img('ball'), 600 + 815 * u, 190 - 400 * u, 228 - 120 * u, -70 * u);
@@ -612,9 +613,8 @@ export class Kiosk {
     }
 
     private swing(s: Session, t: number, high: boolean): [number, number, number, number] {
-        const { pivot, radius, amplitude, ballWidth, impactWidth } = LAYOUT.pendulum;
+        const { pivot, radius, amplitude, ballWidth } = LAYOUT.pendulum;
         const dir = this.side(s);
-        const [cx, cy] = this.contact(s);
         if (this.options.reduced) return [600, 94, 130, 0];
         if (t < TIMING.apex) {
             const phase = (Math.PI * 2 * (t - TIMING.turn)) / SWING;
@@ -628,15 +628,7 @@ export class Kiosk {
                 (-theta * 180) / Math.PI + wobble,
             ];
         }
-        const u = clamp((t - TIMING.apex) / (TIMING.hit - TIMING.apex));
-        const q = 1 - Math.cos((Math.PI * u) / 2);
-        const w = ballWidth + (impactWidth - ballWidth) * q * q;
-        const angle0 = dir * amplitude;
-        const angle1 = Math.asin(clamp((cx + dir * 70 - pivot[0]) / radius, -1, 1));
-        const theta = mix(angle0, angle1, q);
-        const endY = cy - 21;
-        const y = pivot[1] + radius * Math.cos(theta) + q * q * (endY - pivot[1] - radius * Math.cos(angle1));
-        return [pivot[0] + radius * Math.sin(theta), y, w, (-theta * 180) / Math.PI];
+        return finalSwing(this.strike(s), dir, clamp((t - TIMING.apex) / (TIMING.hit - TIMING.apex)));
     }
 
     private sweep(s: Session, t: number) {
@@ -662,7 +654,11 @@ export class Kiosk {
         const { ctx } = this;
         const less = this.options.reduced;
         const dir = this.side(s);
-        const [x, y] = this.contact(s);
+        const {
+            scale,
+            contact: [x, y],
+            width,
+        } = this.strike(s);
         const u = clamp(dt / TIMING.shake);
         const d = less ? 0 : (1 - u) * Math.sin(u * 23);
         ctx.save();
@@ -678,11 +674,15 @@ export class Kiosk {
 
         if (!less && dt < 0.12) {
             ctx.save();
-            ctx.translate(x + dir * (70 - 34 * clamp(dt / 0.085)), y - 21);
+            const ballY = y - 21 * scale;
+            ctx.translate(x + dir * (70 - 34 * clamp(dt / 0.085)) * scale, ballY);
             ctx.scale(1 - 0.21 * Math.sin(u * 9), 1 + 0.14 * Math.sin(u * 9));
-            ball(ctx, this.img('ball'), 0, 0, LAYOUT.pendulum.impactWidth, this.swing(s, TIMING.hit, false)[3]);
+            ball(ctx, this.img('ball'), 0, 0, width, this.swing(s, TIMING.hit, false)[3], ballY - view.y);
             ctx.restore();
         }
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
         if (!less && dt >= 0.08 && dt < 0.88) {
             const p = dt - 0.08;
             for (let i = 0; i < 7; i++) {
@@ -691,8 +691,8 @@ export class Kiosk {
                 art(
                     ctx,
                     this.img(`shell${i}`),
-                    x + dir * (36 - 215 * p) + r * Math.cos(a),
-                    y - 21 + r * Math.sin(a) * 0.93 - 214 * p + 440 * p * p,
+                    dir * (36 - 215 * p) + r * Math.cos(a),
+                    -21 + r * Math.sin(a) * 0.93 - 214 * p + 440 * p * p,
                     192 + 125 * p,
                     0,
                     (i % 2 ? -1 : 1) * p * 236,
@@ -703,13 +703,14 @@ export class Kiosk {
         if (!less && dt < 0.36) {
             const p = clamp(dt / 0.13);
             const alpha = clamp((0.36 - dt) / 0.18);
-            art(ctx, this.img('pop'), x, y, 36 + 194 * Math.sin(p * 1.57), 0, -9 + dt * 24, alpha);
+            art(ctx, this.img('pop'), 0, 0, 36 + 194 * Math.sin(p * 1.57), 0, -9 + dt * 24, alpha);
             ctx.beginPath();
-            ctx.arc(x, y, 8 + dt * 570, 0, Math.PI * 2);
+            ctx.arc(0, 0, 8 + dt * 570, 0, Math.PI * 2);
             ctx.lineWidth = 9 * (1 - dt / 0.36);
             ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
             ctx.stroke();
         }
+        ctx.restore();
         for (let i = 0; i < 14; i++) {
             const a = (i * Math.PI) / 7 + 0.12;
             const bx = 600 + 568 * Math.cos(a);

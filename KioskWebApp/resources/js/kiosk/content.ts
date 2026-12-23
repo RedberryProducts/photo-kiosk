@@ -55,6 +55,9 @@ export const RECEIPT_COPY = {
     signoff: ['Whatever broke you is so last year.', 'Here’s to your next big break.'],
 } as const;
 
+/** How far the guest's double sways on the blow screen, in stage pixels, by sensor band. None and Low see straight. */
+export const DOUBLE_VISION = [0, 0, 26, 38, 50] as const;
+
 export const TIMING = {
     ballAway: 0.52,
     sensorLine: 0.45,
@@ -83,7 +86,7 @@ export const BUDGET = {
     roastMs: 6000,
     emptyFrameMs: 5000,
     galleryMs: 8000,
-    shotMs: 7000,
+    shotMs: 15000,
     printerAckMs: 8000,
     pickupMs: 3000,
     qrMs: 20000,

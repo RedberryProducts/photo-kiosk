@@ -16,11 +16,7 @@ until wget -q -T 3 -O /dev/null "$url/up"; do
     sleep 1
 done
 
-compositor=cage
-if [ -x /usr/local/bin/cage-no-cursor ]; then
-    compositor=/usr/local/bin/cage-no-cursor
-fi
-exec dbus-run-session -- "$compositor" -- chromium \
+exec dbus-run-session -- cage -- chromium \
     --ozone-platform=wayland \
     --kiosk \
     --no-first-run \

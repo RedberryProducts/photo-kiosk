@@ -15,7 +15,7 @@ import (
 	"go.laravel.com/process"
 )
 
-const ShotTimeout = 6 * time.Second
+const ShotTimeout = 14 * time.Second
 
 const (
 	claimPause = 250 * time.Millisecond

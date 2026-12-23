@@ -4,6 +4,7 @@ import type { RoastPacket } from './content';
 import { LAYOUT, TIMING } from './content';
 import type { Head } from './heads';
 import type { View } from './stage';
+import { view } from './stage';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -187,12 +188,29 @@ export function logo(ctx: Ctx, img: HTMLImageElement) {
     ctx.drawImage(img, x, y, w, h);
 }
 
-export function ball(ctx: Ctx, img: HTMLImageElement, x: number, y: number, w: number, deg: number) {
+const CHAIN = { start: 985, step: 92, links: 9, most: 400, flattest: 0.25 };
+
+export function chainLinks(w: number, reach: number, deg: number) {
+    // A chain lying flat never reaches the top, so the lean stops counting before the links run away.
+    const length = (reach / Math.max(Math.cos(rad(deg)), CHAIN.flattest) / w) * 800;
+    return clamp(Math.ceil((length - CHAIN.start) / CHAIN.step), CHAIN.links, CHAIN.most);
+}
+
+export function ball(
+    ctx: Ctx,
+    img: HTMLImageElement,
+    x: number,
+    y: number,
+    w: number,
+    deg: number,
+    reach = y - view.y,
+) {
+    const links = chainLinks(w, reach, deg);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rad(deg));
     const unit = w / 800;
-    for (let j = 7; j <= 15; j++) {
+    for (let j = 1; j <= links; j++) {
         const broad = j % 2 === 0;
         for (const [color, thickness] of [
             ['#181814', 43],
@@ -201,7 +219,15 @@ export function ball(ctx: Ctx, img: HTMLImageElement, x: number, y: number, w: n
             ctx.strokeStyle = color;
             ctx.lineWidth = thickness * unit;
             ctx.beginPath();
-            ctx.ellipse(0, (-1020 + 35 - (j - 6) * 92) * unit, (broad ? 55 : 24) * unit, 74 * unit, 0, 0, Math.PI * 2);
+            ctx.ellipse(
+                0,
+                -(CHAIN.start + j * CHAIN.step) * unit,
+                (broad ? 55 : 24) * unit,
+                74 * unit,
+                0,
+                0,
+                Math.PI * 2,
+            );
             ctx.stroke();
         }
     }

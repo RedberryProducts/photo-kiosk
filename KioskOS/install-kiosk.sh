@@ -7,7 +7,7 @@ source_env=/home/kiosk/.env
 set -- /etc/init.d/kiosk-web /etc/init.d/kiosk /etc/init.d/bootsplash \
     /etc/init.d/kiosk-sensor /usr/local/bin/kiosk_sensor.py \
     /etc/udev/rules.d/90-kiosk-sensor.rules /etc/modules-load.d/kiosk-sensor.conf \
-    /etc/udev/rules.d/90-photo-camera.rules \
+    /etc/udev/rules.d/90-photo-camera.rules /etc/udev/rules.d/90-kiosk-no-cursor.rules \
     /usr/local/bin/start-kiosk /etc/chromium/policies/managed/kiosk.json
 for file do
     if [ ! -f ".$file" ] || [ ! -r ".$file" ]; then
