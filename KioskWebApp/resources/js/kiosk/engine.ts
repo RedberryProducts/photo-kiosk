@@ -185,7 +185,8 @@ export class Kiosk {
     }
 
     tap(x: number, y: number) {
-        if (this.screen === 'idle') return this.trigger(null);
+        // A working sensor that noticed nothing means a sober guest.
+        if (this.screen === 'idle') return this.trigger(this.devices.sensorAvailable ? 0 : null);
         const [bx, by] = LAYOUT.button;
         const onButton = Math.abs(x - bx) < 100 && Math.abs(y - by) < 50;
         if (!onButton) return;
