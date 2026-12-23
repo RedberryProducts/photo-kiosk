@@ -1,7 +1,7 @@
 import { STAGE } from './content';
 import type { View } from './stage';
 
-export type Head = [number, number];
+export type Head = [x: number, crown: number, chin?: number];
 
 export interface FaceBox {
     x: number;
@@ -38,13 +38,14 @@ export function toStageHeads(
             const offset = (box.x + box.width / 2 - cropX) * scale;
             const centreY = area.y + (box.y + box.height / 2 - cropY) * scale;
             const crown = area.y + (box.y - box.height / 4 - cropY) * scale;
-            return { x: mirrored ? right - offset : area.x + offset, centreY, crown, width: box.width * scale };
+            const chin = area.y + (box.y + box.height - cropY) * scale;
+            return { x: mirrored ? right - offset : area.x + offset, centreY, crown, chin, width: box.width * scale };
         })
         .filter(
             ({ x, centreY, width }) =>
                 width >= HEADS.minWidth && x >= area.x && x <= right && centreY >= area.y && centreY <= bottom,
         )
-        .map(({ x, crown, width }) => ({ head: [x, clamp(crown, area.y, bottom)] as Head, width }))
+        .map(({ x, crown, chin, width }) => ({ head: [x, clamp(crown, area.y, bottom), chin] as Head, width }))
         .sort((a, b) => b.width - a.width)
         .slice(0, HEADS.max)
         .map(({ head }) => head)

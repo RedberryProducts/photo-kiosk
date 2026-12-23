@@ -18,7 +18,6 @@ import {
     button,
     clamp,
     headline,
-    keepInView,
     line,
     logo,
     mix,
@@ -28,6 +27,7 @@ import {
     strip,
     stripSize,
     tape,
+    underFace,
     YELLOW,
 } from './draw';
 
@@ -588,10 +588,10 @@ export class Kiosk {
                 const swell = less ? 0 : 45;
                 const width = group ? 810 : rest + swell * Math.sin(clamp((t - TIMING.hit) / 0.3) * Math.PI);
                 const widest = rest + swell;
-                const x = group
-                    ? 600
-                    : keepInView(this.crown(s)[0], widest, (widest * size.height) / size.width, -5, view);
-                strip(ctx, text, x, 605, width / size.width, -5);
+                const [x, y] = group
+                    ? [600, 605]
+                    : underFace(this.crown(s), widest, (widest * size.height) / size.width, -5, view);
+                strip(ctx, text, x, y, width / size.width, -5);
             } else s.paint?.(t, less);
         } else if (t < TIMING.counts[0]) {
             this.drawCamera('reaction');

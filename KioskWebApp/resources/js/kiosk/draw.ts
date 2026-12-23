@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 
 import type { RoastPacket } from './content';
 import { LAYOUT, TIMING } from './content';
+import type { Head } from './heads';
 import type { View } from './stage';
 
 type Ctx = CanvasRenderingContext2D;
@@ -60,11 +61,14 @@ export function stripSize(ctx: Ctx, text: string) {
 }
 
 const EDGE = 24;
+const LABEL_Y = 605;
 
-export function keepInView(x: number, width: number, height: number, deg: number, area: View) {
+export function underFace([x, , chin]: Head, width: number, height: number, deg: number, area: View): [number, number] {
     const a = Math.abs(rad(deg));
-    const reach = (width * Math.cos(a) + height * Math.sin(a)) / 2 + EDGE;
-    return clamp(x, area.x + reach, area.x + area.width - reach);
+    const reachX = (width * Math.cos(a) + height * Math.sin(a)) / 2 + EDGE;
+    const reachY = (height * Math.cos(a) + width * Math.sin(a)) / 2 + EDGE;
+    const y = chin === undefined ? LABEL_Y : chin + reachY;
+    return [clamp(x, area.x + reachX, area.x + area.width - reachX), Math.min(y, area.y + area.height - reachY)];
 }
 
 export function tape(ctx: Ctx, text: string, x: number, y: number, height: number, deg: number, maxWidth = 1086) {
