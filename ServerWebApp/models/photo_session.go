@@ -21,6 +21,7 @@ type PhotoSession struct {
 	Status           string     `json:"status"`
 	ShareToken       *string    `json:"-"`
 	Roast            *string    `json:"-"`             // the caption the guest saw on the booth screen
+	SearchedRoast    *string    `json:"-"`             // the roast's words as word search reads them (actions.SearchedRoast)
 	ReportNumber     *int       `json:"report_number"` // printed on the receipt; one series per event
 	GalleryExpiresAt *time.Time `json:"-"`
 	CompletedAt      *time.Time `json:"-"`

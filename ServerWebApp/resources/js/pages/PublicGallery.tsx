@@ -7,6 +7,7 @@ import { Finder, type FinderStart } from '../components/gallery/Finder';
 import { VisitCardLink } from '../components/gallery/VisitCard';
 import { Icon } from '../components/gallery/Icon';
 import { forgetList, listBeforeSearch } from '../gallery/listBeforeSearch';
+import { freshListAfterReload } from '../gallery/freshList';
 import { rememberScroll, restoreScroll } from '../gallery/listScroll';
 import sign from '../gallery/assets/sign.svg?url';
 import { useNavigating } from '../gallery/useNavigating';
@@ -54,7 +55,14 @@ export default function PublicGallery(props: PublicGalleryProps) {
 
     // The list's own address, with the server's cutoff: ending a search, or coming back from a visit, returns here.
     const here = listUrl(links.base, { ...query, view, page });
-    useEffect(() => restoreScroll(here), []); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => {
+        const fresh = freshListAfterReload();
+        if (fresh) {
+            router.get(fresh, undefined, { preserveScroll: true, preserveState: true, replace: true });
+            return;
+        }
+        restoreScroll(here);
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
     // The "Lost the connection." screen shows the sign, which the list doesn't: fetched now, it's there offline.
     useEffect(() => {

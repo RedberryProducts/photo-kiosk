@@ -37,12 +37,25 @@ const sessionGalleryLifetime = 30 * 24 * time.Hour
 var ErrPhotoSessionIncomplete = errors.New("photo session is missing photos")
 
 // CompletePhotoSession closes the session once every slot holds a photo and keeps the roast the
-// guest saw. Completing it again returns it unchanged, so a retry gets the same links and roast.
+// guest saw. Completing it again returns it unchanged, so a retry gets the same links and roast; only a
+// visit an older server completed without a report number gets one.
 func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string) (models.PhotoSession, error) {
 	return db.TransactionValue(ctx, func(ctx context.Context) (models.PhotoSession, error) {
+		eventID, err := db.SelectOne[int64](ctx, "select event_id from photo_sessions where id = ?", id)
+		if err != nil {
+			return models.PhotoSession{}, err
+		}
+		// The event's numbering lock comes before the visit's row, in the order NumberUnnumberedVisits takes them, so
+		// the two never wait on each other.
+		if err := lockNumbering(ctx, eventID); err != nil {
+			return models.PhotoSession{}, err
+		}
 		session, err := model.Query[models.PhotoSession]().WhereEq("id", id).LockForUpdate().First(ctx)
-		if err != nil || session.Status == models.PhotoSessionCompleted {
+		if err != nil {
 			return session, err
+		}
+		if session.Status == models.PhotoSessionCompleted {
+			return session, catchUp(ctx, &session)
 		}
 
 		photos, err := model.Query[models.Photo]().WhereEq("photo_session_id", id).Count(ctx)
@@ -53,12 +66,7 @@ func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string) (mode
 			return session, ErrPhotoSessionIncomplete
 		}
 
-		// Two kiosks of one event may finish at once; each visit still gets its own number.
-		if _, err := db.Exec(ctx, "select pg_advisory_xact_lock(7, ?)", session.EventID); err != nil {
-			return session, err
-		}
-		number, err := db.SelectOne[int](ctx, `
-			select coalesce(max(report_number), 0) + 1 from photo_sessions where event_id = ?`, session.EventID)
+		number, err := nextReportNumber(ctx, session.EventID)
 		if err != nil {
 			return session, err
 		}
@@ -72,9 +80,72 @@ func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string) (mode
 		session.ShareToken = &token
 		session.ReportNumber = &number
 		if roast != "" {
+			searched := SearchedRoast(roast)
 			session.Roast = &roast
+			session.SearchedRoast = &searched
 		}
 		return session, model.Save(ctx, &session)
+	})
+}
+
+// lockNumbering holds the event's numbering lock until the transaction ends: two kiosks of one event may finish at
+// once, and each visit still gets its own number.
+func lockNumbering(ctx context.Context, eventID int64) error {
+	_, err := db.Exec(ctx, "select pg_advisory_xact_lock(7, ?)", eventID)
+	return err
+}
+
+// nextReportNumber is the event's next visit number; the caller holds its numbering lock.
+func nextReportNumber(ctx context.Context, eventID int64) (int, error) {
+	return db.SelectOne[int](ctx, `select coalesce(max(report_number), 0) + 1 from photo_sessions where event_id = ?`, eventID)
+}
+
+// catchUp gives a visit an older server completed during a deploy what it left out: a report number and the
+// searched roast. A visit with both is left unchanged.
+func catchUp(ctx context.Context, session *models.PhotoSession) error {
+	changed := false
+	if session.ReportNumber == nil {
+		number, err := nextReportNumber(ctx, session.EventID)
+		if err != nil {
+			return err
+		}
+		session.ReportNumber, changed = &number, true
+	}
+	if session.Roast != nil && session.SearchedRoast == nil {
+		searched := SearchedRoast(*session.Roast)
+		session.SearchedRoast, changed = &searched, true
+	}
+	if !changed {
+		return nil
+	}
+
+	return model.Save(ctx, session)
+}
+
+// NumberUnnumberedVisits numbers completed visits that have no report number, in the order they were completed. An
+// older server still running during a deploy completes visits without one, and the gallery lists only numbered
+// visits.
+func NumberUnnumberedVisits(ctx context.Context) error {
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		// The same lock as completing a visit, so a visit completed meanwhile can't take a number twice.
+		if _, err := db.Exec(ctx, `
+			select pg_advisory_xact_lock(7, event_id::int) from (
+				select distinct event_id from photo_sessions where status = ? and report_number is null
+			) unnumbered order by event_id`, models.PhotoSessionCompleted); err != nil {
+			return err
+		}
+		_, err := db.Exec(ctx, `
+			update photo_sessions s set report_number = numbered.number
+			from (
+				select p.id, coalesce(top.number, 0) + row_number() over (partition by p.event_id order by p.completed_at, p.id) as number
+				from photo_sessions p
+				left join (
+					select event_id, max(report_number) as number from photo_sessions group by event_id
+				) top on top.event_id = p.event_id
+				where p.status = ? and p.report_number is null
+			) numbered
+			where s.id = numbered.id`, models.PhotoSessionCompleted)
+		return err
 	})
 }
 

@@ -3,7 +3,6 @@ package sessiongallery
 import (
 	"net/http"
 
-	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
@@ -28,13 +27,11 @@ func Expired(r *web.Request, event *models.Event) *web.Response {
 	return inertia.Render("GalleryExpired", props).WithStatus(http.StatusNotFound)
 }
 
-// expiredFor is Expired for a share token: the event of its visit, or of the latest event when the token is unknown.
+// expiredFor is Expired for a share token: the event of its visit, and none when the token is unknown, so a mistyped
+// link never leads to someone else's party.
 func expiredFor(r *web.Request, shareToken string) *web.Response {
 	event, err := models.Events().
 		WhereRaw("id = (select event_id from photo_sessions where share_token = ?)", shareToken).First(r)
-	if db.IsNotFound(err) {
-		event, err = models.Events().Where("starts_at", "<=", date.Now(r).UTC()).OrderByDesc("starts_at").First(r)
-	}
 	if db.IsNotFound(err) {
 		return Expired(r, nil)
 	}

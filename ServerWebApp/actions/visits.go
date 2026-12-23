@@ -3,7 +3,6 @@ package actions
 import (
 	"context"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -48,12 +47,6 @@ type VisitFilter struct {
 	GuestID *int64
 	// Except leaves out the visit with this report number.
 	Except int
-}
-
-// WithoutHour is the filter with every hour.
-func (f VisitFilter) WithoutHour() VisitFilter {
-	f.Hour = nil
-	return f
 }
 
 // Visit is one completed booth visit as the gallery lists it.
@@ -187,9 +180,10 @@ func Visits(ctx context.Context, f VisitFilter, page int) ([]Visit, int, error) 
 	return visits, total, err
 }
 
-// VisitHours lists the local hours the filtered visits were captured in, in the order of the night.
+// VisitHours lists the local hours the event's visits were captured in, in the order of the night. A search keeps
+// every hour of the night, as in the handoff's prototype: an hour without matches shows "No damage here."
 func VisitHours(ctx context.Context, f VisitFilter) ([]int, error) {
-	rows, args := visitRows(ctx, f.WithoutHour())
+	rows, args := visitRows(ctx, VisitFilter{EventID: f.EventID, Until: f.Until})
 	hours, err := db.Select[int](ctx, `
 		select hour from (
 			select extract(hour from (a.captured_at at time zone 'UTC') at time zone ?)::int as hour,
@@ -265,17 +259,47 @@ func RoastWords(text string) []string {
 	return words
 }
 
-// searchedRoast is the roast of the session s read the way RoastWords reads what a guest typed: without "'s" and
-// apostrophes, so "didn't" finds "didn’t", and without common and one-letter words, so a slip of "what" can't
-// match "that". It is built from stopWords in init.
-var searchedRoast string
-
-func init() {
-	common := slices.Sorted(maps.Keys(stopWords))
-	// The words hold only letters, so they need no escaping in the pattern or the SQL string.
-	searchedRoast = `regexp_replace(translate(regexp_replace(s.roast, '[''’]s\M', '', 'gi'), '''’', ''), ` +
-		`'\m(` + strings.Join(common, "|") + `|[[:alnum:]])\M', '', 'gi')`
+// SearchedRoast is a roast as word search reads it, stored with the visit: the words RoastWords finds in it, so
+// "didn't" finds "didn’t" and a slip of "what" can't match the common word "that".
+func SearchedRoast(roast string) string {
+	return strings.Join(RoastWords(roast), " ")
 }
+
+// FillSearchedRoasts stores SearchedRoast for visits completed without it: an older server still running during a
+// deploy completes visits that word search would otherwise never find.
+func FillSearchedRoasts(ctx context.Context) error {
+	sessions, err := model.Query[models.PhotoSession]().
+		WhereNotNull("roast").WhereNull("searched_roast").Limit(500).Get(ctx)
+	if err != nil {
+		return err
+	}
+	for _, session := range sessions {
+		searched := SearchedRoast(*session.Roast)
+		if _, err := db.Table("photo_sessions").WhereEq("id", session.ID).WhereNull("searched_roast").
+			Update(ctx, db.Values{"searched_roast": searched}); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// maxSearchWords keeps a long search from scoring every roast of the event dozens of times.
+const maxSearchWords = 8
+
+// SearchWords are the words a guest's search looks for: RoastWords, each once, and no more than maxSearchWords.
+func SearchWords(text string) []string {
+	var words []string
+	for _, word := range RoastWords(text) {
+		if !slices.Contains(words, word) {
+			words = append(words, word)
+		}
+	}
+
+	return words[:min(len(words), maxSearchWords)]
+}
+
+const searchedRoast = "s.searched_roast"
 
 // wordScore is a visit's score for the words, as SQL over the session s, and its arguments.
 func wordScore(words []string) (string, []any) {

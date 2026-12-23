@@ -3,6 +3,7 @@ package feature_test
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/webtest"
 
+	"app/actions"
 	"app/models"
 	"app/tests"
 )
@@ -76,8 +78,8 @@ func TestTheGalleryShowsEveryVisitNewestFirst(t *testing.T) {
 func TestTheGalleryFiltersByLocalHour(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
 	tests.FakeFaces(client)
-	visitAt(t, client, assignment.EventID, tbilisi(t, client, 23, 10), "a")
-	visitAt(t, client, assignment.EventID, tbilisi(t, client, 24, 30), "b")
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 23, 10), "A coat.")
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 24, 30), "A meeting.")
 	_, gallery := galleryOf(t, client)
 
 	client.Get(gallery).AssertOK().AssertProp("hours", []int{23, 0})
@@ -85,6 +87,10 @@ func TestTheGalleryFiltersByLocalHour(t *testing.T) {
 		AssertProp("total", 1).
 		AssertProp("visits.0.time", "00:30").
 		AssertProp("hours", []int{23, 0})
+
+	// A search keeps every hour of the night; one without matches is empty.
+	client.Get(gallery+"?q=coat").AssertOK().AssertProp("total", 1).AssertProp("hours", []int{23, 0})
+	client.Get(gallery+"?q=coat&hour=0").AssertOK().AssertProp("total", 0).AssertProp("hours", []int{23, 0})
 }
 
 func TestAnOpenListKeepsItsPagesWhenVisitsArrive(t *testing.T) {
@@ -417,4 +423,57 @@ func TestTheGalleryStillAnswersJSON(t *testing.T) {
 	_, gallery := galleryOf(t, client)
 
 	client.GetJSON(gallery).AssertOK().AssertJSONPath("name", "Test event")
+}
+
+func TestWordSearchesAreRateLimited(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	tests.FakeFaces(client)
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 0), "You booked a meeting.")
+	_, gallery := galleryOf(t, client)
+	client.FreezeSecond()
+
+	for i := range 300 {
+		path := gallery + "?q=meeting"
+		if i%2 == 1 {
+			path = gallery + "/1?q=meeting"
+		}
+		client.Get(path).AssertOK()
+	}
+	client.Get(gallery + "?q=meeting").AssertTooManyRequests()
+	client.Get(gallery + "/1?q=meeting").AssertTooManyRequests()
+	token, err := db.SelectOne[string](client.Context(), "select share_token from photo_sessions limit 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Get("/s/" + token + "?q=meeting").AssertTooManyRequests()
+
+	// Browsing without a search isn't limited.
+	client.Get(gallery).AssertOK()
+	client.Get(gallery + "/1").AssertOK()
+	client.Get("/s/" + token).AssertOK()
+}
+
+func TestASearchLooksForEightWordsAtMost(t *testing.T) {
+	words := actions.SearchWords("coat coat seat meeting monday memory number honesty nicer called booked")
+	if want := []string{"coat", "seat", "meeting", "monday", "memory", "number", "honesty", "nicer"}; !slices.Equal(words, want) {
+		t.Fatalf("searched %v, want %v", words, want)
+	}
+}
+
+func TestAVisitCompletedWithoutItsSearchedRoastIsFoundOnceFilled(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	tests.FakeFaces(client)
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 0), "You booked a meeting.")
+	_, gallery := galleryOf(t, client)
+	// An older server, still running during a deploy, completed it.
+	if _, err := db.Exec(client.Context(), "update photo_sessions set searched_roast = null"); err != nil {
+		t.Fatal(err)
+	}
+	client.Get(gallery+"?q=meeting").AssertOK().AssertProp("total", 0)
+
+	if err := actions.FillSearchedRoasts(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Get(gallery+"?q=meeting").AssertOK().AssertProp("total", 1)
 }

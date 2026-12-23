@@ -12,7 +12,6 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/webtest"
 
-	"app/actions"
 	"app/database/factories"
 	"app/models"
 	"app/tests"
@@ -163,14 +162,14 @@ func TestUnknownShareTokenIsNotFound(t *testing.T) {
 	client.WithHeader("Accept", "application/json").Get("/s/no-such-token").AssertNotFound()
 }
 
-func TestAnUnknownShareTokenLeadsToTheLatestGallery(t *testing.T) {
+func TestAnUnknownShareTokenNamesNoEvent(t *testing.T) {
 	client, _ := newPhotoUploader(t)
-	event, gallery := galleryOf(t, client)
+	galleryOf(t, client)
 
 	client.Get("/s/no-such-token").AssertNotFound().
 		AssertInertia("GalleryExpired").
-		AssertProp("galleryUrl", gallery).
-		AssertProp("venue", event.Name+" \u00a0/\u00a0 "+event.StartsAt.In(actions.GalleryLocation).Format("02.01.2006"))
+		AssertProp("galleryUrl", nil).
+		AssertProp("venue", nil)
 }
 
 func TestExpiredSessionGalleryIsNotFound(t *testing.T) {

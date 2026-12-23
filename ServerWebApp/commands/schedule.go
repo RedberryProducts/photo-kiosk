@@ -18,6 +18,11 @@ func Schedule(ctx context.Context, s *schedule.Schedule) {
 		_, err := actions.SweepSelfies(ctx)
 		return err
 	}).EveryFifteenMinutes().OnOneRunner()
+	// A server still running the old code during a deploy completes visits without a number or a searched roast.
+	s.Call("number-visits", actions.NumberUnnumberedVisits).EveryMinute().OnOneRunner()
+	s.Call("fill-searched-roasts", actions.FillSearchedRoasts).EveryMinute().OnOneRunner()
+	// Face data lives no longer than the photos guests can see.
+	s.Call("forget-expired-faces", actions.ForgetExpiredFaces).Hourly().OnOneRunner()
 	// Photos stored before recognition existed, or whose recognition failed every try, are queued again, up to three times.
 	s.Call("recognize-missed-photos", recognizeMissedPhotos).EveryFifteenMinutes().OnOneRunner()
 }

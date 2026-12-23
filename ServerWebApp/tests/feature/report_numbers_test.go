@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 
+	"app/actions"
 	"app/database/factories"
 	"app/database/migrations"
 	"app/models"
@@ -47,6 +48,49 @@ func TestARetriedCompletionKeepsItsNumber(t *testing.T) {
 	completeSession(client, session).AssertOK().AssertJSONPath("report_number", 1)
 
 	completeSession(client, session).AssertOK().AssertJSONPath("report_number", 1)
+}
+
+func TestAVisitAnOlderServerLeftUnnumberedGetsANumber(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	var sessions []uuid.UUID
+	for range 3 {
+		session := newSession(t, client, assignment.EventID)
+		uploadSessionPhotos(t, client, session, 1, 2)
+		completeSession(client, session).AssertOK()
+		sessions = append(sessions, session)
+	}
+	// An older server, still running during a deploy, completed the last two without numbers.
+	if _, err := db.Exec(client.Context(), "update photo_sessions set report_number = null where id in (?, ?)", sessions[1], sessions[2]); err != nil {
+		t.Fatal(err)
+	}
+
+	// The kiosk retrying its completion gets one...
+	completeSession(client, sessions[2]).AssertOK().AssertJSONPath("report_number", 2)
+	completeSession(client, sessions[2]).AssertOK().AssertJSONPath("report_number", 2)
+
+	// ...and the schedule numbers the rest.
+	if err := actions.NumberUnnumberedVisits(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	number, err := db.SelectOne[*int](client.Context(), "select report_number from photo_sessions where id = ?", sessions[1])
+	if err != nil || number == nil || *number != 3 {
+		t.Fatalf("the unnumbered visit got %v, %v, want 3", number, err)
+	}
+	client.Get("/gallery/test-event").AssertOK().AssertProp("total", 3)
+}
+
+func TestARetriedCompletionFillsTheSearchedRoastAnOlderServerLeftOut(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	session := newSession(t, client, assignment.EventID)
+	uploadSessionPhotos(t, client, session, 1, 2)
+	completeSessionWithRoast(client, session, "You booked a meeting.").AssertOK()
+	if _, err := db.Exec(client.Context(), "update photo_sessions set searched_roast = null"); err != nil {
+		t.Fatal(err)
+	}
+
+	completeSessionWithRoast(client, session, "You booked a meeting.").AssertOK().AssertJSONPath("report_number", 1)
+
+	client.AssertDatabaseHas("photo_sessions", db.Values{"id": session, "searched_roast": "booked meeting"})
 }
 
 func TestTheVisitPageShowsItsReportNumber(t *testing.T) {

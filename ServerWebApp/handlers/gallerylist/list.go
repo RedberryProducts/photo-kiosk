@@ -96,7 +96,7 @@ func (l List) Filter(eventID int64) actions.VisitFilter {
 		EventID: eventID,
 		Until:   time.UnixMilli(l.Until),
 		Hour:    l.Hour,
-		Words:   actions.RoastWords(l.Q),
+		Words:   actions.SearchWords(l.Q),
 		GuestID: l.Guest,
 	}
 }

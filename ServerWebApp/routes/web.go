@@ -16,6 +16,7 @@ import (
 	"app/handlers/adminusers"
 	"app/handlers/events"
 	"app/handlers/gallery/demo"
+	"app/handlers/gallerylist"
 	"app/handlers/guestvisits"
 	"app/handlers/kioskassignments"
 	"app/handlers/kioskreboots"
@@ -61,7 +62,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/events/{event}", events.Show).
 		Name("events.show").
 		Where("event", routing.Number)
-	route.Get("/gallery/{event:slug}", publicgallery.Index).Name("gallery.show")
+	route.Get("/gallery/{event:slug}", publicgallery.Index).Name("gallery.show").
+		Middleware(gallerylist.ThrottleSearches{})
 	// Guests are counted by IP address, and a venue's Wi-Fi is one address for the whole party.
 	route.Get("/gallery/{event:slug}/find", visitsearches.Index).Name("gallery.find").
 		Middleware(middleware.ThrottlePerMinute(300).WithBucket("gallery-find"))
@@ -75,8 +77,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/gallery/{event:slug}/selfie-searches/{search}", selfiesearches.Show).
 		Name("gallery.selfie-searches.show").
 		Where("search", routing.UUID)
-	route.Get("/gallery/{event:slug}/{number}", publicgallery.Show).Name("gallery.visit").Where("number", routing.Number)
-	route.Get("/s/{share_token}", sessiongallery.Show).Name("session-gallery.show")
+	route.Get("/gallery/{event:slug}/{number}", publicgallery.Show).Name("gallery.visit").Where("number", routing.Number).
+		Middleware(gallerylist.ThrottleSearches{})
+	route.Get("/s/{share_token}", sessiongallery.Show).Name("session-gallery.show").
+		Middleware(gallerylist.ThrottleSearches{})
 	route.Get("/s/{share_token}/photos/{position}", sessionphotos.Show).
 		Name("session-gallery.photo").
 		Where("position", routing.Number)
