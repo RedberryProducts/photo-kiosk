@@ -2,22 +2,31 @@ import { describe, expect, it } from 'vite-plus/test';
 
 import { FALLBACKS } from './content';
 import { validRoast } from './draw';
-import { AVOID_LIMIT, fallbackFor, roastText, seedFor, THEMES, toPacket, validPacket } from './roast';
+import { AVOID_LIMIT, fallbackFor, roastText, SCENES, seedFor, toPacket, validPacket } from './roast';
 
 describe('seedFor', () => {
     it('asks for every theme once before repeating one', () => {
-        const themes = [0, 1, 2, 3].map((turn) => seedFor(turn, []).theme);
-        expect(new Set(themes).size).toBe(4);
-        expect(seedFor(4, []).theme).toBe(themes[0]);
+        for (const round of [0, 4, 8, 12]) {
+            const themes = [0, 1, 2, 3].map((turn) => seedFor(round + turn, []).theme);
+            expect(new Set(themes).size).toBe(4);
+        }
     });
 
-    it('walks through every cue of a theme', () => {
-        const cues = [0, 4, 8, 12, 16].map((turn) => seedFor(turn, []).cue);
-        expect(cues).toEqual([...THEMES[seedFor(0, []).theme]]);
+    it('picks a scene from the theme', () => {
+        for (const turn of [0, 1, 2, 3]) {
+            const { theme, scene } = seedFor(turn, []);
+            expect(SCENES[theme]).toContain(scene);
+        }
+    });
+
+    it('alternates the shapes, and gives every theme both', () => {
+        const seeds = [0, 1, 2, 3, 4, 5, 6, 7].map((turn) => seedFor(turn, []));
+        seeds.forEach(({ shape }, turn) => expect(shape).toBe(turn % 2 === 0 ? 'story' : 'diagnosis'));
+        expect(new Set(seeds.map(({ theme, shape }) => `${theme} ${shape}`)).size).toBe(8);
     });
 
     it('sends no camera detail and only the latest lines to avoid', () => {
-        const recent = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+        const recent = Array.from({ length: AVOID_LIMIT + 2 }, (_, i) => `Line ${i}.`);
         const seed = seedFor(0, recent);
         expect(seed.avoid).toEqual(recent.slice(-AVOID_LIMIT));
     });

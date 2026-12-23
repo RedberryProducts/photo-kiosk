@@ -41,8 +41,8 @@ export function toStageHeads(boxes: FaceBox[], frame: { width: number; height: n
         .sort((a, b) => a[0] - b[0]);
 }
 
-export function pickRandom(heads: Head[]): Head | null {
-    return heads.length ? heads[Math.floor(Math.random() * heads.length)] : null;
+export function pickRandom<T>(from: T[]): T | null {
+    return from.length ? from[Math.floor(Math.random() * from.length)] : null;
 }
 
 export function holdHeads(seen: SeenHead[], fresh: Head[], now: number): SeenHead[] {

@@ -7,7 +7,8 @@ import type { Devices, Simulation } from './devices';
 import { failureText } from './failure';
 import type { Head } from './heads';
 import { pickRandom } from './heads';
-import { AVOID_LIMIT, fallbackFor, seedFor } from './roast';
+import { fallbackFor, seedFor } from './roast';
+import { RoastMemory } from './roastMemory';
 import type { FlowEvent, FlowState, Screen } from './flow';
 import { flow, initialFlow, sessionOf } from './flow';
 import type { Painter } from './draw';
@@ -68,29 +69,11 @@ const SOUNDS: [number, Sound][] = [
     [5.11, 'chain'],
     [TIMING.apex, 'chain'],
     [TIMING.hit, 'impact'],
-    [13, 'tick'],
-    [14, 'tick'],
-    [15, 'tick'],
+    [TIMING.counts[0], 'tick'],
+    [TIMING.counts[1], 'tick'],
+    [TIMING.counts[2], 'tick'],
     [TIMING.portrait, 'shutter'],
 ];
-
-const THEME_KEY = 'wb.theme';
-
-function readStoredNumber(key: string) {
-    try {
-        return Number(localStorage.getItem(key)) || null;
-    } catch {
-        return null;
-    }
-}
-
-function storeNumber(key: string, value: number) {
-    try {
-        localStorage.setItem(key, String(value));
-    } catch {
-        return;
-    }
-}
 
 const HOLD: Partial<Record<Screen, number>> = {
     pickup: BUDGET.pickupMs,
@@ -112,8 +95,7 @@ export class Kiosk {
     private since = performance.now();
     private session: Session | null = null;
     private sessions = 0;
-    private theme = 0;
-    private recent: string[] = [];
+    private memory = new RoastMemory();
     private lastFailure: string | null = null;
     onChange?: (screen: Screen) => void;
 
@@ -154,7 +136,7 @@ export class Kiosk {
         const now = performance.now();
         const id = ++this.sessions;
         this.lastFailure = null;
-        const turn = this.nextTurn();
+        const turn = this.memory.nextTurn();
         this.session = {
             id,
             band,
@@ -247,15 +229,8 @@ export class Kiosk {
         this.session = null;
     }
 
-    private nextTurn() {
-        const turn = readStoredNumber(THEME_KEY) ?? this.theme;
-        this.theme = turn + 1;
-        storeNumber(THEME_KEY, this.theme);
-        return turn;
-    }
-
     private async writeRoast(s: Session) {
-        const seed = seedFor(s.turn, this.recent);
+        const seed = seedFor(s.turn, this.memory.recent);
         const packet = await this.devices.roast(seed, s.roast.signal).catch(() => null);
         if (!packet || this.session !== s || s.roast.signal.aborted) return;
         s.written = packet;
@@ -285,7 +260,7 @@ export class Kiosk {
         const packet = s.written ?? fallbackFor(s.turn);
         s.packet = packet;
         s.paint = prepareRoast(this.ctx, packet);
-        this.recent = [...this.recent, packet.setup].slice(-AVOID_LIMIT);
+        this.memory.remember(packet);
     }
 
     private pickTarget(s: Session) {
