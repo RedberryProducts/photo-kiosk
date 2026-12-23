@@ -25,6 +25,8 @@ type StoreSession struct {
 	PhotoA    *web.Upload `json:"photo_a"`
 	PhotoB    *web.Upload `json:"photo_b"`
 	Roast     string      `json:"roast"`
+	// The rest of the damage report; the relay leaves it out when the booth's is incomplete.
+	Damage *cloud.Damage `json:"damage"`
 }
 
 func (f *StoreSession) Rules() validation.Rules {
@@ -79,5 +81,5 @@ func deliver(r *web.Request, form StoreSession) (cloud.Completed, error) {
 	}
 
 	// Browsers send multipart text with CRLF line breaks; the stored roast keeps the booth's plain ones.
-	return server.CompleteSession(ctx, form.SessionID, strings.ReplaceAll(form.Roast, "\r\n", "\n"))
+	return server.CompleteSession(ctx, form.SessionID, strings.ReplaceAll(form.Roast, "\r\n", "\n"), form.Damage)
 }

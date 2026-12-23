@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -172,4 +173,73 @@ func TestTheRelayThrottlesDeliveries(t *testing.T) {
 	}
 
 	client.Upload("/api/photo-sessions", deliverPhotos("roast"), photos()...).AssertStatus(http.StatusTooManyRequests)
+}
+
+func withDamage(form url.Values, damage map[string]string) url.Values {
+	for key, value := range damage {
+		form.Set("damage["+key+"]", value)
+	}
+
+	return form
+}
+
+var meetingDamage = map[string]string{
+	"item_a":      "One meeting",
+	"item_b":      "Weekly repeat",
+	"condition":   "You added a meeting to remove one.",
+	"repair":      "Cancel Monday’s meeting. Goal reached.",
+	"warranty":    "Void if we meet to celebrate.",
+	"bright_side": "You just gave everyone an hour of Monday back.",
+}
+
+func sentDamage(req *httpclienttest.Request) map[string]any {
+	damage, _ := req.Data()["damage"].(map[string]any)
+	return damage
+}
+
+func TestTheRelaySendsTheDamageReportWithTheRoast(t *testing.T) {
+	client := connected(t)
+	server := photoServer(client, assigned)
+
+	client.Upload("/api/photo-sessions", withDamage(deliverPhotos("roast"), meetingDamage), photos()...).AssertOK()
+
+	server.AssertSent(func(req *httpclienttest.Request) bool {
+		damage := sentDamage(req)
+		if !strings.HasSuffix(req.URL, "/complete") || len(damage) != len(meetingDamage) {
+			return false
+		}
+		for key, value := range meetingDamage {
+			if damage[key] != value {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+func TestTheRelayCutsAnOverlongDamageReportPart(t *testing.T) {
+	client := connected(t)
+	server := photoServer(client, assigned)
+	damage := maps.Clone(meetingDamage)
+	damage["repair"] = strings.Repeat("ő", 250)
+
+	client.Upload("/api/photo-sessions", withDamage(deliverPhotos("roast"), damage), photos()...).AssertOK()
+
+	server.AssertSent(func(req *httpclienttest.Request) bool {
+		return strings.HasSuffix(req.URL, "/complete") && sentDamage(req)["repair"] == strings.Repeat("ő", 200)
+	})
+}
+
+func TestTheRelayLeavesOutADamageReportWithAGap(t *testing.T) {
+	client := connected(t)
+	server := photoServer(client, assigned)
+	damage := maps.Clone(meetingDamage)
+	damage["warranty"] = " "
+
+	client.Upload("/api/photo-sessions", withDamage(deliverPhotos("roast"), damage), photos()...).AssertOK()
+
+	server.AssertSent(func(req *httpclienttest.Request) bool {
+		_, sent := req.Data()["damage"]
+		return strings.HasSuffix(req.URL, "/complete") && req.Data()["roast"] == "roast" && !sent
+	})
 }
