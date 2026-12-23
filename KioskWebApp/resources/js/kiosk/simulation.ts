@@ -11,6 +11,7 @@ export interface KioskQuery {
     simulation: Simulation;
     liveCamera: boolean;
     dslrCamera: boolean;
+    freezingCamera: boolean;
     liveGallery: boolean;
     livePrinter: boolean;
     liveSensor: boolean;
@@ -27,6 +28,7 @@ export function readKioskQuery(search: string): KioskQuery {
         },
         liveCamera: params.get('camera') !== 'demo',
         dslrCamera: params.get('camera') === 'dslr',
+        freezingCamera: params.get('camera') === 'freeze',
         liveGallery: params.get('gallery') !== 'demo',
         livePrinter: params.get('printer') !== 'demo',
         liveSensor: !['off', 'demo'].includes(params.get('sensor') ?? ''),
