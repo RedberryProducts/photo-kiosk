@@ -112,6 +112,13 @@ for file do
     install -D -m "$mode" ".$file" "$file"
 done
 
+# A visible cursor is no reason to stop a deployment: start-kiosk falls back to the packaged Cage.
+if sh ./build-cage-no-cursor.sh; then
+    lbu include /usr/local/bin/cage-no-cursor
+else
+    echo "Could not build Cage without a cursor. The kiosk will show the mouse cursor." >&2
+fi
+
 rc-update add kiosk-web default
 rc-update add kiosk-sensor default
 rc-update add kiosk default

@@ -161,17 +161,14 @@ To print a test receipt as the service user, run this as root. Substitute the co
 su -s /bin/sh kiosk-web -c 'printf "Kiosk printer test\n\n\n\n" > /dev/usb/lp0'
 ```
 
-## Hide the pointer on Alpine 3.25
+## Mouse cursor
 
-Run `sh KioskOS/remove_mouse.sh` as root from the checkout between sessions. This downloads and verifies Cage 0.3.1, temporarily installs build tools, and builds a separate `/usr/local/bin/cage-no-cursor` against wlroots 0.20. It clears cursor images while leaving mouse and touch input enabled. The script removes the earlier invisible theme, updates the installed launcher, commits LBU and reboots.
+The touchscreen also reports itself as a mouse, so the packaged Cage draws a cursor. The installer runs `build-cage-no-cursor.sh`, which builds Cage 0.3.1 without cursor images as `/usr/local/bin/cage-no-cursor`, removes the build tools again and adds the file to LBU. Touch and mouse input still work. Later deployments skip the build while that file still runs, and rebuild it after an Alpine upgrade changes wlroots.
 
-The packaged Cage executable stays installed. Rerun the script after changing wlroots versions. To restore the stock pointer, run as root:
+If the build fails, the deployment continues and the launcher uses the packaged Cage, with a visible cursor. To see why, run the script on its own as root:
 
 ```sh
-sed -i 's|-- /usr/local/bin/cage-no-cursor -- chromium|-- cage -- chromium|' /usr/local/bin/start-kiosk
-lbu include -r /usr/local/bin/cage-no-cursor
-rm -f /usr/local/bin/cage-no-cursor
-lbu commit && sync && reboot
+sh KioskOS/build-cage-no-cursor.sh
 ```
 
 ## Build a release asset

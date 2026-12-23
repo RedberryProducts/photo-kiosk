@@ -17,7 +17,8 @@ until wget -q -T 3 -O /dev/null "$url/up"; do
 done
 
 compositor=cage
-if [ -x /usr/local/bin/cage-no-cursor ]; then
+# Running it also proves its libraries are still there after an Alpine upgrade.
+if /usr/local/bin/cage-no-cursor -v >/dev/null 2>&1; then
     compositor=/usr/local/bin/cage-no-cursor
 fi
 exec dbus-run-session -- "$compositor" -- chromium \
