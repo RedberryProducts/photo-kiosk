@@ -27,7 +27,6 @@ interface Options {
     liveGallery?: boolean;
     livePrinter?: boolean;
     developer?: boolean;
-    fitTo: 'window' | 'container';
 }
 
 async function openCamera(
@@ -54,7 +53,6 @@ export function useKioskEngine({
     liveGallery = false,
     livePrinter = false,
     developer = false,
-    fitTo,
 }: Options) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -65,16 +63,14 @@ export function useKioskEngine({
         const canvas = canvasRef.current;
         const ctx = canvas?.getContext('2d');
         const container = containerRef.current;
-        if (!canvas || !ctx || (fitTo === 'container' && !container)) return;
+        if (!canvas || !ctx || !container) return;
 
         const fit = () => {
-            if (fitTo === 'window') return fitCanvasToBox(canvas, ctx, innerWidth, innerHeight);
-            const box = container!.getBoundingClientRect();
+            const box = container.getBoundingClientRect();
             fitCanvasToBox(canvas, ctx, box.width, box.height);
         };
         const resize = new ResizeObserver(fit);
-        if (fitTo === 'window') addEventListener('resize', fit);
-        else resize.observe(container!);
+        resize.observe(container);
         fit();
 
         let frame = 0;
@@ -118,10 +114,9 @@ export function useKioskEngine({
             stopped = true;
             cancelAnimationFrame(frame);
             resize.disconnect();
-            removeEventListener('resize', fit);
             stopCamera();
         };
-    }, [simulation, tracking, live, dslr, liveGallery, livePrinter, developer, fitTo]);
+    }, [simulation, tracking, live, dslr, liveGallery, livePrinter, developer]);
 
     return { canvasRef, containerRef, engine: booth?.engine ?? null, assets: booth?.assets ?? null, status };
 }

@@ -23,7 +23,7 @@ const PANEL_KEY = 'd';
 export default function Kiosk() {
     const [query] = useState(() => readKioskQuery(typeof location === 'undefined' ? '' : location.search));
     const controls = useSimulation(query.simulation);
-    const { canvasRef, engine, assets, status } = useKioskEngine({
+    const { canvasRef, containerRef, engine, assets, status } = useKioskEngine({
         simulation: controls.simulation,
         tracking: controls.tracking,
         liveCamera: query.liveCamera,
@@ -31,7 +31,6 @@ export default function Kiosk() {
         liveGallery: query.liveGallery,
         livePrinter: query.livePrinter,
         developer: query.developer,
-        fitTo: 'window',
     });
     const { screen } = useKioskMoment(engine);
     const { startRun, toggles, autoReplay } = useFlowControls(engine, assets, controls);
@@ -44,7 +43,10 @@ export default function Kiosk() {
     return (
         <>
             <Head title="Wrecking Ball" />
-            <div className="fixed inset-0 flex cursor-none items-center justify-center overflow-hidden bg-black select-none">
+            <div
+                ref={containerRef}
+                className="fixed inset-0 flex cursor-none items-center justify-center overflow-hidden bg-black select-none"
+            >
                 <canvas
                     ref={canvasRef}
                     onPointerDown={onPointerDown}
