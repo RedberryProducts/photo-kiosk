@@ -19,6 +19,23 @@ depend() {
     after dbus bootsplash modules udev-trigger udev-settle
 }
 
+refresh_touchscreen() {
+    # A settled udev queue can still precede the ILITEK driver change.
+    # Check what Cage can discover, including when only a mouse is present.
+    modprobe hid-multitouch || ewarn "Could not load hid-multitouch"
+    for attempt in 1 2 3 4 5; do
+        if udevadm control --reload-rules &&
+            udevadm trigger --subsystem-match=input --action=add &&
+            udevadm settle --timeout=2 &&
+            timeout 2 libinput list-devices | grep -Eq '^Capabilities:.*[[:space:]]touch([[:space:]]|$)'; then
+            return 0
+        fi
+        [ "$attempt" = 5 ] || sleep 2
+    done
+    ewarn "No touchscreen detected after five input refreshes, starting Cage anyway"
+    return 0
+}
+
 start_pre() {
     chvt 1
 
@@ -26,15 +43,7 @@ start_pre() {
         plymouth quit --retain-splash
     fi
 
-    # The ILITEK controller can switch from hid-generic to hid-multitouch
-    # during boot. Refresh input events after the driver has bound, before Cage.
-    modprobe hid-multitouch || ewarn "Could not load hid-multitouch"
-    udevadm settle --timeout=5 || ewarn "Initial udev events still pending"
-    udevadm control --reload-rules &&
-        udevadm trigger --subsystem-match=input --action=add &&
-        udevadm settle --timeout=5 ||
-        ewarn "Input refresh incomplete, continuing with available devices"
-    return 0
+    refresh_touchscreen
 }
 
 # The supervisor stops only dbus-run-session. A Cage left behind keeps the screen, so no new one can start.

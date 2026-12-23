@@ -37,6 +37,13 @@ apk add doas git curl jq ca-certificates \
     chromium cage xwayland seatd dbus mesa-dri-gallium font-dejavu \
     eudev libinput libinput-udev libinput-tools \
     gphoto2 libusb python3
+# Restored overlays can have udev installed but no coldplug at boot.
+for service in sysinit/udev sysinit/udev-trigger sysinit/udev-settle default/udev-postmount; do
+    if [ ! -x "/etc/runlevels/$service" ]; then
+        setup-devd udev
+        break
+    fi
+done
 apk cache sync
 
 work=$(mktemp -d /home/.kiosk-install.XXXXXX)
@@ -121,6 +128,10 @@ rc-update add kiosk-sensor default
 rc-update add kiosk default
 # Diskless Alpine can exclude custom init scripts from the boot overlay.
 lbu include /home/kiosk "$@"
+# Preserve the optional Admin terminal wrappers on restored installations.
+if [ -d /usr/local/lib/kiosk ]; then
+    lbu include /usr/local/lib/kiosk
+fi
 echo "Saving the deployment with LBU..."
 lbu commit
 sync
