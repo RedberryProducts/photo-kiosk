@@ -2,7 +2,7 @@ import type { Assets, Sound } from './assets';
 import type { Camera, Moment, Photo } from './camera';
 import { capture, drawCover } from './camera';
 import type { RoastPacket } from './content';
-import { BUDGET, COPY, LAYOUT, TIMING } from './content';
+import { BUDGET, COPY, DOUBLE_VISION, LAYOUT, TIMING } from './content';
 import type { Devices, Simulation } from './devices';
 import { failureText } from './failure';
 import type { Head } from './heads';
@@ -592,7 +592,8 @@ export class Kiosk {
         const { ctx } = this;
         const less = this.options.reduced;
         this.drawCamera('blow');
-        if (s.band === 4 && !less && t < TIMING.ghostUntil) this.drawCamera('blow', 50 * Math.sin(6 * t), 0.34);
+        const sway = DOUBLE_VISION[s.band ?? 0];
+        if (sway > 0 && !less && t < TIMING.ghostUntil) this.drawCamera('blow', sway * Math.sin(6 * t), 0.34);
         const u = smooth(t / TIMING.ballAway);
         if (t < TIMING.ballAway && !less)
             ball(ctx, this.img('ball'), 600 + 815 * u, 190 - 400 * u, 228 - 120 * u, -70 * u);
