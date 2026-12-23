@@ -33,9 +33,10 @@ The Go side is thin: `routes/web.go` serves two Inertia pages, `/` → `Kiosk` (
 - `kiosk/flow.ts` — A pure state machine (`flow(state, event)`) for screens (`idle → run → prep → print → pickup`, plus `qr`, `queued`, `fail`, `retry`, `cleared`, `service`). Events carry a `session` id, so late results from an old session are ignored. This is the part covered by `flow.test.ts`; keep screen logic here, not in the engine.
 - `kiosk/content.ts` — All copy, layout, `TIMING` and roast data (`RoastPacket`, `FALLBACKS`, `BUDGET`). Change text and timings here.
 - `kiosk/camera.ts` — `liveCamera()` (getUserMedia) or `demoCamera()` (stock photos from `public/wb/photos`). `dslrCamera()` shows a DSLR's live view and takes the two photos with it (see below).
-- `kiosk/devices.ts` — The `Devices` interface (alcohol sensor, gallery `deliver`, `print`). `simulatedDevices()` fakes the sensor; on the booth page gallery delivery (`deliverSession`, see below) and printing (`receiptPrinter.ts`, see below) are real. Real hardware integrations belong behind this interface.
+- `kiosk/devices.ts` — The `Devices` interface (alcohol sensor, gallery `deliver`, `print`). `simulatedDevices()` leaves the sensor to `breath.ts`; on the booth page gallery delivery (`deliverSession`, see below) and printing (`receiptPrinter.ts`, see below) are real. Real hardware integrations belong behind this interface.
+- `kiosk/breath.ts` — Reads the alcohol sensor's own program on `http://127.0.0.1:8081/` 4 times a second, turns a blow's peak into a band and starts the run (`useBreathSensor`, `docs/breath-sensor.md`). While the sensor doesn't answer, the booth shows the tap screen.
 - `kiosk/assets.ts` — Loads images, fonts and sounds from `public/wb/`.
-- `kiosk/simulation.ts` — Reads URL query flags: `?camera=demo`, `?camera=dslr` (preview and photos from the DSLR), `?sensor=off`, `?printer=off` (printer offline), `?printer=demo` (fake printer, no paper), `?gallery=demo` (fake gallery link instead of uploading), `?dev` (opens the dev panel with `d` and puts the engine on `window.kiosk`).
+- `kiosk/simulation.ts` — Reads URL query flags: `?camera=demo`, `?camera=dslr` (preview and photos from the DSLR), `?sensor=off`, `?sensor=demo` (blow screen without reading a sensor), `?printer=off` (printer offline), `?printer=demo` (fake printer, no paper), `?gallery=demo` (fake gallery link instead of uploading), `?dev` (opens the dev panel with `d` and puts the engine on `window.kiosk`).
 
 ### Photo delivery
 

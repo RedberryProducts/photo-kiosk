@@ -13,6 +13,7 @@ export interface KioskQuery {
     dslrCamera: boolean;
     liveGallery: boolean;
     livePrinter: boolean;
+    liveSensor: boolean;
     developer: boolean;
 }
 
@@ -28,6 +29,7 @@ export function readKioskQuery(search: string): KioskQuery {
         dslrCamera: params.get('camera') === 'dslr',
         liveGallery: params.get('gallery') !== 'demo',
         livePrinter: params.get('printer') !== 'demo',
+        liveSensor: !['off', 'demo'].includes(params.get('sensor') ?? ''),
         developer: params.has('dev'),
     };
 }

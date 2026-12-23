@@ -2,6 +2,7 @@ import { Head } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { useAutoReplay } from '@/hooks/useAutoReplay';
+import { useBreathSensor } from '@/hooks/useBreathSensor';
 import { BoothMessage } from '@/components/kiosk/BoothMessage';
 import { FailureDetail } from '@/components/kiosk/FailureDetail';
 import { ClickBursts } from '@/components/kiosk/ClickBursts';
@@ -37,6 +38,7 @@ export default function Kiosk() {
     const panelOpen = useToggleKey(PANEL_KEY, query.developer);
     const onPointerDown = useStageTap(engine);
     useKioskKeys(engine);
+    useBreathSensor(engine, query.liveSensor, controls);
     useDeveloperHandle(engine, query.developer);
     useAutoReplay(engine, autoReplay, screen);
 
