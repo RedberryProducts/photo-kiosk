@@ -2,6 +2,7 @@ export interface Kiosk {
     id: number;
     name: string;
     created_at: string;
+    sensor_enabled: boolean;
 }
 
 export interface AdminUser {
