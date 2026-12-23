@@ -12,8 +12,7 @@ import (
 
 var seed = map[string]any{
 	"theme": "WORK_BREAKDOWN",
-	"scene": "putting off a deadline",
-	"shape": "story",
+	"cue":   "deadline procrastination",
 	"avoid": []string{},
 }
 
@@ -36,26 +35,25 @@ func TestTheBoothGetsItsRoastFromTheServer(t *testing.T) {
 			req.URL == "https://server.test/api/v1/roasts" &&
 			req.HasHeader("Authorization", "Bearer kiosk-secret") &&
 			req.Data()["theme"] == "WORK_BREAKDOWN" &&
-			req.Data()["scene"] == "putting off a deadline" &&
-			req.Data()["shape"] == "story"
+			req.Data()["cue"] == "deadline procrastination"
 	})
 }
 
-func TestTheBoothFallsBackWhenTheServerCantRoast(t *testing.T) {
+func TestTheBoothIsToldWhenTheServerCantRoast(t *testing.T) {
 	client := connected(t)
 	httpclienttest.New(client).Respond("server.test/*", httpclienttest.Status(http.StatusServiceUnavailable))
 
 	client.PostJSON("/api/roasts", seed).AssertStatus(http.StatusServiceUnavailable)
 }
 
-func TestTheBoothFallsBackWhenTheServerIsUnreachable(t *testing.T) {
+func TestTheBoothIsToldWhenTheServerIsUnreachable(t *testing.T) {
 	client := connected(t)
 	httpclienttest.New(client).Respond("server.test/*", httpclienttest.FailedConnection())
 
 	client.PostJSON("/api/roasts", seed).AssertStatus(http.StatusServiceUnavailable)
 }
 
-func TestTheBoothFallsBackWithoutAServerConfigured(t *testing.T) {
+func TestTheBoothIsToldWithoutAServerConfigured(t *testing.T) {
 	client := tests.New(t)
 	server := httpclienttest.New(client)
 

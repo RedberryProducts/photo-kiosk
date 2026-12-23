@@ -93,7 +93,7 @@ export function useKioskEngine({
                 developer,
             });
             stopCamera = () => {
-                engine.reset();
+                engine.close();
                 camera.stop();
             };
             setBooth({ engine, assets });

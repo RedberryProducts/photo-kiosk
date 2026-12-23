@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { FALLBACKS } from './content';
 import { deliverSession } from './devices';
+import { TEST_ROAST } from './roast.fixture';
 
 const delivery = {
     a: new Blob(['a'], { type: 'image/jpeg' }),
     b: new Blob(['b'], { type: 'image/jpeg' }),
-    packet: FALLBACKS[0],
+    packet: TEST_ROAST,
 };
 
 function respond(status: number, body: unknown) {
@@ -36,13 +36,13 @@ describe('deliverSession', () => {
         expect(form.get('session_id')).toMatch(/^[0-9a-f-]{36}$/);
         expect((form.get('photo_a') as File).name).toBe('a.jpg');
         expect((form.get('photo_b') as File).name).toBe('b.jpg');
-        expect(form.get('roast')).toBe('You booked a meeting.\nAbout having fewer meetings.\nEvery Monday.');
-        expect(form.get('damage[item_a]')).toBe('One meeting');
-        expect(form.get('damage[item_b]')).toBe('Weekly repeat');
-        expect(form.get('damage[condition]')).toBe('You added a meeting to remove one.');
-        expect(form.get('damage[repair]')).toBe('Cancel Monday’s meeting. Goal reached.');
-        expect(form.get('damage[warranty]')).toBe('Void if we meet to celebrate.');
-        expect(form.get('damage[bright_side]')).toBe('You just gave everyone an hour of Monday back.');
+        expect(form.get('roast')).toBe('You said one thing.\nThen you did another.\nIn a test.');
+        expect(form.get('damage[item_a]')).toBe('One thing');
+        expect(form.get('damage[item_b]')).toBe('Another thing');
+        expect(form.get('damage[condition]')).toBe('Only tests see this.');
+        expect(form.get('damage[repair]')).toBe('Run them again.');
+        expect(form.get('damage[warranty]')).toBe('Void outside tests.');
+        expect(form.get('damage[bright_side]')).toBe('You keep the tests green.');
     });
 
     it('has no number when the server sends none', async () => {
