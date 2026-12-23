@@ -7,7 +7,7 @@ import type { Devices, Simulation } from './devices';
 import { failureText } from './failure';
 import type { Head } from './heads';
 import { pickRandom } from './heads';
-import { viewRect } from './stage';
+import { view, viewRect } from './stage';
 import { AVOID_LIMIT, fallbackFor, seedFor } from './roast';
 import type { FlowEvent, FlowState, Screen } from './flow';
 import { flow, initialFlow, sessionOf } from './flow';
@@ -18,6 +18,7 @@ import {
     button,
     clamp,
     headline,
+    keepInView,
     line,
     logo,
     mix,
@@ -581,16 +582,16 @@ export class Kiosk {
             this.burst(s, t - TIMING.hit);
             if (t < TIMING.youUntil) {
                 const group = s.aim === null;
-                const pulse = less ? 370 : 374 + 45 * Math.sin(clamp((t - TIMING.hit) / 0.3) * Math.PI);
                 const text = group ? COPY.group : COPY.you;
-                strip(
-                    ctx,
-                    text,
-                    group ? 600 : this.crown(s)[0],
-                    605,
-                    (group ? 810 : pulse) / stripSize(ctx, text).width,
-                    -5,
-                );
+                const size = stripSize(ctx, text);
+                const rest = less ? 370 : 374;
+                const swell = less ? 0 : 45;
+                const width = group ? 810 : rest + swell * Math.sin(clamp((t - TIMING.hit) / 0.3) * Math.PI);
+                const widest = rest + swell;
+                const x = group
+                    ? 600
+                    : keepInView(this.crown(s)[0], widest, (widest * size.height) / size.width, -5, view);
+                strip(ctx, text, x, 605, width / size.width, -5);
             } else s.paint?.(t, less);
         } else if (t < TIMING.counts[0]) {
             this.drawCamera('reaction');

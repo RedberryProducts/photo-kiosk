@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 
 import type { RoastPacket } from './content';
 import { LAYOUT, TIMING } from './content';
+import type { View } from './stage';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -56,6 +57,14 @@ export function stripSize(ctx: Ctx, text: string) {
     const { width, height } = stripBox(ctx, text);
     ctx.restore();
     return { width, height };
+}
+
+const EDGE = 24;
+
+export function keepInView(x: number, width: number, height: number, deg: number, area: View) {
+    const a = Math.abs(rad(deg));
+    const reach = (width * Math.cos(a) + height * Math.sin(a)) / 2 + EDGE;
+    return clamp(x, area.x + reach, area.x + area.width - reach);
 }
 
 export function tape(ctx: Ctx, text: string, x: number, y: number, height: number, deg: number, maxWidth = 1086) {
