@@ -23,10 +23,11 @@ export default function Gallery(props: GalleryProps) {
     const title = reportTitle(report);
     const photoName = GALLERY_COPY.photoNames[gallery.view];
     const connection = useConnectionLost();
-    const facesArriving = useFacesArriving(faces?.recognizing ?? false);
+    // Checks in the background wait while the connection is lost, so they can't bring back the page left behind.
+    const facesArriving = useFacesArriving((faces?.recognizing ?? false) && !connection.lost);
 
     if (connection.lost) {
-        const venue = report.venue + (gallery.date ? ` \u00a0/\u00a0 ${gallery.date}` : '');
+        const venue = report.venue + (gallery.date ? ` \u00a0 / \u00a0 ${gallery.date}` : '');
         return <ConnectionLost galleryUrl={fullGalleryUrl ?? galleryUrl} venue={venue} connection={connection} />;
     }
 
@@ -34,6 +35,7 @@ export default function Gallery(props: GalleryProps) {
         <div className="wb">
             <Head title={GALLERY_COPY.title}>
                 <meta name="theme-color" content="#000000" />
+                <meta name="robots" content="noindex,nofollow" />
             </Head>
 
             <main className="wb-main">
@@ -57,19 +59,7 @@ export default function Gallery(props: GalleryProps) {
                         {gallery.framed.status === 'ready' && gallery.previewUrl && (
                             <img key={gallery.view} src={gallery.previewUrl} alt={`${photoName}, ${title}`} />
                         )}
-                        {gallery.framed.status === 'loading' && (
-                            <div className="wb-preview-state" role="status">
-                                {GALLERY_COPY.loading}
-                            </div>
-                        )}
-                        {gallery.framed.status === 'failed' && (
-                            <div className="wb-preview-state" role="alert">
-                                <p>{GALLERY_COPY.failed}</p>
-                                <button type="button" onClick={gallery.retry}>
-                                    {GALLERY_COPY.retry}
-                                </button>
-                            </div>
-                        )}
+                        {gallery.framed.status !== 'ready' && <div className="wb-preview-state" />}
                     </figure>
 
                     <div className="wb-tools">
@@ -77,7 +67,7 @@ export default function Gallery(props: GalleryProps) {
                             <h1>{title}</h1>
                             <span>
                                 {report.venue}
-                                {gallery.time && ` \u00a0/\u00a0 ${gallery.time}`}
+                                {gallery.time && ` \u00a0 / \u00a0 ${gallery.time}`}
                             </span>
                         </div>
 
@@ -133,7 +123,7 @@ export default function Gallery(props: GalleryProps) {
                                 disabled={!gallery.ready}
                                 onClick={() => void gallery.copyPhoto(false)}
                             >
-                                <Icon name="copy" />
+                                <Icon name="copy" size={16} />
                                 {GALLERY_COPY.copyPhoto}
                             </button>
                             <button type="button" disabled={!gallery.ready} onClick={gallery.save}>
@@ -143,6 +133,15 @@ export default function Gallery(props: GalleryProps) {
                         </div>
 
                         <div className="wb-status" role="status">
+                            {gallery.framed.status === 'loading' && GALLERY_COPY.loading}
+                            {gallery.framed.status === 'failed' && (
+                                <>
+                                    {GALLERY_COPY.failed}{' '}
+                                    <button type="button" onClick={gallery.retry}>
+                                        {GALLERY_COPY.retry}
+                                    </button>
+                                </>
+                            )}
                             {gallery.notice?.kind === 'message' && gallery.notice.text}
                             {gallery.notice?.kind === 'storyMissing' && (
                                 <button type="button" onClick={gallery.openStoryHelp}>
@@ -226,7 +225,7 @@ export default function Gallery(props: GalleryProps) {
                 <footer className="wb-footer">
                     <span>
                         {report.venue}
-                        {gallery.date && ` \u00a0/\u00a0 ${gallery.date}`}
+                        {gallery.date && ` \u00a0 / \u00a0 ${gallery.date}`}
                     </span>
                 </footer>
             </main>
@@ -234,7 +233,7 @@ export default function Gallery(props: GalleryProps) {
             <GalleryDialogs
                 dialog={gallery.dialog}
                 view={gallery.view}
-                reportLabel={title}
+                reportNumber={report.number ?? ''}
                 pageUrl={gallery.pageUrl}
                 previewUrl={gallery.previewUrl}
                 storyUrl={gallery.storyUrl}

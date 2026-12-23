@@ -76,8 +76,9 @@ export function VisitCardLink({ card, view, face }: { card: VisitCard; view: Sho
 }
 
 function Mark({ mark }: { mark: FaceMark }) {
-    // The photos are 3:2, so a face's height counts for two thirds of the card's width.
-    const size = Math.max(mark.w, mark.h * (2 / 3)) * 1.6;
+    // The photos are 3:2, so a face's height counts for two thirds of the card's width. The ring hugs the head: a
+    // little wider than the face the detector found, which leaves out the hair.
+    const size = Math.max(mark.w, mark.h * (2 / 3)) * 1.25;
 
     return (
         <span

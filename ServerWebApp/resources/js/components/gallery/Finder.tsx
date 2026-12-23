@@ -444,7 +444,7 @@ function FindForm({
                     {warning}
                 </div>
                 <button type="submit" className="wb-primary" disabled={busy}>
-                    <Icon name="find" />
+                    {!busy && <Icon name="find" />}
                     {busy ? copy.searching : copy.submit}
                 </button>
             </form>

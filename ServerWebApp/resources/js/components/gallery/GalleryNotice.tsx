@@ -12,12 +12,15 @@ export function GalleryNotice({
     venue,
     title,
     message,
+    header = true,
     children,
 }: {
     galleryUrl: string | null;
     venue: string | null;
     title: string;
     message: string;
+    /** A closed gallery shows no header: there is nowhere left to go. */
+    header?: boolean;
     /** The way on, a primary button or link. */
     children?: ReactNode;
 }) {
@@ -29,19 +32,21 @@ export function GalleryNotice({
             </Head>
 
             <main className="wb-main">
-                <header className="wb-header">
-                    {galleryUrl ? (
-                        <div className="wb-headlinks">
-                            <a href={galleryUrl}>
-                                <Icon name="prev" />
-                                {GALLERY_COPY.fullGallery}
-                            </a>
-                        </div>
-                    ) : (
-                        <span />
-                    )}
-                    <img src={sign} alt={GALLERY_COPY.brand} />
-                </header>
+                {header && (
+                    <header className="wb-header">
+                        {galleryUrl ? (
+                            <div className="wb-headlinks">
+                                <a href={galleryUrl}>
+                                    <Icon name="prev" />
+                                    {GALLERY_COPY.fullGallery}
+                                </a>
+                            </div>
+                        ) : (
+                            <span />
+                        )}
+                        <img src={sign} alt={GALLERY_COPY.brand} />
+                    </header>
+                )}
 
                 <section className="wb-empty wb-expired">
                     <img className="wb-ball-small" src={ball} alt="" />

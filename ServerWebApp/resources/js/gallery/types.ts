@@ -88,7 +88,7 @@ export type ListQuery = {
 export type ListSearch = { kind: 'words'; q: string } | { kind: 'face'; guest: number; portrait: string };
 
 export type PublicGalleryProps = {
-    event: { name: string; slug: string; date: string };
+    event: { name: string; slug: string; date: string; ended: boolean };
     query: ListQuery;
     visits: VisitCard[];
     hours: number[];

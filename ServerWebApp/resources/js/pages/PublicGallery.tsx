@@ -7,8 +7,12 @@ import { Finder, type FinderStart } from '../components/gallery/Finder';
 import { VisitCardLink } from '../components/gallery/VisitCard';
 import { Icon } from '../components/gallery/Icon';
 import { forgetList, listBeforeSearch } from '../gallery/listBeforeSearch';
+import { rememberScroll, restoreScroll } from '../gallery/listScroll';
+import sign from '../gallery/assets/sign.svg?url';
+import { useNavigating } from '../gallery/useNavigating';
 import { useConnectionLost } from '../gallery/useConnectionLost';
 import { ConnectionLost } from '../components/gallery/ConnectionLost';
+import { GalleryNotice } from '../components/gallery/GalleryNotice';
 import ball from '../gallery/assets/ball.png';
 import chip1 from '../gallery/assets/chip1.png';
 import chip2 from '../gallery/assets/chip2.png';
@@ -26,23 +30,36 @@ const FIRST_VISIT_POLL_MS = 20_000;
 export default function PublicGallery(props: PublicGalleryProps) {
     const { event, query, visits, hours, page, pages, total, search, links } = props;
     const [finding, setFinding] = useState<FinderStart | null>(null);
+    // The shot and hour show the guest's choice at once, before the list for it arrives, and a choice made while
+    // another is on its way keeps both.
     const [view, setView] = useState<Shot>(query.view);
-    // Back and Forward keep this page's state, so the view follows the URL it lands on.
-    const [urlView, setUrlView] = useState<Shot>(query.view);
-    if (query.view !== urlView) {
-        setUrlView(query.view);
+    const [hour, setHour] = useState<number | null>(query.hour);
+    // Back and Forward keep this page's state, so the choice follows the URL it lands on.
+    const [fromUrl, setFromUrl] = useState({ view: query.view, hour: query.hour });
+    if (query.view !== fromUrl.view || query.hour !== fromUrl.hour) {
+        setFromUrl({ view: query.view, hour: query.hour });
         setView(query.view);
+        setHour(query.hour);
     }
-    const venue = `${event.name} \u00a0/\u00a0 ${event.date}`;
+    const venue = `${event.name} \u00a0 / \u00a0 ${event.date}`;
 
     function visit(changes: Partial<ListQuery & { page: number }>, keep = false, onSuccess?: () => void) {
-        router.get(listUrl(links.base, { ...query, view, page: 1, ...changes }), undefined, {
+        router.get(listUrl(links.base, { ...query, view, hour, page: 1, ...changes }), undefined, {
             preserveScroll: keep,
             preserveState: keep,
             replace: keep,
             onSuccess,
         });
     }
+
+    // The list's own address, with the server's cutoff: ending a search, or coming back from a visit, returns here.
+    const here = listUrl(links.base, { ...query, view, page });
+    useEffect(() => restoreScroll(here), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // The "Lost the connection." screen shows the sign, which the list doesn't: fetched now, it's there offline.
+    useEffect(() => {
+        new Image().src = sign;
+    }, []);
 
     // Back on a plain list, the list remembered before a search is spent.
     const plain = search === null;
@@ -52,35 +69,56 @@ export default function PublicGallery(props: PublicGalleryProps) {
         }
     }, [plain]);
 
-    // Before the first visit, the gallery checks for it now and then, so waiting guests see it arrive.
-    const waiting = total === 0 && search === null && query.hour === null;
+    const connection = useConnectionLost();
+    const navigating = useNavigating();
+    // Before the first visit, the gallery checks for it now and then, so waiting guests see it arrive. Once the event
+    // is over, a gallery with nothing left has closed instead.
+    const nothing = total === 0 && search === null && query.hour === null;
+    const closed = nothing && event.ended;
+    const waiting = nothing && !event.ended;
+    const loading = useListLoading();
     useEffect(() => {
-        if (!waiting) {
+        // It waits while the connection is lost, so it can't bring back the page left behind.
+        if (!waiting || connection.lost) {
             return;
         }
         const timer = window.setInterval(() => {
-            if (document.visibilityState === 'visible') {
+            if (document.visibilityState === 'visible' && !navigating.current) {
                 router.get(links.base, view === 'coverup' ? { view } : {}, {
                     preserveScroll: true,
                     preserveState: true,
                     replace: true,
-                    // A check in the background that can't get through just tries again later.
+                    showProgress: false,
+                    // A check in the background that can't get through, or gets an error page, just tries again later.
                     onNetworkError: () => false,
+                    onHttpException: () => false,
                 });
             }
         }, FIRST_VISIT_POLL_MS);
 
         return () => window.clearInterval(timer);
-    }, [waiting, links.base, view]);
+    }, [waiting, connection.lost, navigating, links.base, view]);
 
     function selectView(shot: Shot) {
         setView(shot);
-        visit({ view: shot, page }, true);
+        // With another hour still on its way, this is that hour's list, which is a new page like the hour's own.
+        const hourPending = hour !== query.hour;
+        visit({ view: shot, page: hourPending ? 1 : page }, !hourPending);
     }
 
-    const connection = useConnectionLost();
     if (connection.lost) {
         return <ConnectionLost galleryUrl={links.base} venue={venue} connection={connection} />;
+    }
+    if (closed) {
+        return (
+            <GalleryNotice
+                galleryUrl={null}
+                venue={venue}
+                title={COPY.closedTitle}
+                message={COPY.closedMessage}
+                header={false}
+            />
+        );
     }
 
     return (
@@ -128,20 +166,19 @@ export default function PublicGallery(props: PublicGalleryProps) {
                     </div>
                     <label className="wb-filter">
                         <Icon name="time" size={17} />
-                        <span>{query.hour === null ? COPY.allNight : COPY.hour(query.hour)}</span>
+                        <span>{hour === null ? COPY.allNight : COPY.hour(hour)}</span>
                         <Icon name="down" size={16} />
                         <select
                             aria-label={COPY.hourLabel}
-                            value={query.hour ?? ''}
-                            onChange={(change) =>
-                                visit(
-                                    { hour: change.target.value === '' ? null : Number(change.target.value) },
-                                    false,
-                                    () =>
-                                        // The new list keeps the keyboard on the hours, so arrows step through them.
-                                        document.querySelector<HTMLSelectElement>('.wb-filter select')?.focus(),
-                                )
-                            }
+                            value={hour ?? ''}
+                            onChange={(change) => {
+                                const picked = change.target.value === '' ? null : Number(change.target.value);
+                                setHour(picked);
+                                visit({ hour: picked }, false, () =>
+                                    // The new list keeps the keyboard on the hours, so arrows step through them.
+                                    document.querySelector<HTMLSelectElement>('.wb-filter select')?.focus(),
+                                );
+                            }}
                         >
                             <option value="">{COPY.allNight}</option>
                             {hours.map((hour) => (
@@ -153,28 +190,54 @@ export default function PublicGallery(props: PublicGalleryProps) {
                     </label>
                 </div>
 
-                {visits.length > 0 ? (
+                {loading ? (
+                    <section className="wb-grid" aria-label={COPY.loading} aria-busy="true">
+                        {Array.from({ length: visits.length || 4 }, (_, index) => (
+                            <div key={index} aria-hidden="true">
+                                <div className="wb-pic">
+                                    <div className="wb-pending" />
+                                </div>
+                                <div className="wb-placeholder" />
+                                <div className="wb-placeholder" />
+                            </div>
+                        ))}
+                    </section>
+                ) : visits.length > 0 ? (
                     <section
                         className={`wb-grid${search?.kind === 'face' ? ' wb-matches' : ''}`}
                         aria-label={COPY.photos}
+                        onClick={(event) => {
+                            if ((event.target as Element).closest('a.wb-card')) {
+                                rememberScroll(here);
+                            }
+                        }}
                     >
                         {visits.map((card) => (
                             <VisitCardLink key={card.number} card={card} view={view} face={search?.kind === 'face'} />
                         ))}
                     </section>
                 ) : (
-                    <div className="wb-empty">
-                        <h2>{waiting ? COPY.emptyNightTitle : COPY.emptyTitle}</h2>
-                        <p>{query.hour !== null ? COPY.emptyHour : waiting ? COPY.emptyNight : COPY.emptySearch}</p>
-                        {query.hour !== null && (
-                            <button type="button" className="wb-primary" onClick={() => visit({ hour: null })}>
-                                {COPY.allNightButton}
-                            </button>
-                        )}
-                    </div>
+                    <section className="wb-grid">
+                        <div className="wb-empty">
+                            <h2>{waiting ? COPY.emptyNightTitle : COPY.emptyTitle}</h2>
+                            <p>{query.hour !== null ? COPY.emptyHour : waiting ? COPY.emptyNight : COPY.emptySearch}</p>
+                            {query.hour !== null && (
+                                <button
+                                    type="button"
+                                    className="wb-primary"
+                                    onClick={() => {
+                                        setHour(null);
+                                        visit({ hour: null });
+                                    }}
+                                >
+                                    {COPY.allNightButton}
+                                </button>
+                            )}
+                        </div>
+                    </section>
                 )}
 
-                {pages > 1 && (
+                {pages > 1 && !loading && (
                     <Pages page={page} pages={pages} url={(n) => listUrl(links.base, { ...query, view, page: n })} />
                 )}
 
@@ -190,7 +253,7 @@ export default function PublicGallery(props: PublicGalleryProps) {
                 selfieUrl={links.selfie}
                 initial={search?.kind === 'words' ? search.q : ''}
                 // With the server's cutoff, so going back to it later shows the same cards.
-                listUrl={listUrl(links.base, { ...query, view, page })}
+                listUrl={here}
                 onClose={() => setFinding(null)}
             />
         </div>
@@ -348,4 +411,35 @@ function listUrl(base: string, list: ListQuery & { page: number }): string {
     }
 
     return `${base}?${params}`;
+}
+
+/** Whether another page, hour or search of this list is on its way: its cards show as empty slots until it arrives. */
+function useListLoading(): boolean {
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        const offStart = router.on('start', (event) => {
+            const { visit } = event.detail;
+            if (visit.async || visit.url.pathname !== window.location.pathname) {
+                return;
+            }
+            const now = new URLSearchParams(window.location.search);
+            // Another shot swaps the thumbnails in place instead.
+            if (['page', 'hour', 'q', 'guest'].some((name) => visit.url.searchParams.get(name) !== now.get(name))) {
+                setLoading(true);
+            }
+        });
+        const offFinish = router.on('finish', (event) => {
+            if (!event.detail.visit.async) {
+                setLoading(false);
+            }
+        });
+
+        return () => {
+            offStart();
+            offFinish();
+        };
+    }, []);
+
+    return loading;
 }

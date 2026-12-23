@@ -202,6 +202,7 @@
     display: flex;
     align-items: center;
     padding-top: 10px;
+    line-height: 1.35;
     justify-content: flex-start;
     gap: 12px;
 }
@@ -342,8 +343,31 @@
     color: var(--paper);
 }
 
-.wb-pages + .wb-footer {
+.wb-pages + .wb-footer,
+.wb-grid + .wb-footer {
     margin-top: 20px;
+}
+
+.wb-grid > .wb-empty {
+    grid-column: 1 / -1;
+}
+
+/* A list on its way: one slot per card, in the cards' place. */
+.wb-pending {
+    height: 100%;
+    background: #171714;
+    border: 1px solid #393931;
+}
+
+.wb-placeholder {
+    height: 14px;
+    margin-top: 12px;
+    background: #242420;
+    max-width: 76%;
+}
+
+.wb-placeholder:last-child {
+    max-width: 48%;
 }
 
 .wb-pages div {
@@ -575,7 +599,7 @@
     }
 
     .wb-card-meta {
-        padding-top: 8px;
+        padding-top: 10px;
         gap: 4px;
     }
 
@@ -775,7 +799,6 @@
 .wb-empty-msg button {
     display: flex;
     color: var(--paper);
-    text-decoration: underline;
 }
 
 .wb-loader {
@@ -803,11 +826,25 @@
 }
 
 .wb .wb-see-all {
-    width: 100%;
+    display: inline-flex;
+    flex: none;
+    width: auto;
     margin-top: 15px;
 }
 
+@media (max-width: 370px) {
+    .wb-ball {
+        height: 96%;
+        top: -10%;
+        right: -2%;
+    }
+}
+
 @media (max-width: 740px) {
+    .wb-face-bar > div {
+        flex: 1;
+    }
+
     .wb-extra {
         padding-top: 17px;
     }
