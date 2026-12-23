@@ -104,3 +104,13 @@ func TakeUnrecognizedPhotos(ctx context.Context, limit int) ([]int64, error) {
 		returning id`,
 		date.Now(ctx).Add(-unrecognizedFor).UTC(), maxRequeues, limit)
 }
+
+// GiveBackRequeues undoes TakeUnrecognizedPhotos' count for photos that never reached the queue, so a queue outage
+// doesn't use up their tries.
+func GiveBackRequeues(ctx context.Context, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := db.Table("photos").WhereIn("id", ids).WhereGt("recognition_requeues", 0).Decrement(ctx, "recognition_requeues", 1)
+	return err
+}

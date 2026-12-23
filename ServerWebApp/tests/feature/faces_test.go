@@ -256,9 +256,13 @@ func TestPhotosLeftUnrecognizedAreQueuedAgain(t *testing.T) {
 	if err != nil || len(ids) != 1 {
 		t.Fatalf("queued %v, %v, want the unrecognized photo", ids, err)
 	}
+	// A try the queue never received doesn't count.
+	if err := actions.GiveBackRequeues(client.Context(), ids); err != nil {
+		t.Fatal(err)
+	}
 
-	// A photo that never gets recognized is given up on after three more tries.
-	for range 2 {
+	// A photo that never gets recognized is given up on after three tries.
+	for range 3 {
 		client.Travel(15 * time.Minute)
 		if ids, err := actions.TakeUnrecognizedPhotos(client.Context(), 10); err != nil || len(ids) != 1 {
 			t.Fatalf("queued %v, %v, want the unrecognized photo again", ids, err)

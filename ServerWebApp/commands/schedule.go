@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 
 	"go.laravel.com/queue"
 	"go.laravel.com/schedule"
@@ -29,9 +30,9 @@ func recognizeMissedPhotos(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, id := range ids {
+	for i, id := range ids {
 		if _, err := queue.Dispatch(ctx, jobs.RecognizeFaces{PhotoID: id}); err != nil {
-			return err
+			return errors.Join(err, actions.GiveBackRequeues(ctx, ids[i:]))
 		}
 	}
 
