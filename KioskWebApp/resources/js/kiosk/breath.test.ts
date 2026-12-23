@@ -3,10 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { bandFor, blowDetector, BREATH, toReading, watchBreath } from './breath';
 
 describe('bandFor', () => {
-    it('starts each band at its floor', () => {
-        expect([0, 399, 400, 1199, 1200, 2999, 3000, 5999, 6000, 9000].map(bandFor)).toEqual([
-            0, 0, 1, 1, 2, 2, 3, 3, 4, 4,
-        ]);
+    it('starts each band at its floor above the resting level', () => {
+        const rises = [400, 749, 750, 2499, 2500, 7999, 8000, 15000];
+        expect(rises.map((rise) => bandFor(700 + rise, 700))).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+    });
+
+    it('calls any rise a drink, and no rise sober', () => {
+        expect([770, 750, 700, 610].map((peak) => bandFor(peak, 700))).toEqual([1, 0, 0, 0]);
     });
 });
 
@@ -35,9 +38,33 @@ describe('blowDetector', () => {
         expect(detecting()([...twice(calm), ...twice(blow)])).toEqual([4]);
     });
 
+    it('hears a sober guest, whose breath lowers the reading', () => {
+        const first = [736, 744, 734, 737, 744, 740, 730, 737, 738, 726, 723, 730, 719, 610, 638, 651, 661, 667, 672];
+        const second = [701, 723, 721, 726, 717, 719, 730, 733, 726, 733, 715, 606, 481, 512, 538, 559, 571];
+        expect(detecting()(twice(first))).toEqual([0]);
+        expect(detecting()(twice(second))).toEqual([0]);
+    });
+
+    it('hears a guest who only had a little', () => {
+        const first = [736, 731, 738, 729, 736, 742, 726, 730, 914, 1080, 1097, 1128, 1123, 1089, 1067, 1052];
+        const second = [993, 990, 977, 985, 987, 993, 985, 987, 1076, 1257, 1260, 1249, 1208, 1171, 1153];
+        expect(detecting()(twice(first))).toEqual([1]);
+        expect(detecting()(twice(second))).toEqual([1]);
+    });
+
+    it('stays quiet while the sensor settles after a strong blow', () => {
+        for (const seconds of [3, 8, 20, 60]) {
+            const settling = Array.from({ length: 480 }, (_, i) => {
+                const jitter = 1 + 0.01 * Math.sin(i * 2.4);
+                return (560 + 15000 * Math.exp(-i / 4 / seconds)) * jitter;
+            });
+            expect(detecting()(settling)).toEqual([]);
+        }
+    });
+
     it('reports one blow by its peak above the resting level, not its first reading', () => {
         expect(detecting()([...rest(550), 1000, 2200, 3700, 3300, 2500, 1500, 1100, 900])).toEqual([3]);
-        expect(detecting()([...rest(550), 1000, 1500, 1700, 1600, 1500, 1400, 1100, 900])).toEqual([1]);
+        expect(detecting()([...rest(550), 800, 1100, 1250, 1200, 1100, 1000, 900, 800])).toEqual([1]);
     });
 
     it('ignores calm air at any resting level, however slowly it drifts', () => {
