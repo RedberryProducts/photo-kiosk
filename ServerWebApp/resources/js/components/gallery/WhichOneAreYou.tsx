@@ -1,3 +1,4 @@
+import { useRemember } from '@inertiajs/react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { rememberList } from '../../gallery/listBeforeSearch';
@@ -29,7 +30,9 @@ export function WhichOneAreYou({
     onSelfie: () => void;
 }) {
     const fixed = people.find((person) => person.guest_id === guest) ?? (people.length === 1 ? people[0] : null);
-    const [chosen, setChosen] = useState<Person | null>(fixed);
+    // Remembered in the history entry, so Back from a match's visit still shows this person's matches.
+    const [chosenId, setChosenId] = useRemember<number | null>(null, 'gallery-chosen-guest');
+    const chosen = fixed ?? people.find((person) => person.guest_id === chosenId) ?? null;
 
     if (people.length === 0) {
         return (
@@ -57,9 +60,9 @@ export function WhichOneAreYou({
                                 key={person.guest_id}
                                 type="button"
                                 className="wb-person"
-                                aria-label={COPY.person(index, people.length)}
+                                aria-label={COPY.person(index)}
                                 aria-pressed={chosen?.guest_id === person.guest_id}
-                                onClick={() => setChosen(person)}
+                                onClick={() => setChosenId(person.guest_id)}
                             >
                                 <img src={person.thumbnail} alt="" />
                             </button>
@@ -94,10 +97,12 @@ function MoreFromYourNight({
     onSelfie: () => void;
 }) {
     const [found, setFound] = useState<Found>({ status: 'loading' });
+    // The links object is new whenever the page's faces reload, but the guest's visits only change with these.
+    const { guestsUrl, exclude } = links;
     const load = useCallback(async () => {
         setFound({ status: 'loading' });
         try {
-            const response = await fetch(`${links.guestsUrl}/${person.guest_id}/visits?exclude=${links.exclude}`, {
+            const response = await fetch(`${guestsUrl}/${person.guest_id}/visits?exclude=${exclude}`, {
                 headers: { Accept: 'application/json' },
             });
             if (!response.ok) {
@@ -107,7 +112,7 @@ function MoreFromYourNight({
         } catch {
             setFound({ status: 'failed' });
         }
-    }, [person.guest_id, links]);
+    }, [person.guest_id, guestsUrl, exclude]);
 
     useEffect(() => {
         void load();
@@ -121,7 +126,9 @@ function MoreFromYourNight({
                 <img className="wb-round" src={person.thumbnail} alt="" />
                 <div>
                     <h2>{COPY.more}</h2>
-                    {visits && visits.total > 0 && <span className="wb-small">{COPY.others(visits.total)}</span>}
+                    <span className="wb-small">
+                        {visits && visits.total > 0 ? COPY.others(visits.total) : COPY.matches}
+                    </span>
                 </div>
             </div>
             {found.status === 'loading' && (

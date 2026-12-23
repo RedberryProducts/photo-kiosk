@@ -21,8 +21,9 @@ export function useFacesArriving(recognizing: boolean): boolean {
             if (document.visibilityState === 'visible') {
                 router.reload({
                     only: ['people', 'faces'],
-                    // A check in the background that can't get through just tries again later.
+                    // A check in the background that can't get through, or gets an error page, just tries again later.
                     onNetworkError: () => false,
+                    onHttpException: () => false,
                 });
             }
         }, CHECK_MS);

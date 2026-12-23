@@ -1,19 +1,32 @@
-const pad = (value: number) => String(value).padStart(2, '0');
+// The booth's time, like the cards and the hour filter, whatever time zone the phone is in.
+const tbilisi = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Tbilisi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+});
+
+function parts(capturedAt: string): Record<string, string> {
+    return Object.fromEntries(tbilisi.formatToParts(new Date(capturedAt)).map((part) => [part.type, part.value]));
+}
 
 export function reportDate(capturedAt: string | null): string | null {
     if (!capturedAt) {
         return null;
     }
-    const when = new Date(capturedAt);
+    const { day, month, year } = parts(capturedAt);
 
-    return `${pad(when.getDate())}.${pad(when.getMonth() + 1)}.${when.getFullYear()}`;
+    return `${day}.${month}.${year}`;
 }
 
 export function reportTime(capturedAt: string | null): string | null {
     if (!capturedAt) {
         return null;
     }
-    const when = new Date(capturedAt);
+    const { hour, minute } = parts(capturedAt);
 
-    return `${pad(when.getHours())}:${pad(when.getMinutes())}`;
+    return `${hour}:${minute}`;
 }
