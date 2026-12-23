@@ -58,6 +58,9 @@ const wait = (ms: number, signal?: AbortSignal) =>
         });
     });
 
+/** The parts of the damage report the visit's page shows under the roast. */
+const DAMAGE_FIELDS = ['item_a', 'item_b', 'condition', 'repair', 'warranty', 'bright_side'] as const;
+
 const DEMO_NUMBER_KEY = 'kiosk:receipt-number';
 
 /** The demo gallery has no server to number visits, so its receipts count on this kiosk. */
@@ -73,6 +76,7 @@ export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSi
     form.append('photo_a', a, 'a.jpg');
     form.append('photo_b', b, 'b.jpg');
     form.append('roast', roastText(packet));
+    for (const key of DAMAGE_FIELDS) form.append(`damage[${key}]`, packet[key]);
     const response = await fetch('/api/photo-sessions', {
         method: 'POST',
         headers: { Accept: 'application/json' },

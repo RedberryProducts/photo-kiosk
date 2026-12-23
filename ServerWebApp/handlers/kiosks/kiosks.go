@@ -3,6 +3,7 @@ package kiosks
 import (
 	"context"
 	"fmt"
+	"net/http"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -15,11 +16,11 @@ import (
 	"app/models"
 )
 
-type newKiosk struct {
+type kioskForm struct {
 	Name string `json:"name"`
 }
 
-func (f *newKiosk) Rules() validation.Rules {
+func (f *kioskForm) Rules() validation.Rules {
 	return validation.For(f, rule.Field(&f.Name, rule.Required, rule.Max(120)))
 }
 
@@ -38,7 +39,7 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	form, err := r.Validate[newKiosk]()
+	form, err := r.Validate[kioskForm]()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -50,6 +51,28 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	inertia.Flash(r, "kiosk_token", token)
+	return web.RedirectRoute("admin.kiosks.index")
+}
+
+func Update(r *web.Request) *web.Response {
+	id, err := r.PathInt("kiosk")
+	if err != nil {
+		return web.Fail(err)
+	}
+	form, err := r.Validate[kioskForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	updated, err := models.Kiosks().WhereEq("id", id).Update(r, db.Values{"name": form.Name})
+	if err != nil {
+		return web.Fail(err)
+	}
+	if updated == 0 {
+		return web.Abort(http.StatusNotFound)
+	}
+
+	inertia.Flash(r, "kiosk_notice", fmt.Sprintf("Kiosk renamed to %s.", form.Name))
 	return web.RedirectRoute("admin.kiosks.index")
 }
 

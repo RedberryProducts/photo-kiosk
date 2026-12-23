@@ -4,6 +4,8 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/urls"
 	"go.laravel.com/web"
+
+	"app/models"
 )
 
 type sharedPhoto struct {
@@ -17,20 +19,11 @@ type report struct {
 	CapturedAt *string `json:"captured_at"`
 }
 
-type damage struct {
-	ItemA      string `json:"item_a"`
-	ItemB      string `json:"item_b"`
-	Condition  string `json:"condition"`
-	Repair     string `json:"repair"`
-	Warranty   string `json:"warranty"`
-	BrightSide string `json:"bright_side"`
-}
-
 var (
 	reportNumber = "0257"
 	capturedAt   = "2026-12-24T01:32:00"
 	roast        = []string{"You booked a meeting.", "About having fewer meetings.", "Every Monday."}
-	sampleDamage = damage{
+	sampleDamage = models.Damage{
 		ItemA:      "One meeting",
 		ItemB:      "Weekly repeat",
 		Condition:  "You added a meeting to remove one.",

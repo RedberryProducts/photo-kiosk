@@ -46,10 +46,10 @@ func PhotoSessionAbandoned(ctx context.Context, session models.PhotoSession) boo
 		!session.CreatedAt.After(date.Now(ctx).UTC().Add(-unfinishedFor))
 }
 
-// CompletePhotoSession closes the session once every slot holds a photo and keeps the roast the
-// guest saw. Completing it again returns it unchanged, so a retry gets the same links and roast; only a
-// visit an older server completed without a report number gets one.
-func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string) (models.PhotoSession, error) {
+// CompletePhotoSession closes the session once every slot holds a photo and keeps the roast the guest saw, with the
+// rest of its damage report. Completing it again returns it unchanged, so a retry gets the same links and roast;
+// only what an older server left out of a visit it completed is filled in (catchUp).
+func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string, damage *models.Damage) (models.PhotoSession, error) {
 	return db.TransactionValue(ctx, func(ctx context.Context) (models.PhotoSession, error) {
 		eventID, err := db.SelectOne[int64](ctx, "select event_id from photo_sessions where id = ?", id)
 		if err != nil {
@@ -65,7 +65,7 @@ func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string) (mode
 			return session, err
 		}
 		if session.Status == models.PhotoSessionCompleted {
-			return session, catchUp(ctx, &session)
+			return session, catchUp(ctx, &session, damage)
 		}
 		if PhotoSessionAbandoned(ctx, session) {
 			return session, ErrPhotoSessionAbandoned
@@ -97,6 +97,10 @@ func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string) (mode
 			session.Roast = &roast
 			session.SearchedRoast = &searched
 		}
+		if damage != nil {
+			stored := db.NewJSON(*damage)
+			session.Damage = &stored
+		}
 		return session, model.Save(ctx, &session)
 	})
 }
@@ -113,9 +117,9 @@ func nextReportNumber(ctx context.Context, eventID int64) (int, error) {
 	return db.SelectOne[int](ctx, `select coalesce(max(report_number), 0) + 1 from photo_sessions where event_id = ?`, eventID)
 }
 
-// catchUp gives a visit an older server completed during a deploy what it left out: a report number and the
-// searched roast. A visit with both is left unchanged.
-func catchUp(ctx context.Context, session *models.PhotoSession) error {
+// catchUp gives a visit an older server completed during a deploy what it left out: a report number, the searched
+// roast and the damage report the retry brings. A visit with all three is left unchanged.
+func catchUp(ctx context.Context, session *models.PhotoSession, damage *models.Damage) error {
 	changed := false
 	if session.ReportNumber == nil {
 		number, err := nextReportNumber(ctx, session.EventID)
@@ -127,6 +131,10 @@ func catchUp(ctx context.Context, session *models.PhotoSession) error {
 	if session.Roast != nil && session.SearchedRoast == nil {
 		searched := SearchedRoast(*session.Roast)
 		session.SearchedRoast, changed = &searched, true
+	}
+	if session.Damage == nil && damage != nil {
+		stored := db.NewJSON(*damage)
+		session.Damage, changed = &stored, true
 	}
 	if !changed {
 		return nil

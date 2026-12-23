@@ -23,8 +23,47 @@ const (
 	DeliveryTimeout = 7 * time.Second
 )
 
-// The server rejects longer roasts, and a long caption must never cost the guest their gallery link.
-const roastLimit = 500
+// The server rejects longer roasts and damage report parts, and a long caption must never cost the guest their
+// gallery link.
+const (
+	roastLimit  = 500
+	damageLimit = 200
+)
+
+// Damage is the rest of the damage report printed under the roast, which the visit's page shows too.
+type Damage struct {
+	ItemA      string `json:"item_a"`
+	ItemB      string `json:"item_b"`
+	Condition  string `json:"condition"`
+	Repair     string `json:"repair"`
+	Warranty   string `json:"warranty"`
+	BrightSide string `json:"bright_side"`
+}
+
+// sendable is the report as the server takes it: every part cut to its limit, or nil when a part is missing, since
+// the server refuses a report with a gap and the guest would lose their gallery link over it.
+func (d *Damage) sendable() *Damage {
+	if d == nil {
+		return nil
+	}
+	cut := *d
+	for _, part := range []*string{&cut.ItemA, &cut.ItemB, &cut.Condition, &cut.Repair, &cut.Warranty, &cut.BrightSide} {
+		if strings.TrimSpace(*part) == "" {
+			return nil
+		}
+		*part = truncate(strings.ReplaceAll(*part, "\r\n", "\n"), damageLimit)
+	}
+
+	return &cut
+}
+
+func truncate(text string, limit int) string {
+	if runes := []rune(text); len(runes) > limit {
+		return string(runes[:limit])
+	}
+
+	return text
+}
 
 var (
 	errNotConfigured = errors.New("cloud: SERVER_URL or KIOSK_TOKEN is not set")
@@ -128,19 +167,19 @@ type Completed struct {
 	ReportNumber      *int   `json:"report_number"`
 }
 
-// CompleteSession closes the session on the server.
-func (c *Client) CompleteSession(ctx context.Context, session uuid.UUID, roast string) (Completed, error) {
+// CompleteSession closes the session on the server, with the roast and the rest of the damage report.
+func (c *Client) CompleteSession(ctx context.Context, session uuid.UUID, roast string, damage *Damage) (Completed, error) {
 	api, err := c.api(requestTimeout)
 	if err != nil {
 		return Completed{}, err
 	}
 
-	if runes := []rune(roast); len(runes) > roastLimit {
-		roast = string(runes[:roastLimit])
+	body := map[string]any{"roast": truncate(roast, roastLimit)}
+	if damage := damage.sendable(); damage != nil {
+		body["damage"] = damage
 	}
-
 	done, err := api.URLParameters("session", session.String()).
-		JSON(map[string]string{"roast": roast}).
+		JSON(body).
 		PostJSON[Completed](ctx, c.url+"/api/v1/photo-sessions/{session}/complete")
 	if err != nil {
 		return Completed{}, fmt.Errorf("cloud: completing a photo session: %w", err)

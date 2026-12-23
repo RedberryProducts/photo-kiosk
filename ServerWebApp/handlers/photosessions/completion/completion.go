@@ -24,11 +24,29 @@ type completedSession struct {
 }
 
 type CompleteSession struct {
-	Roast string `json:"roast"`
+	Roast  string        `json:"roast"`
+	Damage *reportDamage `json:"damage"`
 }
 
 func (f *CompleteSession) Rules() validation.Rules {
 	return validation.For(f, rule.Field(&f.Roast, rule.Max(500)))
+}
+
+// reportDamage is the rest of the damage report, which a kiosk from before it was sent leaves out.
+type reportDamage models.Damage
+
+// damageLimit is how long each part of the report may be; the kiosk cuts longer ones to it.
+const damageLimit = 200
+
+func (d *reportDamage) Rules() validation.Rules {
+	return validation.For(d,
+		rule.Field(&d.ItemA, rule.Required, rule.Max(damageLimit)),
+		rule.Field(&d.ItemB, rule.Required, rule.Max(damageLimit)),
+		rule.Field(&d.Condition, rule.Required, rule.Max(damageLimit)),
+		rule.Field(&d.Repair, rule.Required, rule.Max(damageLimit)),
+		rule.Field(&d.Warranty, rule.Required, rule.Max(damageLimit)),
+		rule.Field(&d.BrightSide, rule.Required, rule.Max(damageLimit)),
+	)
 }
 
 // Store completes a photo session. It skips the assignment check: the photos are already in,
@@ -46,7 +64,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Abortf(http.StatusForbidden, "This photo session belongs to another kiosk.")
 	}
 
-	session, err = actions.CompletePhotoSession(r, session.ID, form.Roast)
+	session, err = actions.CompletePhotoSession(r, session.ID, form.Roast, (*models.Damage)(form.Damage))
 	if errors.Is(err, actions.ErrPhotoSessionIncomplete) {
 		return web.Abortf(http.StatusConflict, "Both photos must be uploaded before the session is completed.")
 	}
