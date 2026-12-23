@@ -40,7 +40,7 @@ They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `
 
 Recognition needs cgo, since ONNX Runtime is a C library, and glibc at run time. Build with `CGO_ENABLED=1` on a host with a C compiler, and run `./app faces:install` as part of the build, so the models ship with the app. Without cgo the app still builds and serves photos and galleries, but every recognition fails and nobody can find themselves. CI builds it both ways.
 
-Every stored photo, both photos of a session and standalone ones, queues `RecognizeFaces`, which credits every face to a guest of the photo's event, so keep a queue worker running.
+Every stored photo, both photos of a session and standalone ones, queues `RecognizeFaces`, which credits every face to a guest of the photo's event while the event's face search is on (it skips the photo otherwise; turning face search on queues the event's photos, and turning it off or deleting the event deletes its face data), so keep a queue worker running. Run the scheduler too: it deletes the faces of expired visits and catches up on photos and visits a deploy or an outage left behind. Selfie searches have their own `selfies` queue, so a backlog of photos never keeps a waiting guest from their results: start every worker with `queue:work --queue=selfies,default` (locally `npm run dev` does), or selfie searches never run.
 
 Guests use this to find themselves, once an admin turns on face search for the event. A visit (`/s/{share_token}` or `/gallery/{slug}/{number}`) lists the guests recognized in its photos in `people`, each with a face thumbnail as a data URL, posed photo first, left to right; picking one shows that guest's other visits (see "Public gallery"). The selfie search lives on the event's gallery:
 
@@ -168,7 +168,7 @@ Laravel for Go is open-sourced software licensed under the [MIT license](https:/
 
 ## Public gallery
 
-`/gallery/{slug}` is the party's gallery: every completed visit as a card, 12 to a page, newest first, in Tbilisi time. The shot (`view=coverup`), hour (`hour=0`–`23`), search (`q`), page and `until` (when the list was opened, in Unix milliseconds, so new visits don't push pages along; one in the future counts as now) all live in the query string. The server numbers each completed visit per event (`report_number`, shown as `#0001`); the kiosk prints that number on the receipt.
+`/gallery/{slug}` is the party's gallery: every completed visit as a card, 12 to a page, newest first, in Tbilisi time. The shot (`view=coverup`), hour (`hour=0`–`23`), search (`q`), page and `until` (when the list was opened, in Unix milliseconds, so new visits don't push pages along; one in the future counts as now; refreshing the page drops it, so new visits show) all live in the query string. A search reads its first eight different words, and a gallery or visit page with `q` is limited to 300 requests a minute per IP address. The server numbers each completed visit per event (`report_number`, shown as `#0001`); the kiosk prints that number on the receipt.
 
 - `GET /gallery/{slug}/find?q=` answers `{"url"}` for a report number (`7`, `0007`, `#7`) or words from the roast, or `422` with the message to show.
 - `GET /gallery/{slug}/{number}` opens a visit. With the list's query it keeps "Back to results" and Previous/Next across pages.
