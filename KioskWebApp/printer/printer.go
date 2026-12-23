@@ -109,7 +109,6 @@ func (p *Printer) Print(ctx context.Context, img image.Image) error {
 	if err != nil {
 		return fmt.Errorf("printer: open %s: %w", p.Device, err)
 	}
-	device := os.NewFile(uintptr(fd), p.Device)
 	portStatus := func() string {
 		if p.JobFile == "" {
 			return "off"
@@ -120,16 +119,37 @@ func (p *Printer) Print(ctx context.Context, img image.Image) error {
 	start := time.Now()
 	// The job is never cut short once it has started: half a raster band leaves the printer reading
 	// the next job as text.
-	sent, slowest, err := write(device, parts)
+	sent, slowest, err := write(lineprinter(fd), parts)
 	// Garbled paper is not an error to Linux, so every job leaves a line to compare good and bad prints.
 	slog.InfoContext(ctx, "Sent a receipt to the printer.", "device", p.Device, "bytes", len(job), "sent", sent,
 		"took", time.Since(start), "slowest_write", slowest, "status_before", before, "status_after", portStatus(), "error", err)
 	if err != nil {
-		device.Close()
-		return fmt.Errorf("printer: %w after %d of %d bytes", err, sent, len(job))
+		syscall.Close(fd)
+		return fmt.Errorf("printer: write %s: %w after %d of %d bytes", p.Device, err, sent, len(job))
 	}
 
-	return device.Close()
+	return syscall.Close(fd)
+}
+
+// lineprinter writes to the device without os.File, which repeats an interrupted write: see uninterrupted.
+type lineprinter int
+
+func (fd lineprinter) Write(data []byte) (sent int, err error) {
+	err = uninterrupted(func() error {
+		for sent < len(data) {
+			n, err := syscall.Write(int(fd), data[sent:])
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				return io.ErrUnexpectedEOF
+			}
+			sent += n
+		}
+		return nil
+	})
+
+	return sent, err
 }
 
 // write returns how much was sent and the slowest single write: a slow one means the printer made us wait.
