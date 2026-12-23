@@ -10,6 +10,7 @@ import (
 
 	laravel "go.laravel.com"
 
+	"app/deploy"
 	"app/power"
 	"app/services"
 )
@@ -17,7 +18,7 @@ import (
 // The longest pause between reconnection attempts.
 const maxBackoff = 30 * time.Second
 
-// Tick keeps the kiosk connected while `serve` runs, so the web terminal and reboot need no process of their own.
+// Tick keeps the kiosk connected while `serve` runs, so the web terminal, reboot and deploy need no process of their own.
 // StayConnected only returns when the settings are missing or the server stops, so the interval rarely matters.
 var Tick = laravel.Tick{
 	Name:        "kiosk-terminal",
@@ -27,7 +28,7 @@ var Tick = laravel.Tick{
 	Run:         StayConnected,
 }
 
-// StayConnected listens for the web terminal and reboot requests, reconnecting until ctx ends or the process stops.
+// StayConnected listens for the web terminal, reboot and deploy requests, reconnecting until ctx ends or the process stops.
 func StayConnected(ctx context.Context) error {
 	server := services.From(ctx).Server
 	if server.URL == "" || server.Token == "" {
@@ -50,6 +51,11 @@ func StayConnected(ctx context.Context) error {
 			// The connection stays open after a failure, so the admin can try again.
 			if err := power.Reboot(ctx); err != nil {
 				slog.ErrorContext(ctx, "Could not reboot.", "error", err)
+			}
+		}, func() {
+			slog.WarnContext(ctx, "The server asked for a deploy.")
+			if err := deploy.Start(ctx); err != nil {
+				slog.ErrorContext(ctx, "Could not deploy.", "error", err)
 			}
 		})
 		if ctx.Err() != nil {

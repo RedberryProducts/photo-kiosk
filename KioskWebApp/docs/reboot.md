@@ -23,10 +23,10 @@ On macOS and other systems that are not Linux, nothing happens. The log shows `C
    ```
    Kiosks that share a token reboot together. Never put `REVERB_APP_SECRET` on the kiosk: anyone with it can send `kiosk.reboot`.
 
-2. If the app does not run as root, allow only the reboot command (change `kiosk` to the app's user):
+2. If the app does not run as root, allow only the reboot command (`kiosk-web` is the app's user on KioskOS):
    ```sh
    apk add doas
-   echo 'permit nopass kiosk cmd /sbin/reboot' > /etc/doas.d/reboot.conf
+   echo 'permit nopass kiosk-web cmd /sbin/reboot' > /etc/doas.d/reboot.conf
    chmod 600 /etc/doas.d/reboot.conf
    ```
 

@@ -91,7 +91,7 @@ func TestListenSubscribesToItsOwnChannel(t *testing.T) {
 	ready := make(chan int64, 1)
 	stopped := make(chan error, 1)
 	go func() {
-		stopped <- terminal.Listen(ctx, func(kioskID int64) { ready <- kioskID }, neverReboot(t))
+		stopped <- terminal.Listen(ctx, func(kioskID int64) { ready <- kioskID }, never(t, "rebooted"), never(t, "deployed"))
 	}()
 
 	wait := time.After(5 * time.Second)
@@ -118,14 +118,17 @@ func TestListenSubscribesToItsOwnChannel(t *testing.T) {
 	}
 }
 
-func TestListenRebootsOnlyWhenTheServerAsksForThisKiosk(t *testing.T) {
+func TestListenObeysOnlyTheServerAndOnlyForThisKiosk(t *testing.T) {
 	cases := map[string]struct {
-		event   reverbEvent
-		reboots int
+		event            reverbEvent
+		reboots, deploys int
 	}{
-		"server event on its own channel": {reverbEvent{"kiosk.reboot", "private-kiosk.2"}, 1},
-		"browser client event":            {reverbEvent{"client-kiosk.reboot", "private-kiosk.2"}, 0},
-		"server event for another kiosk":  {reverbEvent{"kiosk.reboot", "private-kiosk.3"}, 0},
+		"reboot on its own channel": {reverbEvent{"kiosk.reboot", "private-kiosk.2"}, 1, 0},
+		"reboot from a browser":     {reverbEvent{"client-kiosk.reboot", "private-kiosk.2"}, 0, 0},
+		"reboot for another kiosk":  {reverbEvent{"kiosk.reboot", "private-kiosk.3"}, 0, 0},
+		"deploy on its own channel": {reverbEvent{"kiosk.deploy", "private-kiosk.2"}, 0, 1},
+		"deploy from a browser":     {reverbEvent{"client-kiosk.deploy", "private-kiosk.2"}, 0, 0},
+		"deploy for another kiosk":  {reverbEvent{"kiosk.deploy", "private-kiosk.3"}, 0, 0},
 	}
 
 	for name, tc := range cases {
@@ -145,28 +148,28 @@ func TestListenRebootsOnlyWhenTheServerAsksForThisKiosk(t *testing.T) {
 			ctx, cancel := context.WithTimeout(client.Context(), 5*time.Second)
 			defer cancel()
 
-			reboots := 0
-			err := terminal.Listen(ctx, func(int64) {}, func() { reboots++ })
+			reboots, deploys := 0, 0
+			err := terminal.Listen(ctx, func(int64) {}, func() { reboots++ }, func() { deploys++ })
 
 			if err == nil || !strings.Contains(err.Error(), "reverb refused") {
 				t.Fatalf("Listen ended with %v", err)
 			}
-			if reboots != tc.reboots {
-				t.Errorf("rebooted %d times, want %d", reboots, tc.reboots)
+			if reboots != tc.reboots || deploys != tc.deploys {
+				t.Errorf("rebooted %d and deployed %d times, want %d and %d", reboots, deploys, tc.reboots, tc.deploys)
 			}
 		})
 	}
 }
 
-// neverReboot fails the test if Listen asks to reboot.
-func neverReboot(t *testing.T) func() {
-	return func() { t.Error("the kiosk rebooted") }
+// never fails the test if Listen calls it.
+func never(t *testing.T, did string) func() {
+	return func() { t.Errorf("the kiosk %s", did) }
 }
 
 func TestListenNamesTheMissingSettings(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{"SERVER_URL": "", "KIOSK_TOKEN": ""}))
 
-	err := terminal.Listen(client.Context(), func(int64) {}, neverReboot(t))
+	err := terminal.Listen(client.Context(), func(int64) {}, never(t, "rebooted"), never(t, "deployed"))
 
 	if err == nil || !strings.Contains(err.Error(), "KIOSK_TOKEN") {
 		t.Errorf("got %v", err)

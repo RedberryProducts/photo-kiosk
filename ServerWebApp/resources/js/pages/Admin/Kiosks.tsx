@@ -1,6 +1,6 @@
 import { Form, usePage } from '@inertiajs/react';
-import { Copy, Monitor, Pencil, Plus, RotateCw, Terminal, Trash2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { CloudDownload, Copy, Monitor, Pencil, Plus, RotateCw, Terminal, Trash2 } from 'lucide-react';
+import { type ReactNode, useRef, useState } from 'react';
 import {
     EmptyState,
     FieldError,
@@ -117,29 +117,37 @@ function KioskName({ kiosk }: { kiosk: Kiosk }) {
     );
 }
 
-function RebootButton({ kiosk }: { kiosk: Kiosk }) {
+type CommandButtonProps = {
+    kiosk: Kiosk;
+    // The last part of the URL, which is also the name of the server's error.
+    command: 'reboot' | 'deploy';
+    label: string;
+    icon: ReactNode;
+    question: string;
+};
+
+// Sends one command to the kiosk after the admin confirms it.
+function CommandButton({ kiosk, command, label, icon, question }: CommandButtonProps) {
     return (
         <Form
-            action={`/admin/kiosks/${kiosk.id}/reboot`}
+            action={`/admin/kiosks/${kiosk.id}/${command}`}
             className="grid gap-1"
             method="post"
-            onBefore={() =>
-                window.confirm(`Reboot ${kiosk.name} now? Any photo session or print in progress will be lost.`)
-            }
+            onBefore={() => window.confirm(`${question} Any photo session or print in progress will be lost.`)}
             options={{ preserveScroll: true }}
         >
             {({ errors, processing }) => (
                 <>
                     <Button
-                        aria-label={`Reboot ${kiosk.name}`}
+                        aria-label={`${label} ${kiosk.name}`}
                         disabled={processing}
                         size="sm"
                         type="submit"
                         variant="outline"
                     >
-                        <RotateCw aria-hidden="true" /> {processing ? 'Sending…' : 'Reboot'}
+                        {icon} {processing ? 'Sending…' : label}
                     </Button>
-                    <FieldError>{errors.reboot}</FieldError>
+                    <FieldError>{errors[command]}</FieldError>
                 </>
             )}
         </Form>
@@ -298,7 +306,20 @@ export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null
                                         >
                                             <Terminal aria-hidden="true" /> Terminal
                                         </Button>
-                                        <RebootButton kiosk={kiosk} />
+                                        <CommandButton
+                                            command="reboot"
+                                            icon={<RotateCw aria-hidden="true" />}
+                                            kiosk={kiosk}
+                                            label="Reboot"
+                                            question={`Reboot ${kiosk.name} now?`}
+                                        />
+                                        <CommandButton
+                                            command="deploy"
+                                            icon={<CloudDownload aria-hidden="true" />}
+                                            kiosk={kiosk}
+                                            label="Force deploy"
+                                            question={`Install the latest release on ${kiosk.name} now?`}
+                                        />
                                         <DeleteButton kiosk={kiosk} />
                                     </div>
                                 </li>
