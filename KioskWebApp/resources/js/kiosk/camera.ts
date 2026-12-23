@@ -97,6 +97,7 @@ export function freezingCamera(camera: Camera): Camera {
             await new Promise((resolve) => setTimeout(resolve, FREEZE.shutterMs));
             const photo = await picture();
             await new Promise((resolve) => setTimeout(resolve, FREEZE.photoMs - FREEZE.shutterMs));
+            if (signal.aborted) photo?.close();
             signal.throwIfAborted();
             if (!photo) throw new Error('Camera frame unavailable');
             return photo;

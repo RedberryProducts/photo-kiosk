@@ -49,4 +49,22 @@ describe('freezingCamera', () => {
         await vi.advanceTimersByTimeAsync(3000);
         expect(((await photo) as unknown as { name: string }).name).toBe('moved');
     });
+
+    it('closes the photo when the session ends during the shot', async () => {
+        const closed: string[] = [];
+        vi.stubGlobal('createImageBitmap', async (source: { name: string }) => {
+            const { name } = source;
+            return { name, close: () => closed.push(name) };
+        });
+        const session = new AbortController();
+        const photo = freezingCamera(webcam).still!(session.signal);
+        const outcome = expect(photo).rejects.toBe('cleared');
+        await vi.advanceTimersByTimeAsync(500);
+        now = 'photo';
+        await vi.advanceTimersByTimeAsync(1700);
+        session.abort('cleared');
+        await vi.advanceTimersByTimeAsync(500);
+        await outcome;
+        expect(closed).toContain('photo');
+    });
 });
