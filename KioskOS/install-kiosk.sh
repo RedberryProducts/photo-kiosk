@@ -5,6 +5,8 @@ dest=/home/kiosk/kiosk-web
 source_env=/home/kiosk/.env
 # Paths are relative to KioskOS in the checkout and absolute on the Pi.
 set -- /etc/init.d/kiosk-web /etc/init.d/kiosk /etc/init.d/bootsplash \
+    /etc/init.d/kiosk-sensor /usr/local/bin/kiosk_sensor.py \
+    /etc/udev/rules.d/90-kiosk-sensor.rules /etc/modules-load.d/kiosk-sensor.conf \
     /etc/udev/rules.d/90-photo-camera.rules \
     /usr/local/bin/start-kiosk /etc/chromium/policies/managed/kiosk.json
 for file do
@@ -60,6 +62,14 @@ if [ ! -f "$release/kiosk" ] || [ ! -f "$release/public/build/manifest.json" ]; 
     exit 1
 fi
 
+if ! apk info -e python3 >/dev/null; then
+    apk add python3
+    apk cache sync
+fi
+if ! grep -q '^kiosk-sensor:' /etc/group; then
+    addgroup -S kiosk-sensor
+fi
+id kiosk-sensor >/dev/null 2>&1 || adduser -S -D -H -G kiosk-sensor -s /sbin/nologin kiosk-sensor
 if ! grep -q '^kiosk-web:' /etc/group; then
     addgroup -S kiosk-web
 fi
@@ -103,6 +113,7 @@ for file do
 done
 
 rc-update add kiosk-web default
+rc-update add kiosk-sensor default
 rc-update add kiosk default
 # Diskless Alpine can exclude custom init scripts from the boot overlay.
 lbu include /home/kiosk "$@"

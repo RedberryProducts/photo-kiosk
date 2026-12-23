@@ -4,7 +4,9 @@ Project has 3 main modules and 1 informative folder.
 
 #### KioskOS
 
-Here we manage OS level configurations. Current config (lbu commited) .tar.gz, GPIO configs for alcohol sensor, etc.
+[KioskOS](KioskOS/README.md) configures diskless Alpine and installs the kiosk's OpenRC services.
+
+The [FC-22 sensor service](KioskOS/README.md#fc-22-sensor) starts at boot and retries automatically when the I2C device reconnects. Anyone who can reach `http://<kiosk-ip>:8081/` can read the latest raw ADC value and both voltages as JSON. The endpoint returns HTTP 503 when no fresh reading is available.
 
 #### KioskWebApp
 
