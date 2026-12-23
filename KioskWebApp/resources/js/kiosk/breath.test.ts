@@ -11,10 +11,10 @@ describe('bandFor', () => {
 });
 
 describe('toReading', () => {
-    it('takes a bare number or a value field, and nothing else', () => {
-        expect(toReading(412)).toBe(412);
-        expect(toReading({ value: 412 })).toBe(412);
-        for (const body of [null, '412', {}, { value: null }, [412]]) expect(() => toReading(body)).toThrow();
+    it('takes the raw ADC value, and nothing else', () => {
+        expect(toReading({ raw: 412, adc_voltage: 0.0515, fc22_voltage: 0.103 })).toBe(412);
+        for (const body of [null, 412, {}, { raw: null }, { raw: '412' }, { error: 'sensor unavailable' }])
+            expect(() => toReading(body)).toThrow();
     });
 });
 
@@ -72,14 +72,14 @@ describe('watchBreath', () => {
         await vi.advanceTimersByTimeAsync(BREATH.retryMs - 1);
         expect(fetching).toHaveBeenCalledTimes(BREATH.failures);
 
-        fetching.mockImplementation(async () => new Response('100'));
+        fetching.mockImplementation(async () => Response.json({ raw: 100 }));
         await vi.advanceTimersByTimeAsync(1);
         expect(available).toEqual([false, true]);
         stop();
     });
 
     it('stops reading when told to', async () => {
-        const fetching = vi.fn().mockImplementation(async () => new Response('100'));
+        const fetching = vi.fn().mockImplementation(async () => Response.json({ raw: 100 }));
         vi.stubGlobal('fetch', fetching);
         const stop = watchBreath({ idle: () => true, onBlow: () => {}, onAvailable: () => {} });
         await vi.advanceTimersByTimeAsync(0);

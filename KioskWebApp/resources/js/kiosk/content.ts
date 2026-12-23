@@ -11,7 +11,6 @@ export const COPY = {
         'Aww. Too drunk to save yourselves.',
         'Great. Now I’m drunk too.',
     ],
-    neutral: 'Nice try.',
     turn: 'My turn.',
     eeny: 'Eeny,',
     meeny: 'Meeny,',

@@ -1,4 +1,4 @@
-/** The alcohol sensor's own program on the kiosk. It answers with the current reading: `412` or `{"value": 412}`. */
+/** The alcohol sensor's own program on the kiosk. It answers with the latest ADC reading, `{"raw": 412, …}`, or 503 without one. */
 export const BREATH = {
     url: 'http://127.0.0.1:8081/',
     everyMs: 250,
@@ -16,9 +16,9 @@ export const BAND_FLOORS = [400, 1200, 3000, 6000] as const;
 export const bandFor = (peak: number) => BAND_FLOORS.filter((floor) => peak >= floor).length;
 
 export function toReading(body: unknown): number {
-    const value = body && typeof body === 'object' ? (body as { value?: unknown }).value : body;
-    if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('The sensor sent no number');
-    return value;
+    const raw = (body as { raw?: unknown } | null)?.raw;
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) throw new Error('The sensor sent no reading');
+    return raw;
 }
 
 /** Turns a stream of readings into blows: returns the band once per blow, otherwise null. */

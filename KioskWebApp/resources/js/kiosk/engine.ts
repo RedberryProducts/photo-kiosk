@@ -152,6 +152,8 @@ export class Kiosk {
 
     trigger(band: number | null) {
         if (this.screen !== 'idle') return;
+        // A tap has no blow to answer, so its run opens on the ball's comeback.
+        const opening = band === null ? TIMING.turn : 0;
         const now = performance.now();
         const id = ++this.sessions;
         this.lastFailure = null;
@@ -159,10 +161,10 @@ export class Kiosk {
         this.session = {
             id,
             band,
-            start: now,
+            start: now - opening * 1000,
             pausedAt: null,
             pausedTotal: 0,
-            prev: -1,
+            prev: opening - 1,
             aim: null,
             side: Math.random() < 0.5 ? -1 : 1,
             turn,
@@ -185,8 +187,7 @@ export class Kiosk {
     }
 
     tap(x: number, y: number) {
-        // A working sensor that noticed nothing means a sober guest.
-        if (this.screen === 'idle') return this.trigger(this.devices.sensorAvailable ? 0 : null);
+        if (this.screen === 'idle') return this.trigger(null);
         const [bx, by] = LAYOUT.button;
         const onButton = Math.abs(x - bx) < 100 && Math.abs(y - by) < 50;
         if (!onButton) return;
@@ -574,7 +575,8 @@ export class Kiosk {
         } else if (t < TIMING.hit) {
             this.drawCamera('look');
             this.sweep(s, t);
-            const cue = CUES.filter(([v]) => t >= v).at(-1)?.[1] ?? 'turn';
+            const spoken = CUES.filter(([v]) => t >= v).at(-1)?.[1] ?? 'turn';
+            const cue = s.band === null && spoken === 'turn' ? 'eeny' : spoken;
             const size = stripSize(ctx, COPY[cue]);
             const scale = Math.min(620 / size.width, 115 / size.height);
             strip(ctx, COPY[cue], 600, 647, scale, cue === 'meeny' ? 4 : -4);
@@ -618,8 +620,8 @@ export class Kiosk {
         const u = smooth(t / TIMING.ballAway);
         if (t < TIMING.ballAway && !less)
             ball(ctx, this.img('ball'), 600 + 815 * u, 190 - 400 * u, 228 - 120 * u, -70 * u);
-        if (t >= TIMING.sensorLine) {
-            tape(ctx, s.band === null ? COPY.neutral : COPY.sensor[s.band], 600, 644, 58, -4, 1055);
+        if (s.band !== null && t >= TIMING.sensorLine) {
+            tape(ctx, COPY.sensor[s.band], 600, 644, 58, -4, 1055);
         }
     }
 

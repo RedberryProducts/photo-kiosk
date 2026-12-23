@@ -42,7 +42,7 @@ const SCREEN_NAMES: Partial<Record<Screen, string>> = {
 
 const RUN_LABELS: [until: number, label: (time: number) => string][] = [
     [TIMING.turn, () => 'The blow · sensor line'],
-    [TIMING.eeny, () => 'My turn.'],
+    [TIMING.eeny, () => 'The comeback'],
     [TIMING.meeny, () => 'Eeny,'],
     [TIMING.miney, () => 'Meeny,'],
     [TIMING.hit, () => 'Miney…'],

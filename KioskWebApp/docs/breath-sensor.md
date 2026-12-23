@@ -4,7 +4,7 @@ A guest blows into the alcohol sensor and the booth starts a run with their band
 
 ## What the sensor program must do
 
-- Answer `GET http://127.0.0.1:8081/` with the current reading as JSON: `412` or `{"value": 412}`.
+- Answer `GET http://127.0.0.1:8081/` with the latest reading as JSON: `{"raw": 412, ...}`. The booth uses only `raw`, the ADC value, and ignores the voltages. Without a fresh reading it answers 503.
 - Send the header `Access-Control-Allow-Origin: *`. The booth page is on port 8080, so the browser blocks the answer without it.
 - Listen on `127.0.0.1` only.
 - Answer within 1 second. Read the sensor in the background and return the latest value, not a new measurement per request.
@@ -27,8 +27,8 @@ A guest blows into the alcohol sensor and the booth starts a run with their band
 | 3000–5999 | High |
 | 6000 and up | Very high |
 
-A sober blow stays below 400 and looks like calm air, so it starts nothing. That guest taps the screen, which starts a run in band None.
+A sober blow stays below 400 and looks like calm air, so it starts nothing. That guest taps the screen.
 
-After 4 failed reads in a row the booth shows "TAP TO START" and tries again every 5 seconds. A tap then starts a run without a band.
+After 4 failed reads in a row the booth shows "TAP TO START" and tries again every 5 seconds. A tap starts a run without a band, whether or not the sensor works. It has no blow to answer, so it skips the sensor line and "My turn." and opens on "Eeny,". The AI roast then has about 4 seconds to arrive instead of 7; after that the booth uses a ready-made one.
 
 `?sensor=off` turns the sensor off and `?sensor=demo` keeps the blow screen without reading it.
