@@ -34,7 +34,7 @@ export function blowDetector() {
             return null;
         }
         if (blow) {
-            blow.peak = Math.max(blow.peak, reading);
+            if (now - blow.since <= BREATH.peakMs) blow.peak = Math.max(blow.peak, reading);
             if (now - blow.since < BREATH.peakMs) return null;
             const band = bandFor(blow.peak);
             ready = false;
