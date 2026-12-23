@@ -37,6 +37,12 @@ describe('deliverSession', () => {
         expect((form.get('photo_a') as File).name).toBe('a.jpg');
         expect((form.get('photo_b') as File).name).toBe('b.jpg');
         expect(form.get('roast')).toBe('You booked a meeting.\nAbout having fewer meetings.\nEvery Monday.');
+        expect(form.get('damage[item_a]')).toBe('One meeting');
+        expect(form.get('damage[item_b]')).toBe('Weekly repeat');
+        expect(form.get('damage[condition]')).toBe('You added a meeting to remove one.');
+        expect(form.get('damage[repair]')).toBe('Cancel Monday’s meeting. Goal reached.');
+        expect(form.get('damage[warranty]')).toBe('Void if we meet to celebrate.');
+        expect(form.get('damage[bright_side]')).toBe('You just gave everyone an hour of Monday back.');
     });
 
     it('has no number when the server sends none', async () => {

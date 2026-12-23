@@ -34,6 +34,7 @@ type gallery struct {
 	EventName       string           `json:"event_name"`
 	EventGalleryURL string           `json:"event_gallery_url"`
 	Roast           *string          `json:"roast"`
+	Damage          *models.Damage   `json:"damage"`
 	Photos          []galleryPhoto   `json:"photos"`
 	People          []actions.Person `json:"people"`
 }
@@ -78,6 +79,7 @@ func Render(r *web.Request, session models.PhotoSession, list gallerylist.List) 
 		EventName:       event.Name,
 		EventGalleryURL: actions.EventGalleryURL(r, event),
 		Roast:           session.Roast,
+		Damage:          damageOf(session),
 		Photos:          make([]galleryPhoto, 0, len(photos)),
 		People:          people,
 	}
@@ -214,8 +216,17 @@ func galleryPageProps(shareToken string, session gallery) inertia.Props {
 		"people": session.People,
 		"roast":  roastLines(session.Roast),
 		"report": report,
-		"damage": nil,
+		"damage": session.Damage,
 	}
+}
+
+// damageOf is the visit's damage report, or nil for a visit from before kiosks sent it.
+func damageOf(session models.PhotoSession) *models.Damage {
+	if session.Damage == nil {
+		return nil
+	}
+
+	return &session.Damage.V
 }
 
 func roastLines(roast *string) []string {
