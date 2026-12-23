@@ -7,7 +7,7 @@ source_env=/home/kiosk/.env
 set -- /etc/init.d/kiosk-web /etc/init.d/kiosk /etc/init.d/bootsplash \
     /etc/init.d/kiosk-sensor /usr/local/bin/kiosk_sensor.py \
     /etc/udev/rules.d/90-kiosk-sensor.rules /etc/modules-load.d/kiosk-sensor.conf \
-    /etc/udev/rules.d/90-photo-camera.rules \
+    /etc/udev/rules.d/90-photo-camera.rules /etc/udev/rules.d/90-kiosk-no-cursor.rules \
     /usr/local/bin/start-kiosk /etc/chromium/policies/managed/kiosk.json
 for file do
     if [ ! -f ".$file" ] || [ ! -r ".$file" ]; then
@@ -111,13 +111,6 @@ for file do
     esac
     install -D -m "$mode" ".$file" "$file"
 done
-
-# A visible cursor is no reason to stop a deployment: start-kiosk falls back to the packaged Cage.
-if sh ./build-cage-no-cursor.sh; then
-    lbu include /usr/local/bin/cage-no-cursor
-else
-    echo "Could not build Cage without a cursor. The kiosk will show the mouse cursor." >&2
-fi
 
 rc-update add kiosk-web default
 rc-update add kiosk-sensor default
