@@ -35,7 +35,7 @@ func TestEncodeSendsTheImageAsRasterBandsThenCuts(t *testing.T) {
 	if !bytes.Contains(job, last) {
 		t.Fatal("job has no last band of 12 rows")
 	}
-	if !bytes.HasSuffix(job, []byte{0x1b, 0x64, 10, 0x1d, 0x56, 0x42, 0x00}) {
+	if !bytes.HasSuffix(job, []byte{0x1b, 0x64, 13, 0x1d, 0x56, 0x00}) {
 		t.Fatal("job does not end with a feed and a cut")
 	}
 }

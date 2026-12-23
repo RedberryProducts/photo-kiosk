@@ -33,9 +33,10 @@ var (
 	resetPause = 50 * time.Millisecond
 )
 
-// tailLines is the blank paper fed before the cut, about 4 mm a line. Guests pull the receipt out by this end,
+// tailLines is the blank paper fed before the cut, about 4 mm a line. The blade sits roughly 1.5 cm past the
+// print head, so 13 lines leave about 4 cm below the text. Guests pull the receipt out by this end,
 // so it must be long enough to hold without tearing through the QR code just above it.
-const tailLines = 10
+const tailLines = 13
 
 // MaxRows bounds a receipt to about 50 cm of paper; the booth's receipt is under 2,000 rows.
 const MaxRows = 4000
@@ -156,7 +157,7 @@ func write(w io.Writer, job []byte) (sent int, slowest time.Duration, err error)
 	return sent, slowest, nil
 }
 
-// Encode builds the whole print job: reset, the dithered image, a blank tail to hold and a partial cut.
+// Encode builds the whole print job: reset, the dithered image, a blank tail to hold and a cut.
 func Encode(img image.Image) ([]byte, error) {
 	bounds := img.Bounds()
 	if err := Fits(bounds.Dx(), bounds.Dy()); err != nil {
@@ -176,7 +177,8 @@ func Encode(img image.Image) ([]byte, error) {
 		}
 	}
 	job.Write([]byte{0x1b, 0x64, tailLines})
-	job.Write([]byte{0x1d, 0x56, 0x42, 0x00})
+	// GS V 0, the plain cut: the booth's printer didn't cut on GS V 66, which also feeds to the blade.
+	job.Write([]byte{0x1d, 0x56, 0x00})
 
 	return job.Bytes(), nil
 }
