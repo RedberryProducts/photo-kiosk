@@ -35,7 +35,7 @@ func TestEncodeSendsTheImageAsRasterBandsThenCuts(t *testing.T) {
 	if !bytes.Contains(job, last) {
 		t.Fatal("job has no last band of 12 rows")
 	}
-	if !bytes.HasSuffix(job, []byte{0x1b, 0x64, 0x04, 0x1d, 0x56, 0x42, 0x00}) {
+	if !bytes.HasSuffix(job, []byte{0x1b, 0x64, 10, 0x1d, 0x56, 0x42, 0x00}) {
 		t.Fatal("job does not end with a feed and a cut")
 	}
 }
@@ -119,8 +119,13 @@ func TestPrintWritesTheWholeJobToTheDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := printer.New(device, "").Print(context.Background(), img); err != nil {
+	p := printer.New(device, "")
+	p.JobFile = filepath.Join(t.TempDir(), "job.bin")
+	if err := p.Print(context.Background(), img); err != nil {
 		t.Fatal(err)
+	}
+	if saved, _ := os.ReadFile(p.JobFile); !bytes.Equal(saved, want) {
+		t.Fatalf("the saved job has %d bytes, want %d", len(saved), len(want))
 	}
 
 	if got, _ := os.ReadFile(device); !bytes.Equal(got, want) {

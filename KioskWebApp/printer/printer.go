@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"sync"
@@ -31,6 +32,10 @@ var (
 	chunkPause = 25 * time.Millisecond
 	resetPause = 50 * time.Millisecond
 )
+
+// tailLines is the blank paper fed before the cut, about 4 mm a line. Guests pull the receipt out by this end,
+// so it must be long enough to hold without tearing through the QR code just above it.
+const tailLines = 10
 
 // MaxRows bounds a receipt to about 50 cm of paper; the booth's receipt is under 2,000 rows.
 const MaxRows = 4000
@@ -56,6 +61,9 @@ func Fits(width, height int) error {
 type Printer struct {
 	Device string
 	Queue  string
+	// JobFile turns on debugging: it keeps a copy of the last job, so a garbled receipt can be sent again by
+	// hand, and logs the printer's status, which can take seconds on a printer that doesn't answer.
+	JobFile string
 
 	// Two jobs written at once would mix their bytes on the device.
 	mu sync.Mutex
@@ -77,6 +85,11 @@ func (p *Printer) Print(ctx context.Context, img image.Image) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if p.JobFile != "" {
+		if err := os.WriteFile(p.JobFile, job, 0o600); err != nil {
+			slog.WarnContext(ctx, "Could not save the print job.", "error", err)
+		}
+	}
 	if p.Queue != "" {
 		lp := exec.CommandContext(ctx, "lp", "-d", p.Queue, "-o", "raw")
 		lp.Stdin = bytes.NewReader(job)
@@ -96,34 +109,54 @@ func (p *Printer) Print(ctx context.Context, img image.Image) error {
 		return fmt.Errorf("printer: open %s: %w", p.Device, err)
 	}
 	device := os.NewFile(uintptr(fd), p.Device)
+	portStatus := func() string {
+		if p.JobFile == "" {
+			return "off"
+		}
+		return status(fd)
+	}
+	before := portStatus()
+	start := time.Now()
 	// The job is never cut short once it has started: half a raster band leaves the printer reading
 	// the next job as text.
-	if err := write(device, job); err != nil {
+	sent, slowest, err := write(device, job)
+	// Garbled paper is not an error to Linux, so every job leaves a line to compare good and bad prints.
+	slog.InfoContext(ctx, "Sent a receipt to the printer.", "device", p.Device, "bytes", len(job), "sent", sent,
+		"took", time.Since(start), "slowest_write", slowest, "status_before", before, "status_after", portStatus(), "error", err)
+	if err != nil {
 		device.Close()
-		return fmt.Errorf("printer: write %s: %w", p.Device, err)
+		return fmt.Errorf("printer: %w after %d of %d bytes", err, sent, len(job))
 	}
 
 	return device.Close()
 }
 
-func write(w io.Writer, job []byte) error {
-	reset := min(2, len(job))
-	if _, err := w.Write(job[:reset]); err != nil {
+// write returns how much was sent and the slowest single write: a slow one means the printer made us wait.
+func write(w io.Writer, job []byte) (sent int, slowest time.Duration, err error) {
+	send := func(chunk []byte) error {
+		start := time.Now()
+		n, err := w.Write(chunk)
+		sent += n
+		slowest = max(slowest, time.Since(start))
 		return err
+	}
+	reset := min(2, len(job))
+	if err := send(job[:reset]); err != nil {
+		return sent, slowest, err
 	}
 	time.Sleep(resetPause)
 	for rest := job[reset:]; len(rest) > 0; {
 		n := min(chunkBytes, len(rest))
-		if _, err := w.Write(rest[:n]); err != nil {
-			return err
+		if err := send(rest[:n]); err != nil {
+			return sent, slowest, err
 		}
 		rest = rest[n:]
 		time.Sleep(chunkPause)
 	}
-	return nil
+	return sent, slowest, nil
 }
 
-// Encode builds the whole print job: reset, the dithered image, a short feed and a partial cut.
+// Encode builds the whole print job: reset, the dithered image, a blank tail to hold and a partial cut.
 func Encode(img image.Image) ([]byte, error) {
 	bounds := img.Bounds()
 	if err := Fits(bounds.Dx(), bounds.Dy()); err != nil {
@@ -142,7 +175,7 @@ func Encode(img image.Image) ([]byte, error) {
 			job.Write(row)
 		}
 	}
-	job.Write([]byte{0x1b, 0x64, 0x04})
+	job.Write([]byte{0x1b, 0x64, tailLines})
 	job.Write([]byte{0x1d, 0x56, 0x42, 0x00})
 
 	return job.Bytes(), nil
