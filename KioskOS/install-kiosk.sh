@@ -70,6 +70,9 @@ fi
 if ! id -Gn kiosk-web | grep -qw camera; then
     addgroup kiosk-web camera
 fi
+if ! id -Gn kiosk-web | grep -qw lp; then
+    addgroup kiosk-web lp
+fi
 umask 022
 # Chromium can write its home, but cannot replace the root-owned app directory.
 chown root:kiosk /home/kiosk
