@@ -20,6 +20,7 @@ type completedSession struct {
 	Status            string    `json:"status"`
 	EventGalleryURL   string    `json:"event_gallery_url"`
 	SessionGalleryURL string    `json:"session_gallery_url"`
+	ReportNumber      *int      `json:"report_number"`
 }
 
 type CompleteSession struct {
@@ -49,6 +50,9 @@ func Store(r *web.Request) *web.Response {
 	if errors.Is(err, actions.ErrPhotoSessionIncomplete) {
 		return web.Abortf(http.StatusConflict, "Both photos must be uploaded before the session is completed.")
 	}
+	if errors.Is(err, actions.ErrPhotoSessionAbandoned) {
+		return web.Abortf(http.StatusGone, "This photo session was abandoned and can't be completed.")
+	}
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -62,5 +66,6 @@ func Store(r *web.Request) *web.Response {
 		Status:            session.Status,
 		EventGalleryURL:   actions.EventGalleryURL(r, event),
 		SessionGalleryURL: actions.SessionGalleryURL(r, *session.ShareToken),
+		ReportNumber:      session.ReportNumber,
 	})
 }

@@ -42,11 +42,12 @@ func photos() []webtest.File {
 func photoServer(client *laraveltest.Client, me map[string]any) *httpclienttest.Fake {
 	return httpclienttest.New(client).
 		Respond("server.test/api/v1/kiosk/me", httpclienttest.JSON(me)).
-		Respond("server.test/api/v1/photo-sessions/*/complete", httpclienttest.JSON(map[string]string{
+		Respond("server.test/api/v1/photo-sessions/*/complete", httpclienttest.JSON(map[string]any{
 			"session_id":          sessionID,
 			"status":              "completed",
 			"event_gallery_url":   "https://server.test/e/42",
 			"session_gallery_url": galleryURL,
+			"report_number":       257,
 		})).
 		Respond("server.test/api/v1/photo-sessions", httpclienttest.JSON(map[string]string{
 			"session_id": sessionID,
@@ -76,7 +77,8 @@ func TestTheBoothDeliversASessionToTheServer(t *testing.T) {
 
 	client.Upload("/api/photo-sessions", deliverPhotos("You booked a meeting.\nAbout fewer meetings.\nEvery Monday."), photos()...).
 		AssertOK().
-		AssertJSONPath("url", galleryURL)
+		AssertJSONPath("url", galleryURL).
+		AssertJSONPath("number", 257)
 
 	server.AssertSent(func(req *httpclienttest.Request) bool {
 		return req.Method == http.MethodGet &&

@@ -1,0 +1,975 @@
+/* The public gallery list, from the Gallery 07 handoff. Shares tokens and dialogs with gallery.css. */
+
+.wb-list-header .wb-brand {
+    width: 119px;
+}
+
+.wb-list-header button {
+    color: var(--paper);
+}
+
+.wb-list-header button:hover,
+.wb-text:hover {
+    color: #fff;
+}
+
+.wb-venue,
+.wb-small,
+.wb-time {
+    font: 700 12px/1.35 'WB Sora';
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--soft);
+    white-space: pre;
+}
+
+.wb-venue {
+    margin-left: auto;
+    margin-right: 24px;
+}
+
+.wb-hero {
+    height: clamp(215px, 21vw, 286px);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    isolation: isolate;
+    overflow: hidden;
+}
+
+.wb-hero h1 {
+    margin: 0;
+    /* The browser's own h1 size, as in the design: it sets the line the headline image sits on. */
+    font-size: 28px;
+    line-height: 1.45;
+    width: 69%;
+    transform: rotate(-1.5deg);
+    padding: 0 0 0 1%;
+}
+
+.wb-hero h1 img {
+    width: 100%;
+}
+
+.wb-hero .wb-stack {
+    display: none;
+}
+
+.wb-tag {
+    display: inline-block;
+    color: #000;
+    background: var(--paper);
+    font: 700 clamp(18px, 2vw, 28px) / 1.25 'WB Sora';
+    letter-spacing: -0.04em;
+    transform: rotate(-1deg);
+    margin: 1.5% 0 0 1%;
+    padding: 0.12em 0.38em 0.18em;
+}
+
+.wb-ball {
+    position: absolute;
+    height: 128%;
+    top: -37%;
+    right: 7%;
+    transform: rotate(19deg);
+    transform-origin: 50% 58%;
+    z-index: -1;
+}
+
+.wb-chip {
+    position: absolute;
+    width: 4%;
+    z-index: -2;
+    right: 1%;
+    top: 45%;
+    transform: rotate(22deg);
+}
+
+.wb-c2 {
+    right: 24%;
+    top: 77%;
+    width: 3%;
+    transform: rotate(-32deg);
+}
+
+.wb-c3 {
+    right: 3%;
+    top: 16%;
+    width: 2.8%;
+}
+
+.wb-c4 {
+    right: 6%;
+    top: 84%;
+    width: 2.4%;
+}
+
+.wb-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0 18px;
+}
+
+.wb-bar .wb-tabs {
+    order: 0;
+    width: auto;
+    margin: 0;
+}
+
+.wb-filter span {
+    white-space: nowrap;
+}
+
+.wb-bar .wb-tabs button {
+    padding: 0 20px;
+}
+
+.wb-filter {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--paper);
+    font-weight: 700;
+    position: relative;
+    min-height: 44px;
+}
+
+.wb-filter select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+    font: inherit;
+}
+
+.wb-filter:focus-within {
+    outline: 2px solid var(--paper);
+}
+
+.wb-filter option {
+    background: #000;
+}
+
+.wb-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 25px 18px;
+}
+
+.wb .wb-card {
+    display: block;
+    min-width: 0;
+    font-weight: 500;
+}
+
+.wb-pic {
+    position: relative;
+    aspect-ratio: 3 / 2;
+    background: #161612;
+}
+
+.wb-crop {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+.wb-crop img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    transition: transform 0.2s;
+}
+
+.wb-card:hover .wb-crop img {
+    transform: scale(1.025);
+}
+
+.wb-matches .wb-pic {
+    overflow: hidden;
+}
+
+.wb-matches .wb-card:hover .wb-crop img {
+    transform: none;
+}
+
+.wb-card-meta {
+    display: flex;
+    align-items: center;
+    padding-top: 10px;
+    line-height: 1.35;
+    justify-content: flex-start;
+    gap: 12px;
+}
+
+.wb-number,
+.wb-card .wb-time {
+    font-family: var(--mono);
+    font-weight: 700;
+}
+
+.wb-number {
+    color: var(--paper);
+    font-size: 15px;
+}
+
+.wb-card .wb-time {
+    margin-left: auto;
+}
+
+.wb-card-meta svg {
+    color: var(--paper);
+    margin-left: 6px;
+}
+
+.wb-card:hover .wb-number {
+    text-decoration: underline;
+}
+
+.wb-caption {
+    margin: 0;
+    padding-top: 10px;
+    overflow-wrap: anywhere;
+    font-size: 15px;
+    line-height: 1.5;
+}
+
+.wb-caption b {
+    color: var(--paper);
+}
+
+.wb-mark {
+    position: absolute;
+    border: 2px solid var(--paper);
+    border-radius: 50%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 0 800px #0004;
+    pointer-events: none;
+}
+
+.wb-where {
+    position: absolute;
+    left: 7px;
+    bottom: 7px;
+    background: #000;
+    color: var(--paper);
+    font: 700 12px/1.35 'WB Sora';
+    padding: 5px 8px;
+}
+
+.wb-empty {
+    width: fit-content;
+    max-width: min(520px, 100%);
+    margin: 10vh auto;
+    text-align: center;
+}
+
+.wb-empty h2 {
+    margin: 0;
+    font:
+        400 36px/1 Soulcraft,
+        sans-serif;
+    text-transform: uppercase;
+    color: #fff;
+}
+
+.wb-expired {
+    width: auto;
+}
+
+.wb-expired h2 {
+    color: var(--paper);
+}
+
+.wb-ball-small {
+    display: block;
+    height: 142px;
+    margin: 0 auto 26px;
+}
+
+.wb-card-slot {
+    position: relative;
+    min-width: 0;
+}
+
+/* Laid over the card's photo, which is the card's width at 3:2. */
+.wb-card-slot > .wb-failed {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    pointer-events: none;
+    display: grid;
+    place-content: center;
+    text-align: center;
+    font-weight: 700;
+    color: var(--soft);
+}
+
+.wb-card-slot > .wb-failed button {
+    pointer-events: auto;
+    min-height: 44px;
+    color: var(--paper);
+    text-decoration: underline;
+}
+
+.wb-empty p {
+    margin: 16px 0 24px;
+    color: var(--soft);
+}
+
+.wb-empty .wb-primary {
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+}
+
+.wb-pages {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid var(--line);
+    margin-top: 32px;
+    padding-top: 20px;
+    color: var(--paper);
+}
+
+.wb-pages + .wb-footer,
+.wb-grid + .wb-footer {
+    margin-top: 20px;
+}
+
+.wb-grid > .wb-empty {
+    grid-column: 1 / -1;
+}
+
+/* A list on its way: one slot per card, in the cards' place. */
+.wb-pending {
+    height: 100%;
+    background: #171714;
+    border: 1px solid #393931;
+}
+
+.wb-placeholder {
+    height: 14px;
+    margin-top: 12px;
+    background: #242420;
+    max-width: 76%;
+}
+
+.wb-placeholder:last-child {
+    max-width: 48%;
+}
+
+.wb-pages div {
+    display: flex;
+    gap: 4px;
+}
+
+.wb-pages :is(a, button) {
+    min-width: 44px;
+    gap: 7px;
+}
+
+.wb-pages div a {
+    border: 1px solid #565540;
+}
+
+.wb-pages [aria-current] {
+    background: var(--paper);
+    color: #000;
+    border-color: var(--paper);
+}
+
+.wb-pages button:disabled {
+    color: #aaa;
+}
+
+.wb-pages a:hover {
+    background: var(--paper);
+    color: #000;
+}
+
+.wb-list-title {
+    margin: 24px 0 12px;
+}
+
+.wb-list-title:focus {
+    outline: none;
+}
+
+.wb-list-title h1 {
+    font: 400 clamp(24px, 3.6vw, 42px) / 1.12 Soulcraft;
+    color: var(--paper);
+    text-transform: uppercase;
+    letter-spacing: -0.03em;
+    overflow-wrap: anywhere;
+    margin: 6px 0;
+}
+
+.wb-row,
+.wb-face-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.wb-row a,
+.wb-text {
+    color: var(--paper);
+}
+
+.wb-row .wb-small {
+    font-family: var(--mono);
+}
+
+.wb-finder .wb-text,
+.wb-extra .wb-text {
+    font-size: 13px;
+}
+
+.wb-face-bar {
+    justify-content: flex-start;
+    gap: 16px;
+}
+
+.wb-round {
+    width: 64px;
+    height: 64px;
+    border: 2px solid var(--paper);
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.wb dialog.wb-finder {
+    width: min(476px, 100% - 32px);
+    padding: 28px;
+}
+
+.wb dialog.wb-finder h2 {
+    margin-bottom: 20px;
+    padding-right: 36px;
+    font-size: 26px;
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+}
+
+.wb-finder input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin: 0 0 15px;
+    padding: 14px 12px;
+    background: #000;
+    border: 1px solid #878779;
+    color: #fff;
+    font: inherit;
+    font-size: 16px;
+}
+
+.wb-finder input::placeholder {
+    color: #b5b5ad;
+}
+
+.wb-finder input:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 3px;
+}
+
+.wb-finder .wb-secondary {
+    width: 100%;
+    margin-top: 10px;
+}
+
+.wb-warning {
+    color: #ffe794;
+    font-size: 13px;
+}
+
+.wb-warning:not(:empty) {
+    margin: 0 0 12px;
+}
+
+.wb-finder [aria-busy='true'] .wb-primary {
+    opacity: 0.55;
+}
+
+@media (max-width: 960px) {
+    .wb-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .wb-caption {
+        font-size: 14px;
+    }
+
+    .wb-ball {
+        right: 5%;
+    }
+
+    .wb-c2 {
+        right: 32%;
+    }
+}
+
+@media (max-width: 740px) {
+    .wb-list-header {
+        height: 64px;
+    }
+
+    .wb-list-header .wb-brand {
+        width: 98px;
+    }
+
+    .wb-venue {
+        display: none;
+    }
+
+    .wb-hero {
+        height: clamp(148px, 39vw, 210px);
+    }
+
+    .wb-hero h1 {
+        width: 65%;
+    }
+
+    .wb-hero .wb-stack {
+        display: block;
+        width: 92%;
+    }
+
+    .wb-hero .wb-one {
+        display: none;
+    }
+
+    .wb-tag {
+        white-space: nowrap;
+        font-size: clamp(12px, 3.6vw, 19px);
+        margin: 1.2% 0 0 1%;
+    }
+
+    .wb-ball {
+        height: 106%;
+        right: 1%;
+        top: -17%;
+    }
+
+    .wb-c1 {
+        top: 76%;
+        right: 1%;
+    }
+
+    .wb-c3 {
+        right: 0;
+        top: 18%;
+    }
+
+    .wb-c4 {
+        right: 17%;
+        top: 88%;
+    }
+
+    .wb-bar {
+        padding: 0 0 14px;
+        gap: 6px;
+    }
+
+    .wb-bar .wb-tabs button {
+        font-size: 12px;
+        padding: 0 10px;
+    }
+
+    .wb-filter {
+        font-size: 12px;
+        gap: 4px;
+    }
+
+    .wb-grid {
+        gap: 20px 12px;
+    }
+
+    .wb-card-meta {
+        padding-top: 10px;
+        gap: 4px;
+    }
+
+    .wb-card-meta svg {
+        margin-left: 1px;
+        width: 15px;
+    }
+
+    .wb-card .wb-time {
+        font-size: 10px;
+    }
+
+    .wb-number {
+        font-size: 13px;
+    }
+
+    .wb-caption {
+        font-size: 12px;
+        padding-top: 5px;
+    }
+
+    .wb-pages {
+        margin-top: 22px;
+        padding-top: 16px;
+        gap: 6px;
+    }
+
+    .wb-pages :is(a, button) {
+        font-size: 12px;
+    }
+
+    .wb-list-title {
+        margin: 16px 0;
+    }
+
+    .wb-list-title h1 {
+        font-size: 22px;
+    }
+
+    .wb-round {
+        width: 48px;
+        height: 48px;
+    }
+
+    .wb dialog.wb-finder {
+        padding: 20px;
+    }
+
+    .wb dialog.wb-finder h2 {
+        font-size: 22px;
+    }
+
+    .wb-finder input {
+        padding: 12px 9px;
+    }
+
+    .wb-finder .wb-primary,
+    .wb-finder .wb-secondary {
+        min-height: 48px;
+    }
+
+    .wb-small {
+        font-size: 10px;
+    }
+}
+
+@media (max-width: 390px) {
+    .wb-pages > :is(a, button) span {
+        display: none;
+    }
+}
+
+@media (max-width: 380px) {
+    .wb {
+        --space: 12px;
+    }
+
+    .wb-bar .wb-tabs button {
+        padding: 0 6px;
+        font-size: 11px;
+    }
+
+    .wb-filter {
+        font-size: 11px;
+    }
+
+    .wb-filter > svg:first-child {
+        display: none;
+    }
+
+    .wb dialog.wb-finder {
+        padding: 16px;
+    }
+
+    .wb dialog.wb-finder h2 {
+        font-size: 20px;
+    }
+
+    .wb-finder input::placeholder {
+        font-size: 13px;
+    }
+
+    .wb-list-title h1 {
+        font-size: 21px;
+    }
+
+    .wb-small {
+        font-size: 9px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wb-crop img {
+        transition: none;
+    }
+}
+
+/* "Which one are you?" and "More from your night" under a visit. */
+
+.wb-extra {
+    max-width: 1040px;
+    margin: 0 auto;
+    border-top: 1px solid var(--line);
+    padding-top: 22px;
+    scroll-margin-top: 18px;
+}
+
+.wb-extra h2 {
+    margin: 0;
+    font: 400 26px/1.12 Soulcraft;
+    color: var(--paper);
+    text-transform: uppercase;
+    letter-spacing: -0.03em;
+}
+
+.wb-extra .wb-note {
+    margin: 6px 0 12px;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--soft);
+}
+
+.wb-portraits {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 8px 4px;
+}
+
+.wb .wb-person {
+    width: 78px;
+    height: 78px;
+    padding: 0;
+    border: 2px solid #a6a69d;
+    border-radius: 50%;
+    overflow: hidden;
+    background: #000;
+}
+
+.wb-person img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.wb .wb-person:hover,
+.wb .wb-person[aria-pressed='true'] {
+    outline: 3px solid var(--paper);
+    outline-offset: 3px;
+    border-color: #000;
+}
+
+.wb-portraits:has([aria-pressed='true']) .wb-person[aria-pressed='false'] {
+    opacity: 0.7;
+}
+
+.wb-face-bar {
+    margin-bottom: 14px;
+}
+
+.wb-extra:has(.wb-portraits) .wb-face-bar {
+    margin-top: 17px;
+    border-top: 1px dashed var(--line);
+    padding-top: 20px;
+}
+
+.wb-face-bar h2 {
+    font-size: clamp(19px, 2.5vw, 27px);
+    margin: 2px 0 6px;
+}
+
+.wb-empty-msg {
+    color: var(--soft);
+    padding: 15px 0;
+}
+
+.wb-empty-msg button {
+    display: flex;
+    color: var(--paper);
+}
+
+.wb-loader {
+    height: 5px;
+    background: linear-gradient(90deg, var(--paper) 38%, #36362c 38%);
+    margin: 20px 0;
+}
+
+.wb-related {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.wb-related .wb-pic {
+    overflow: hidden;
+}
+
+.wb-related .wb-card:hover .wb-crop img {
+    transform: none;
+}
+
+.wb-related .wb-caption {
+    font-size: 13px;
+}
+
+.wb .wb-see-all {
+    display: inline-flex;
+    flex: none;
+    width: auto;
+    margin-top: 15px;
+}
+
+@media (max-width: 370px) {
+    .wb-ball {
+        height: 96%;
+        top: -10%;
+        right: -2%;
+    }
+}
+
+@media (max-width: 740px) {
+    .wb-face-bar > div {
+        flex: 1;
+    }
+
+    .wb-extra {
+        padding-top: 17px;
+    }
+
+    .wb-extra h2 {
+        font-size: 20px;
+    }
+
+    .wb .wb-person {
+        width: clamp(46px, 15.5vw, 70px);
+        height: clamp(46px, 15.5vw, 70px);
+    }
+
+    .wb-portraits {
+        gap: 12px;
+    }
+
+    .wb-face-bar {
+        gap: 10px;
+    }
+
+    .wb-face-bar h2 {
+        font-size: 18px;
+    }
+
+    .wb-related {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px 12px;
+    }
+
+    .wb-related .wb-caption {
+        font-size: 12px;
+    }
+}
+
+.wb-finder p {
+    margin: 10px 0 20px;
+    line-height: 1.5;
+}
+
+/* The title takes the focus of a step without a field, as a place to start from, not a control. */
+.wb dialog.wb-finder h2:focus {
+    outline: none;
+}
+
+.wb .wb-finder .wb-text {
+    width: 100%;
+    margin-top: 6px;
+}
+
+.wb-finder .wb-privacy {
+    margin: 15px 0 0;
+    padding-top: 13px;
+    border-top: 1px dashed #626256;
+    font-size: 12px;
+    line-height: 1.55;
+    color: #c0c0b7;
+}
+
+.wb-self-pic {
+    display: block;
+    margin: 0 auto 18px;
+    width: 144px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    object-fit: cover;
+    outline: 2px solid var(--paper);
+    outline-offset: 3px;
+}
+
+.wb-self-cam {
+    background: #000;
+    transform: scaleX(-1);
+}
+
+.wb-loading {
+    background-size: 200% 100%;
+    animation: wb-search 1.2s linear infinite;
+}
+
+@keyframes wb-search {
+    from {
+        background-position: 100% 0;
+    }
+
+    to {
+        background-position: -100% 0;
+    }
+}
+
+@media (max-width: 740px) {
+    .wb-self-pic {
+        width: 112px;
+    }
+}
+
+@media (max-height: 530px) {
+    .wb dialog.wb-finder {
+        padding: 16px;
+    }
+
+    .wb-self-pic {
+        width: 78px;
+    }
+}
+
+@media (min-width: 381px) and (max-width: 455px) {
+    .wb-finder input::placeholder {
+        font-size: 14px;
+    }
+}
+
+@media (max-width: 355px) {
+    .wb dialog.wb-finder h2 {
+        font-size: 18px;
+    }
+
+    .wb-finder .wb-close {
+        top: 6px;
+        right: 4px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wb-loading {
+        animation: none;
+    }
+}

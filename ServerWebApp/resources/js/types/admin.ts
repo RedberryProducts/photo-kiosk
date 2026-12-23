@@ -15,6 +15,7 @@ export interface EventRecord {
     name: string;
     starts_at: string;
     ends_at: string;
+    face_search: boolean;
 }
 
 export interface Assignment {

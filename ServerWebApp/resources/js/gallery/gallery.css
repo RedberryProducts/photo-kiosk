@@ -17,6 +17,7 @@
     --line: #393931;
     --space: clamp(16px, 4vw, 64px);
     --mono: ui-monospace, Menlo, monospace;
+    display: flow-root;
     min-height: 100dvh;
     background: #000;
     color: #fff;
@@ -51,7 +52,8 @@
     padding: 0;
 }
 
-.wb :where(button):disabled {
+.wb :where(button):disabled,
+.wb :where(button)[aria-disabled='true'] {
     opacity: 0.55;
     cursor: default;
 }
@@ -98,8 +100,9 @@
     border-top: 1px solid var(--line);
     margin-top: 40px;
     padding: 16px 0 40px;
-    font: 700 12px/1.35 'WB Sora';
-    letter-spacing: 0.07em;
+    min-height: 101px;
+    flex-wrap: wrap;
+    font: 500 12px/1.45 'WB Sora';
     text-transform: uppercase;
     color: var(--soft);
 }
@@ -127,22 +130,11 @@
 }
 
 .wb-preview-state {
-    display: grid;
-    place-items: center;
-    gap: 12px;
     height: 100%;
     max-width: 100%;
     aspect-ratio: 9 / 16;
-    background: #161612;
-    color: var(--soft);
-    text-align: center;
-    padding: 24px;
-}
-
-.wb-preview-state button {
-    color: var(--paper);
-    border: 1px solid var(--paper);
-    padding: 0 20px;
+    background: #171714;
+    border: 1px solid var(--line);
 }
 
 .wb-tools {
@@ -158,6 +150,8 @@
 }
 
 .wb-meta h1 {
+    flex-shrink: 0;
+    white-space: nowrap;
     margin: 0;
     font: 700 16px/1.3 var(--mono);
     letter-spacing: 0;
@@ -223,7 +217,7 @@
     text-align: center;
 }
 
-.wb-primary:hover:not(:disabled) {
+.wb-primary:hover:not(:disabled, [aria-disabled='true']) {
     background: #fff699;
 }
 
@@ -236,6 +230,26 @@
     gap: 10px;
     font-size: 15px;
     margin-bottom: 9px;
+}
+
+/* The share dialog's Instagram button keeps its size on phones, unlike the page's. */
+.wb-ig-alt {
+    width: 100%;
+    min-height: 52px;
+    gap: 9px;
+    font-size: 15px;
+}
+
+.wb dialog:has(.wb-story-card) h2 {
+    font-size: 24px;
+}
+
+.wb dialog.wb-report-dialog {
+    padding: 20px;
+}
+
+.wb dialog.wb-report-dialog h2 {
+    font-size: 22px;
 }
 
 .wb-actions {
@@ -272,7 +286,9 @@
 }
 
 .wb-status button {
-    min-height: 0;
+    min-height: 44px;
+    margin-left: 10px;
+    color: var(--paper);
     text-decoration: underline;
 }
 
@@ -284,6 +300,7 @@
 
 .wb :where(summary) {
     padding: 12px 0;
+    min-height: 44px;
     font-weight: 700;
     cursor: pointer;
 }
@@ -298,7 +315,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    min-height: 53px;
+    min-height: 44px;
     list-style: none;
 }
 
@@ -412,16 +429,21 @@
     text-transform: none;
     border-top: 1px dashed;
     padding-top: 11px;
+    margin-bottom: 12px;
 }
 
 .wb-paper-end div {
-    font: 700 12px var(--mono);
+    font:
+        700 12px Menlo,
+        monospace;
     margin: 2px 0 12px;
 }
 
 .wb-report .wb-primary {
     width: 100%;
-    margin-bottom: 18px;
+    min-height: 48px;
+    margin: 14px 0;
+    font-size: 14px;
 }
 
 .wb-report-failed p {
@@ -496,7 +518,9 @@
 
 .wb-share-preview span {
     color: var(--soft);
-    font: 13px var(--mono);
+    font:
+        13px Menlo,
+        monospace;
 }
 
 .wb-social {
@@ -553,7 +577,9 @@
 }
 
 .wb-story-card span {
-    font: 11px var(--mono);
+    font:
+        11px Menlo,
+        monospace;
     color: var(--soft);
 }
 
@@ -562,12 +588,8 @@
     margin: 12px 0 0;
 }
 
-.wb-receipt-image {
-    margin: 18px 0;
-}
-
 .wb-receipt-image img {
-    max-height: 60svh;
+    max-height: min(48svh, 430px);
     margin: 0 auto;
 }
 
@@ -639,6 +661,18 @@
         font-size: 14px;
     }
 
+    .wb-note {
+        margin-top: 10px;
+    }
+
+    .wb-headlinks:has(a + a) a {
+        font-size: 12px;
+    }
+
+    .wb-headlinks:has(a + a) + img {
+        width: 92px;
+    }
+
     .wb-tabs {
         order: 2;
         width: 100%;
@@ -647,24 +681,24 @@
 
     .wb-tabs button {
         font-size: 12px;
-        padding: 0 10px;
+        padding: 0 8px;
     }
 
     .wb-preview {
         order: 3;
         width: 100%;
-        height: auto;
+        height: clamp(278px, 44svh, 485px);
         margin: 12px 0;
     }
 
     .wb-preview img {
         width: 100%;
-        height: auto;
+        height: 100%;
     }
 
     .wb-preview-state {
-        width: 100%;
-        height: auto;
+        width: auto;
+        height: 100%;
     }
 
     .wb-detail:has(.wb-report[open]) .wb-preview {
@@ -742,11 +776,28 @@
 
     .wb-footer {
         margin-top: 25px;
-        font-size: 10px;
+    }
+}
+
+@media (min-width: 741px) and (max-width: 960px) {
+    .wb-meta {
+        flex-wrap: wrap;
+    }
+
+    .wb-actions > button {
+        font-size: 12px;
+    }
+
+    .wb-actions > .wb-copy-photo svg {
+        display: none;
     }
 }
 
 @media (max-width: 390px) {
+    .wb-meta h1 {
+        font-size: 13px;
+    }
+
     .wb-actions > button {
         font-size: 12px;
         gap: 4px;
@@ -768,7 +819,7 @@
     }
 
     .wb-tabs button {
-        padding: 0 6px;
+        padding: 0 8px;
         font-size: 11px;
     }
 
@@ -791,16 +842,26 @@
         width: 70px;
     }
 
-    .wb-meta h1 {
-        font-size: 12px;
+    .wb-actions > button {
+        padding: 0 3px;
+    }
+
+    .wb-actions svg {
+        width: 15px;
     }
 }
 
-@media (max-width: 355px) {
+@media (max-width: 360px) {
     .wb dialog {
         padding: 16px;
     }
 
+    .wb dialog h2 {
+        font-size: 23px;
+    }
+}
+
+@media (max-width: 355px) {
     .wb-story-card {
         gap: 10px;
     }
@@ -934,5 +995,41 @@
     .wb details::details-content {
         animation: none !important;
         transition: none !important;
+    }
+}
+
+.wb-headlinks {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+}
+
+.wb-headlinks a + a {
+    padding-left: 14px;
+    position: relative;
+}
+
+.wb-headlinks a + a::before {
+    content: '';
+    background: #5d5d4f;
+    width: 1px;
+    height: 15px;
+    position: absolute;
+    left: 0;
+}
+
+@media (max-width: 455px) {
+    /* Two links take the whole header; one leaves room for the sign. */
+    .wb-headlinks:has(a + a) {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .wb-headlinks:has(a + a) + img {
+        display: none;
+    }
+
+    .wb-headlinks a + a::before {
+        display: none;
     }
 }

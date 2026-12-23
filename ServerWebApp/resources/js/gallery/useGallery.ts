@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router, useRemember } from '@inertiajs/react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { GALLERY_COPY } from './copy';
@@ -21,7 +21,8 @@ export function useGallery({ photos, roast, report, damage }: GalleryProps) {
     const framed = useFramedImages(photos, baseName);
     const receipt = useReceipt({ report, roast, damage }, `${baseName}-damage-report.jpg`);
     const toast = useToast();
-    const [view, setView] = useState<View>('pair');
+    // Remembered in the history entry, so Back to this visit shows the shot the guest was on.
+    const [view, setView] = useRemember<View>('pair', 'gallery-view');
     const [dialog, setDialog] = useState<GalleryDialog | null>(null);
     const [notice, setNotice] = useState<Notice>(null);
     const [dialogFeedback, setDialogFeedback] = useState('');
@@ -82,7 +83,23 @@ export function useGallery({ photos, roast, report, damage }: GalleryProps) {
     };
 
     const copyRoast = async () => {
-        toast.show((await copyText(roast.join('\n'))) ? GALLERY_COPY.roastCopied : GALLERY_COPY.roastCopyBlocked);
+        if (await copyText(roast.join('\n'))) {
+            toast.show(GALLERY_COPY.roastCopied);
+            return;
+        }
+        // The clipboard is blocked: the roast's lines are selected instead, without the button's label, for the
+        // guest to copy themselves.
+        const lines = document.querySelectorAll('.wb-roast p');
+        const selection = window.getSelection();
+        if (lines.length > 0 && selection) {
+            const range = document.createRange();
+            const last = lines[lines.length - 1];
+            range.setStart(lines[0], 0);
+            range.setEnd(last, last.childNodes.length);
+            selection.removeAllRanges();
+            selection.addRange(range);
+        }
+        toast.show(GALLERY_COPY.roastCopyBlocked);
     };
 
     const shareReport = async () => {
@@ -118,7 +135,8 @@ export function useGallery({ photos, roast, report, damage }: GalleryProps) {
                 receipt.prepare();
             }
         },
-        pageUrl: typeof window === 'undefined' ? '' : window.location.href,
+        // A shared link opens the visit itself, without the face or the list it was opened from.
+        pageUrl: typeof window === 'undefined' ? '' : window.location.origin + window.location.pathname,
         select,
         closeDialog,
         openStoryHelp: () => openDialog('story'),

@@ -5,8 +5,10 @@ go 1.27
 ignore ./node_modules
 
 require (
+	github.com/yalue/onnxruntime_go v1.38.0
 	github.com/zendev-sh/goai v0.11.0
 	go.laravel.com v0.3.0
+	golang.org/x/image v0.49.0
 )
 
 require (
@@ -40,9 +42,9 @@ require (
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/net v0.62.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/grpc v1.83.2 // indirect

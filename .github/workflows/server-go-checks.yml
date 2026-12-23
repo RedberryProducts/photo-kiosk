@@ -39,3 +39,7 @@ jobs:
 
       - name: Build application
         run: go build ./...
+
+      # A host that builds without a C compiler must still get a working app, just without face recognition.
+      - name: Build application without cgo
+        run: CGO_ENABLED=0 go build ./...

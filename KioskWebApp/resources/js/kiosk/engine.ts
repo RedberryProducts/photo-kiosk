@@ -323,21 +323,22 @@ export class Kiosk {
                 resolve(null);
             }, BUDGET.galleryMs),
         );
-        const url = await Promise.race([
+        const delivered = await Promise.race([
             this.devices.deliver({ a: a.blob, b: b.blob, packet: s.packet }, s.abort.signal).catch((error: unknown) => {
                 this.lastFailure = failureText(error);
                 return null;
             }),
             timeout,
         ]);
-        if (!url) {
+        if (!delivered) {
             this.dispatch({ type: 'galleryFailed', session: s.id });
             return;
         }
+        const { url, number } = delivered;
         s.url = url;
         const scoreA = 5 + Math.floor(Math.random() * 11);
         const scoreB = 10 + Math.floor(Math.random() * 36);
-        const job = this.devices.print({ packet: s.packet, scores: [scoreA, scoreB], url });
+        const job = this.devices.print({ packet: s.packet, scores: [scoreA, scoreB], url, number });
         const ack = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), BUDGET.printerAckMs));
         const accepted = await Promise.race([job.accepted.then(() => true), ack]);
         if (!accepted) {
