@@ -28,7 +28,7 @@ func TestTheBoothPrintsAnApprovedReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.HasPrefix(job, []byte{0x1b, 0x40}) || !bytes.HasSuffix(job, []byte{0x1d, 0x56, 0x42, 0x00}) {
+	if !bytes.HasPrefix(job, []byte{0x1b, 0x40}) || !bytes.HasSuffix(job, []byte{0x1d, 0x56, 0x00}) {
 		t.Fatalf("the printer got % x", job[:min(len(job), 16)])
 	}
 }
