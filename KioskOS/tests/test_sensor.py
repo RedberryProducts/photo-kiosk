@@ -36,13 +36,24 @@ class SensorTests(unittest.TestCase):
     def get(self, status):
         client = http.client.HTTPConnection(*self.server.server_address, timeout=1)
         try:
-            client.request("GET", "/")
+            client.request("GET", "/", headers={"Origin": "http://127.0.0.1:8080"})
             response = client.getresponse()
             self.assertEqual(response.status, status)
             self.assertEqual(response.getheader("Cache-Control"), "no-store")
+            self.assertEqual(response.getheader("Access-Control-Allow-Origin"), "*")
+            self.assertEqual(response.getheader("Content-Type"), "application/json")
             return json.loads(response.read())
         finally:
             client.close()
+
+    def test_booth_requests_share_one_sample_without_logging(self):
+        with patch.object(sensor, "sample", return_value=412) as sample:
+            self.server.poll()
+            with patch("sys.stderr") as log:
+                for _ in range(4):
+                    self.assertEqual(self.get(200), {"raw": 412, "adc_voltage": 0.0515, "fc22_voltage": 0.103})
+                log.write.assert_not_called()
+            sample.assert_called_once_with()
 
     def test_reconnect(self):
         attempts = [FileNotFoundError(), 12345, OSError(), 0]

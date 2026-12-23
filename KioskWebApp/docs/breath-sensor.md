@@ -4,9 +4,9 @@ A guest blows into the alcohol sensor and the booth starts a run with their band
 
 ## What the sensor program must do
 
-- Answer `GET http://127.0.0.1:8081/` with the latest reading as JSON: `{"raw": 412, ...}`. The booth uses only `raw`, the ADC value, and ignores the voltages. Without a fresh reading it answers 503.
+- Answer `GET http://127.0.0.1:8081/` with the latest reading as JSON (`{"raw":412,"adc_voltage":0.0515,"fc22_voltage":0.103}`). The booth uses only `raw`. Without a fresh reading it answers 503.
 - Send the header `Access-Control-Allow-Origin: *`. The booth page is on port 8080, so the browser blocks the answer without it.
-- Listen on `127.0.0.1` only.
+- The booth connects over loopback. The service also accepts LAN requests on port 8081.
 - Answer within 1 second. Read the sensor in the background and return the latest value, not a new measurement per request.
 - Don't log each request: the booth sends about 345,000 a day, and `/tmp` on the Pi is memory.
 
