@@ -25,7 +25,8 @@ func kioskAtEvent(t *testing.T, with ...laraveltest.Option) (*laraveltest.Client
 	client := tests.New(t, with...)
 	kiosk := createKiosk(t, client, "Entrance", kioskToken)
 	now := client.Now().UTC()
-	event := models.Event{Name: "Party", StartsAt: now.Add(-time.Hour), EndsAt: now.Add(4 * time.Hour)}
+	// Faces are only looked for while the event's face search is on.
+	event := models.Event{Name: "Party", StartsAt: now.Add(-time.Hour), EndsAt: now.Add(4 * time.Hour), FaceSearch: true}
 	if err := model.Create(client.Context(), &event); err != nil {
 		t.Fatal(err)
 	}

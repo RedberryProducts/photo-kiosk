@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
+	"app/actions"
 	"app/database/factories"
 	"app/faces"
 	"app/models"
@@ -44,6 +45,7 @@ func guestAt(t *testing.T, client *laraveltest.Client, x int) int64 {
 func TestRecognitionKeepsThePhotoSize(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
 	tests.FakeFaces(client)
+	enableFaceSearch(t, client, assignment.EventID)
 
 	turn(t, client, assignment.EventID)
 
@@ -87,20 +89,87 @@ func TestAVisitWaitingForRecognitionSaysSo(t *testing.T) {
 	client.Get(gallery).AssertOK().AssertProp("faces.recognizing", false)
 }
 
-func TestFacesStayHiddenWhileFaceSearchIsOff(t *testing.T) {
+func TestFacesAreLookedForOnlyWhileFaceSearchIsOn(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
 	me := fingerprint(1)
-	tests.FakeFaces(client, []faces.Face{faceAt(2, me)}, []faces.Face{faceAt(2, me)}, nil, nil)
 	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 0), "a")
 	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 30), "b")
-	_, gallery := galleryOf(t, client)
-	guest := guestAt(t, client, 2)
+	event, gallery := galleryOf(t, client)
 
+	// Off: nobody's face is looked for, and the visit shows none.
+	assertFaceData(t, client, 0, 0, 4)
 	client.Get(gallery+"/1").AssertOK().AssertProp("people", []any{}).AssertProp("faces", nil)
+
+	// Turned on, the photos the event already took are recognized.
+	tests.FakeFaces(client, []faces.Face{faceAt(2, me)}, []faces.Face{faceAt(2, me)}, nil, nil)
+	admin := client.Create(factories.User, func(user *models.User) { user.IsAdmin = true })
+	panel := inertiaAdmin(t, client.ActingAs(&admin))
+	edit := func(faceSearch bool) {
+		t.Helper()
+		panel.PutJSON(fmt.Sprintf("/admin/events/%d", event.ID), map[string]any{
+			"name": event.Name, "starts_at": event.StartsAt, "ends_at": event.EndsAt, "face_search": faceSearch,
+		}).AssertProp("event.face_search", faceSearch)
+	}
+	edit(true)
+	assertFaceData(t, client, 1, 2, 0)
+	guest := guestAt(t, client, 2)
+	client.GetJSON(fmt.Sprintf("%s/guests/%d/visits", gallery, guest)).AssertOK().AssertJSONPath("total", 1)
+
+	// Turned off, everything recognition learned is deleted, and the photos wait again.
+	edit(false)
+	assertFaceData(t, client, 0, 0, 4)
 	client.GetJSON(fmt.Sprintf("%s/guests/%d/visits", gallery, guest)).AssertNotFound()
-	client.Get(fmt.Sprintf("%s?guest=%d", gallery, guest)).AssertOK().
-		AssertProp("total", 2).
-		AssertProp("search", nil)
+
+	// So is a deleted event's.
+	tests.FakeFaces(client, []faces.Face{faceAt(2, me)}, nil, nil, nil)
+	edit(true)
+	assertFaceData(t, client, 1, 1, 0)
+	panel.Delete(fmt.Sprintf("/admin/events/%d", event.ID))
+	assertFaceData(t, client, 0, 0, 4)
+}
+
+func TestFacesGoWhenTheirGalleryExpires(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	enableFaceSearch(t, client, assignment.EventID)
+	me, friend := fingerprint(1), fingerprint(0, 1)
+	tests.FakeFaces(client,
+		[]faces.Face{faceAt(2, me)}, []faces.Face{faceAt(2, me)},
+		[]faces.Face{faceAt(8, friend)}, nil,
+	)
+	first := visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 0), "a")
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 30), "b")
+	assertFaceData(t, client, 2, 3, 0)
+
+	// The first visit's gallery has expired.
+	if _, err := db.Exec(client.Context(), "update photo_sessions set gallery_expires_at = ? where report_number = ?",
+		client.Now().UTC().Add(-time.Minute), first); err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.ForgetExpiredFaces(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	assertFaceData(t, client, 1, 1, 0)
+	guestAt(t, client, 8)
+}
+
+// assertFaceData checks how many guests and faces the app keeps, and how many photos wait for recognition.
+func assertFaceData(t *testing.T, client *laraveltest.Client, guests, faces, waiting int) {
+	t.Helper()
+	var got [3]int
+	for i, query := range []string{
+		"select count(*) from guests", "select count(*) from photo_faces",
+		"select count(*) from photos where recognized_at is null",
+	} {
+		count, err := db.SelectOne[int](client.Context(), query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[i] = count
+	}
+	if got != [3]int{guests, faces, waiting} {
+		t.Fatalf("%d guests, %d faces and %d photos waiting, want %d, %d and %d", got[0], got[1], got[2], guests, faces, waiting)
+	}
 }
 
 func TestAGuestsOtherVisitsComeNewestFirst(t *testing.T) {

@@ -3,6 +3,7 @@ package actions
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -38,6 +39,11 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 	if photo.RecognizedAt != nil {
 		return nil
 	}
+	// Guests agree to face search when the event turns it on; until then their faces are not looked for, and the
+	// photo waits to be queued when it is.
+	if on, err := faceSearchOn(ctx, photo.EventID); err != nil || !on {
+		return err
+	}
 
 	contents, err := storage.Get(ctx, photo.StoragePath)
 	if err != nil {
@@ -54,7 +60,9 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 
 	finder, err := services.From(ctx).Faces()
 	if err != nil {
-		return err
+		// The recognizer itself is missing or broken, not this photo: the try it was queued again for doesn't count,
+		// so photos taken during an outage are still recognized once it's fixed.
+		return errors.Join(err, GiveBackRequeues(ctx, []int64{photo.ID}))
 	}
 	found, err := finder.Find(img)
 	if err != nil {
@@ -68,8 +76,11 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 		if _, err := db.Exec(ctx, "select pg_advisory_xact_lock(?)", photo.EventID); err != nil {
 			return err
 		}
-		// ...and the same photo, queued twice, could be counted twice.
+		// ...and the same photo, queued twice, could be counted twice. Face search may have been turned off meanwhile.
 		if done, err := model.Query[models.Photo]().WhereEq("id", photo.ID).WhereNotNull("recognized_at").Exists(ctx); err != nil || done {
+			return err
+		}
+		if on, err := faceSearchOn(ctx, photo.EventID); err != nil || !on {
 			return err
 		}
 		if err := model.Update(ctx, &photo, db.Values{
@@ -148,6 +159,11 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 
 		return mergeGuests(ctx, guests, touched)
 	})
+}
+
+// faceSearchOn says whether the event is listed with its face search on.
+func faceSearchOn(ctx context.Context, eventID int64) (bool, error) {
+	return models.Events().WhereEq("id", eventID).WhereEq("face_search", true).Exists(ctx)
 }
 
 // decodeImage decodes a photo to look for faces in. The upload limit bounds

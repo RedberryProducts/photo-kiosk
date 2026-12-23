@@ -3,6 +3,7 @@ package feature_test
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"hash/crc32"
 	"image"
@@ -21,6 +22,7 @@ import (
 	"app/actions"
 	"app/faces"
 	"app/models"
+	"app/services"
 	"app/tests"
 )
 
@@ -271,6 +273,33 @@ func TestPhotosLeftUnrecognizedAreQueuedAgain(t *testing.T) {
 	client.Travel(15 * time.Minute)
 	if ids, err := actions.TakeUnrecognizedPhotos(client.Context(), 10); err != nil || len(ids) != 0 {
 		t.Fatalf("queued %v, %v after three tries", ids, err)
+	}
+}
+
+func TestATryWithoutTheRecognizerDoesntCount(t *testing.T) {
+	if !faces.Available {
+		t.Skip("this build can't recognize faces")
+	}
+	client, event := kioskAtEvent(t, laraveltest.FakeDisk())
+	uploadPhotos(t, client, event.ID, 1)
+	if _, err := db.Exec(client.Context(), "update photos set recognized_at = null"); err != nil {
+		t.Fatal(err)
+	}
+	client.Travel(31 * time.Minute)
+	ids, err := actions.TakeUnrecognizedPhotos(client.Context(), 10)
+	if err != nil || len(ids) != 1 {
+		t.Fatalf("queued %v, %v, want the unrecognized photo", ids, err)
+	}
+
+	// The models went missing.
+	services.From(client.Context()).Faces = func() (faces.Finder, error) { return nil, errors.New("no models") }
+	if err := actions.RecognizeFaces(client.Context(), ids[0]); err == nil {
+		t.Fatal("recognized a photo without a recognizer")
+	}
+
+	tries, err := db.SelectOne[int](client.Context(), "select recognition_requeues from photos where id = ?", ids[0])
+	if err != nil || tries != 0 {
+		t.Fatalf("the photo has used %d, %v of its tries, want none", tries, err)
 	}
 }
 

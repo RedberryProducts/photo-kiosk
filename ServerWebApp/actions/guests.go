@@ -86,7 +86,8 @@ const unrecognizedFor = 30 * time.Minute
 const maxRequeues = 3
 
 // TakeUnrecognizedPhotos lists up to limit photos still waiting for recognition, and counts this as one of their
-// requeues: photos stored before recognition existed, and photos whose recognition failed every try. None in a
+// requeues: photos stored before recognition existed, and photos whose recognition failed every try. Only photos of
+// an event whose face search is on, and whose visit's gallery hasn't expired, are recognized. None in a
 // build that can't recognize faces. A photo still waiting in a long queue may be listed again; the job does
 // nothing for a photo already recognized.
 func TakeUnrecognizedPhotos(ctx context.Context, limit int) ([]int64, error) {
@@ -94,23 +95,97 @@ func TakeUnrecognizedPhotos(ctx context.Context, limit int) ([]int64, error) {
 		return nil, nil
 	}
 
+	now := date.Now(ctx).UTC()
 	return db.Select[int64](ctx, `
 		update photos set recognition_requeues = recognition_requeues + 1
 		where id in (
-			select id from photos
-			where recognized_at is null and created_at < ? and recognition_requeues < ?
-			order by id limit ?
+			select p.id from photos p
+			join events e on e.id = p.event_id and e.face_search and e.deleted_at is null
+			left join photo_sessions s on s.id = p.photo_session_id
+			where p.recognized_at is null and p.created_at < ? and p.recognition_requeues < ?
+				and (s.id is null or s.gallery_expires_at is null or s.gallery_expires_at > ?)
+			order by p.id limit ?
 		)
 		returning id`,
-		date.Now(ctx).Add(-unrecognizedFor).UTC(), maxRequeues, limit)
+		now.Add(-unrecognizedFor), maxRequeues, now, limit)
 }
 
-// GiveBackRequeues undoes TakeUnrecognizedPhotos' count for photos that never reached the queue, so a queue outage
-// doesn't use up their tries.
+// GiveBackRequeues undoes TakeUnrecognizedPhotos' count for photos that never reached the queue or found no
+// recognizer to run, so an outage of either doesn't use up their tries.
 func GiveBackRequeues(ctx context.Context, ids []int64) error {
 	if len(ids) == 0 {
 		return nil
 	}
 	_, err := db.Table("photos").WhereIn("id", ids).WhereGt("recognition_requeues", 0).Decrement(ctx, "recognition_requeues", 1)
 	return err
+}
+
+// PhotosToRecognize lists the event's photos waiting for recognition whose visit's gallery hasn't expired: the photos
+// to queue when the event's face search is turned on.
+func PhotosToRecognize(ctx context.Context, eventID int64) ([]int64, error) {
+	return db.Select[int64](ctx, `
+		select p.id from photos p
+		left join photo_sessions s on s.id = p.photo_session_id
+		where p.event_id = ? and p.recognized_at is null
+			and (s.id is null or s.gallery_expires_at is null or s.gallery_expires_at > ?)
+		order by p.id`, eventID, date.Now(ctx).UTC())
+}
+
+// ForgetFaces deletes everything recognition learned about an event's guests, for when its face search is turned
+// off or the event is deleted: guests only agree to face search for as long as it's on. Its photos wait to be
+// recognized again, should face search be turned back on.
+func ForgetFaces(ctx context.Context, eventID int64) error {
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		// The lock recognition takes, so a photo being recognized now can't add a face after this.
+		if _, err := db.Exec(ctx, "select pg_advisory_xact_lock(?)", eventID); err != nil {
+			return err
+		}
+		if _, err := db.Exec(ctx, "delete from photo_faces where event_id = ?", eventID); err != nil {
+			return err
+		}
+		// Their merges go with them.
+		if _, err := db.Exec(ctx, "delete from guests where event_id = ?", eventID); err != nil {
+			return err
+		}
+		_, err := db.Exec(ctx, "update photos set recognized_at = null, recognition_requeues = 0 where event_id = ?", eventID)
+		return err
+	})
+}
+
+// ForgetExpiredFaces deletes the faces in photos whose visit's gallery has expired, and the guests left with no
+// face. A guest still in a visit guests can see keeps their fingerprint and portrait until that visit expires too:
+// an event's visits expire within a day or so of each other.
+func ForgetExpiredFaces(ctx context.Context) error {
+	now := date.Now(ctx).UTC()
+	events, err := db.Select[int64](ctx, `
+		select distinct f.event_id from photo_faces f
+		join photos p on p.id = f.photo_id
+		join photo_sessions s on s.id = p.photo_session_id
+		where s.gallery_expires_at <= ?
+		order by f.event_id`, now)
+	if err != nil {
+		return err
+	}
+	for _, eventID := range events {
+		if err := db.Transaction(ctx, func(ctx context.Context) error {
+			// The lock recognition takes, before touching any face, so the two never wait on each other.
+			if _, err := db.Exec(ctx, "select pg_advisory_xact_lock(?)", eventID); err != nil {
+				return err
+			}
+			if _, err := db.Exec(ctx, `
+				delete from photo_faces f using photos p, photo_sessions s
+				where f.event_id = ? and f.photo_id = p.id and s.id = p.photo_session_id and s.gallery_expires_at <= ?`,
+				eventID, now); err != nil {
+				return err
+			}
+			_, err := db.Exec(ctx, `
+				delete from guests g where g.event_id = ?
+					and not exists (select 1 from photo_faces f where f.guest_id = g.id)`, eventID)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

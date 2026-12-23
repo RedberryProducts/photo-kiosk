@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/cache"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/queuetest"
 	"go.laravel.com/storage"
 	"go.laravel.com/webtest"
 
@@ -115,6 +116,21 @@ func TestASelfieFindsTheGuestsPhotos(t *testing.T) {
 			return strings.HasPrefix(link, "/gallery/test-event?") && strings.Contains(link, "view=coverup") &&
 				strings.Contains(link, "guest=")
 		})
+}
+
+func TestASelfieSearchWaitsInItsOwnQueue(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	tests.FakeFaces(client)
+	sharedTurn(t, client, assignment.EventID)
+	_, gallery := galleryOf(t, client)
+	queued := queuetest.New(client, queuetest.Only(jobs.FindSelfie{}))
+
+	client.WithHeader("Accept", "application/json").
+		Upload(gallery+"/selfie-searches", url.Values{}, selfie()).
+		AssertStatus(http.StatusAccepted)
+
+	// A backlog of photos to recognize, on the default queue, can't hold up a guest who is waiting.
+	queued.AssertPushed(func(job queuetest.Job[jobs.FindSelfie]) bool { return job.Queue == jobs.SelfiesQueue })
 }
 
 func TestASelfieOfNobodyFindsNothing(t *testing.T) {
