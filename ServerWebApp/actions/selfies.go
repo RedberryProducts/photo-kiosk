@@ -80,6 +80,14 @@ func FindSelfie(ctx context.Context, id uuid.UUID) (err error) {
 		return err
 	}
 	defer func() { err = deleteSelfie(ctx, search.Path, err) }()
+	// The search waited on the queue: face search may have been turned off, or the event deleted, since the guest
+	// sent it. Their face is then never looked at.
+	if on, err := faceSearchOn(ctx, search.EventID); err != nil || !on {
+		if err != nil {
+			return err
+		}
+		return finishSelfieSearch(ctx, id, search, SelfieSearchFailed, nil)
+	}
 
 	contents, err := storage.Get(ctx, search.Path)
 	if err != nil {

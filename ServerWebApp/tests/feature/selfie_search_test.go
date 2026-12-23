@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"errors"
 	"image"
 	"net/http"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 	"uuid"
 
 	"go.laravel.com/cache"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/queuetest"
@@ -20,6 +22,7 @@ import (
 	"app/faces"
 	"app/jobs"
 	"app/models"
+	"app/services"
 	"app/tests"
 )
 
@@ -282,6 +285,43 @@ func TestASelfieSearchIsPendingUntilTheQueueRunsIt(t *testing.T) {
 	client.GetJSON(gallery+"/selfie-searches/"+id.String()).AssertOK().
 		AssertJSONPath("status", "found").
 		AssertJSONPathWhere("url", func(link string) bool { return strings.Contains(link, "guest=") })
+}
+
+func TestASelfieWaitingWhileFaceSearchIsTurnedOffIsNeverLookedAt(t *testing.T) {
+	client, assignment := newPhotoUploader(t, laraveltest.Env(map[string]string{"QUEUE_CONNECTION": "database"}))
+	tests.FakeFaces(client)
+	sharedTurn(t, client, assignment.EventID)
+	_, gallery := galleryOf(t, client)
+	id := client.WithHeader("Accept", "application/json").
+		Upload(gallery+"/selfie-searches", url.Values{}, selfie()).
+		AssertStatus(http.StatusAccepted).
+		JSON[struct {
+		ID uuid.UUID `json:"id"`
+	}]().ID
+
+	// Face search is turned off while the search waits on the queue.
+	if _, err := db.Exec(client.Context(), "update events set face_search = false"); err != nil {
+		t.Fatal(err)
+	}
+	looked := false
+	services.From(client.Context()).Faces = func() (faces.Finder, error) {
+		looked = true
+		return nil, errors.New("the selfie was looked at")
+	}
+	if err := (jobs.FindSelfie{SearchID: id}).Handle(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if looked {
+		t.Fatal("the selfie went to face recognition")
+	}
+	search, ok, err := actions.SelfieSearchOf(client.Context(), id)
+	if err != nil || !ok || search.Status != actions.SelfieSearchFailed {
+		t.Fatalf("search %+v, %v, %v, want it failed", search, ok, err)
+	}
+	for file, err := range storage.Files(client.Context(), "selfies") {
+		t.Fatalf("selfie left behind: %s, %v", file, err)
+	}
 }
 
 func TestSelfiesASearchLeftBehindAreSweptAfterAnHour(t *testing.T) {
