@@ -24,19 +24,18 @@ const Dots = 576
 // than their buffer, so the image goes out in short bands.
 const bandRows = 24
 
-// The device path gets the job in chunks with a pause after each one, a little faster than the paper moves
-// (about 80 KB/s, roughly 140 mm/s), so the printer's small input buffer never overflows. A byte lost
-// inside a raster band makes the printer read the rest of the job, and later jobs, as text.
+// The device path sends one whole band per write and waits after each, slower than the paper moves (at most
+// about 85 mm/s), so bands don't pile up in the printer's small buffer. A band that loses bytes swallows the
+// start of the next one, whose rest then prints as a line or two of text.
 var (
-	chunkBytes = 2048
-	chunkPause = 25 * time.Millisecond
+	bandPause  = 35 * time.Millisecond
 	resetPause = 50 * time.Millisecond
 )
 
 // tailLines is the blank paper fed before the cut, about 4 mm a line. The blade sits roughly 1.5 cm past the
-// print head, so 13 lines leave about 4 cm below the text. Guests pull the receipt out by this end,
+// print head, so 8 lines leave about 2 cm below the text. Guests pull the receipt out by this end,
 // so it must be long enough to hold without tearing through the QR code just above it.
-const tailLines = 13
+const tailLines = 8
 
 // MaxRows bounds a receipt to about 50 cm of paper; the booth's receipt is under 2,000 rows.
 const MaxRows = 4000
@@ -77,10 +76,11 @@ func New(device, queue string) *Printer {
 // Print skips a job whose context has ended: the booth has already given up on it, and paper that comes
 // out later would land in the next guest's session.
 func (p *Printer) Print(ctx context.Context, img image.Image) error {
-	job, err := Encode(img)
+	parts, err := encode(img)
 	if err != nil {
 		return err
 	}
+	job := bytes.Join(parts, nil)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -120,7 +120,7 @@ func (p *Printer) Print(ctx context.Context, img image.Image) error {
 	start := time.Now()
 	// The job is never cut short once it has started: half a raster band leaves the printer reading
 	// the next job as text.
-	sent, slowest, err := write(device, job)
+	sent, slowest, err := write(device, parts)
 	// Garbled paper is not an error to Linux, so every job leaves a line to compare good and bad prints.
 	slog.InfoContext(ctx, "Sent a receipt to the printer.", "device", p.Device, "bytes", len(job), "sent", sent,
 		"took", time.Since(start), "slowest_write", slowest, "status_before", before, "status_after", portStatus(), "error", err)
@@ -133,54 +133,58 @@ func (p *Printer) Print(ctx context.Context, img image.Image) error {
 }
 
 // write returns how much was sent and the slowest single write: a slow one means the printer made us wait.
-func write(w io.Writer, job []byte) (sent int, slowest time.Duration, err error) {
-	send := func(chunk []byte) error {
+func write(w io.Writer, parts [][]byte) (sent int, slowest time.Duration, err error) {
+	for i, part := range parts {
 		start := time.Now()
-		n, err := w.Write(chunk)
+		n, err := w.Write(part)
 		sent += n
 		slowest = max(slowest, time.Since(start))
-		return err
-	}
-	reset := min(2, len(job))
-	if err := send(job[:reset]); err != nil {
-		return sent, slowest, err
-	}
-	time.Sleep(resetPause)
-	for rest := job[reset:]; len(rest) > 0; {
-		n := min(chunkBytes, len(rest))
-		if err := send(rest[:n]); err != nil {
+		if err != nil {
 			return sent, slowest, err
 		}
-		rest = rest[n:]
-		time.Sleep(chunkPause)
+		if i == 0 {
+			time.Sleep(resetPause)
+		} else {
+			time.Sleep(bandPause)
+		}
 	}
 	return sent, slowest, nil
 }
 
 // Encode builds the whole print job: reset, the dithered image, a blank tail to hold and a cut.
 func Encode(img image.Image) ([]byte, error) {
+	parts, err := encode(img)
+	return bytes.Join(parts, nil), err
+}
+
+// encode keeps the job in the parts that must reach the printer whole: the reset, each band, and the cut.
+func encode(img image.Image) ([][]byte, error) {
 	bounds := img.Bounds()
 	if err := Fits(bounds.Dx(), bounds.Dy()); err != nil {
 		return nil, err
 	}
 
 	rows := dither(img)
-	widthBytes := (bounds.Dx() + 7) / 8
-
-	var job bytes.Buffer
-	job.Write([]byte{0x1b, 0x40})
+	parts := [][]byte{{0x1b, 0x40}}
 	for top := 0; top < len(rows); top += bandRows {
-		band := rows[top:min(top+bandRows, len(rows))]
-		job.Write([]byte{0x1d, 0x76, 0x30, 0x00, byte(widthBytes), byte(widthBytes >> 8), byte(len(band)), byte(len(band) >> 8)})
-		for _, row := range band {
-			job.Write(row)
-		}
+		parts = append(parts, raster(rows[top:min(top+bandRows, len(rows))]))
 	}
-	job.Write([]byte{0x1b, 0x64, tailLines})
 	// GS V 0, the plain cut: the booth's printer didn't cut on GS V 66, which also feeds to the blade.
-	job.Write([]byte{0x1d, 0x56, 0x00})
+	return append(parts, []byte{0x1b, 0x64, tailLines, 0x1d, 0x56, 0x00}), nil
+}
 
-	return job.Bytes(), nil
+// raster leaves out the blank paper right of the band's last black dot, so there is less data to lose.
+func raster(band [][]byte) []byte {
+	width := 1
+	for _, row := range band {
+		width = max(width, len(bytes.TrimRight(row, "\x00")))
+	}
+	command := []byte{0x1d, 0x76, 0x30, 0x00, byte(width), byte(width >> 8), byte(len(band)), byte(len(band) >> 8)}
+	for _, row := range band {
+		command = append(command, row[:width]...)
+	}
+
+	return command
 }
 
 // dither turns the image into packed 1-bit rows (set bit = black dot). Floyd–Steinberg keeps the
