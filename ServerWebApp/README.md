@@ -44,13 +44,13 @@ Every stored photo, both photos of a session and standalone ones, queues `Recogn
 
 Guests use this to find themselves, once an admin turns on face search for the event. A visit (`/s/{share_token}` or `/gallery/{slug}/{number}`) lists the guests recognized in its photos in `people`, each with a face thumbnail as a data URL, posed photo first, left to right; picking one shows that guest's other visits (see "Public gallery"). The selfie search lives on the event's gallery:
 
-- `POST /gallery/{slug}/selfie-searches` takes a multipart `selfie` (JPEG or PNG up to 10 MiB, 30 a minute per client; the page sends a JPEG of at most 1600 px) and answers `202` with the search's `id`. The `FindSelfie` job refuses a selfie with a second face at least a quarter the size of the largest, matches the face against the event's guests (`faces.SameGuest`) and deletes the file whether it matched or not; a selfie never joins a guest.
-- `GET /gallery/{slug}/selfie-searches/{id}` answers `status` (`pending`, `found`, `not_found`, `no_face`, `many_faces`, `unreadable` or `failed`) and, when found, the `url` of the guest's visits. Searches live in the cache for an hour; the page asks every 1.5 s.
+- `POST /gallery/{slug}/selfie-searches` takes a multipart `selfie` (JPEG or PNG up to 10 MiB, 120 a minute per IP address, so a venue’s Wi-Fi can share it; the page sends a JPEG of at most 1600 px) and answers `202` with the search's `id`. The `FindSelfie` job refuses a selfie with a second face at least a quarter the size of the largest, matches the face against the event's guests (`faces.SameGuest`) and deletes the file whether it matched or not; a selfie never joins a guest.
+- `GET /gallery/{slug}/selfie-searches/{id}` answers `status` (`pending`, `found`, `not_found`, `no_face`, `many_faces`, `unreadable` or `failed`) and, when found, the `url` of the guest's visits. Searches live in the cache for an hour, and one it no longer holds answers `410`, so the page offers to search again; the page asks every 1.5 s.
 - Both are 404 while the event's face search is off.
 
 To try it with a kiosk, run this app on another port (`SERVER_PORT=8001`, `APP_URL=http://localhost:8001`), create the kiosk and an event that is on now in the admin panel, assign the kiosk to it, and set `SERVER_URL` and `KIOSK_TOKEN` in KioskWebApp's `.env`. The kiosk asks the server which event it is at for each turn, so its photos follow the assignment.
 
-Tests that need the models are skipped unless you point them at test photos: `FACES_LFW` (the extracted [LFW](https://vis-www.cs.umass.edu/lfw/) folder) for `TestThresholdSafety`, and `FACES_EVAL` (any folder of photos) for `TestEvalFolder`.
+Tests that need the models are skipped unless you point them at the library and test photos. They read the models from `storage/app/private/models` (`faces:install`), whatever `FACES_MODELS` says, and all of them need `ONNXRUNTIME_LIB` as an absolute path (the tests run from `faces/`, so the relative one in `.env` doesn't work): with the models in place it alone runs `TestALoadThatFailsHalfwayCanBeTriedAgain`. Add `FACES_SAMPLES` (a folder with `lena.jpg` and `messi5.jpg`) for `TestSamePersonMatchesAndStrangersDoNot`, `FACES_LFW` (the extracted [LFW](https://vis-www.cs.umass.edu/lfw/) folder) for `TestThresholdSafety`, and `FACES_EVAL` (a folder of `.jpg` photos) for `TestEvalFolder`. Those two only print what they measure (how far the thresholds sit from same-person and stranger pairs, and each photo’s quality and similarities), so read their output with `-v`; they fail only when they can’t run.
 
 ## Server QA
 
@@ -73,6 +73,7 @@ if [ -n "$files" ]; then
 fi
 go vet ./...
 go build ./...
+CGO_ENABLED=0 go build ./...
 ```
 
 **Frontend checks** use the committed npm lockfile.

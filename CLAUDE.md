@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 RDBR Photo Kiosk is a monorepo with three modules and one reference folder:
 
 - `KioskWebApp/` — The web app that runs on the kiosk (installed in KioskOS). It captures photos and will upload them to the server.
-- `ServerWebApp/` — The web app hosted on Laravel Cloud. It will store images, show them inside the right event and manage kiosks. It is still the starter kit (only a `Welcome` page).
+- `ServerWebApp/` — The web app hosted on Laravel Cloud. It stores the booth's photos, manages events and kiosks (admin panel), serves each event's public gallery (report numbers, word, face and selfie search) and recognizes faces with InsightFace. Its `AGENTS.md` describes each part.
 - `KioskOS/` — OS-level configuration: the committed `lbu` `.tar.gz` (Alpine), GPIO config for the alcohol sensor, etc. Empty for now.
 - `KioskBody/` — Materials and notes for the physical enclosure. Empty for now.
 

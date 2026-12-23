@@ -51,20 +51,21 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 
 - `/gallery/{slug}` renders the `PublicGallery` page; JSON clients still get the event gallery. List state lives in the URL (`handlers/gallerylist`), and its query names must match `listUrl` in `resources/js/pages/PublicGallery.tsx`.
 - Faces show only while the event's `face_search` is on (admin event form, off by default): otherwise a visit has no `people`, `faces` is null, `/gallery/{slug}/guests/{guest}/visits` is 404 and a list ignores `guest=`. People go left to right on the posed photo, then candid-only.
-- A visit link that leads nowhere (`/s/{token}` or `/gallery/{slug}/{number}`: unknown, unfinished or expired) renders `GalleryExpired` with a 404 and a link to the event's gallery, so it never tells whether the visit existed.
+- A visit link that leads nowhere (`/s/{token}` or `/gallery/{slug}/{number}`: unknown, unfinished or expired) renders `GalleryExpired` with a 404 and a link to a gallery. A number links to its own event's gallery whatever it is, so it never tells whether the visit existed. A share token links to its visit's event, or the latest event that has started when it is unknown: tokens can't be guessed, so naming the event gives nothing away.
 - A gallery page that can't reach the server on its way to another page shows "Lost the connection." (`useConnectionLost`), and Try again asks for the same page. A visit in the background opts out with `onNetworkError: () => false`.
-- "Find my photos" answers from `handlers/visitsearches`. Its word search follows the handoff's prototype (`actions.RoastWords`, `wordScore`): common words are dropped, a word scores 3 whole and 1.6 as the start of a roast word, and a visit needs 46% of the event's best score. It has no typo tolerance yet.
+- "Find my photos" answers from `handlers/visitsearches`. Its word search follows the handoff's prototype (`actions.RoastWords`, `wordScore`): common and one-letter words are dropped from both what was typed and the roast, a word scores 3 whole and 1.6 as the start of a roast word (only from four letters) or with up to two letters more than a roast word of five or more ("meetings" finds "meeting"), 1.4 one slip away (`spellingPattern`: a letter changed, added, left out or two swapped, both words four letters or more, typed words up to 20), and a visit needs 46% of the event's best score.
+- A gallery with no visits waits for its first one ("No damage yet.", checked every 20 s) while its event is on, and once the event is over (`event.ended`) says "That’s a wrap." instead. Another page, hour or search shows empty card slots until it arrives; another shot swaps the thumbnails in place.
 - Visits are numbered in `CompletePhotoSession` under `pg_advisory_xact_lock(7, event_id)`; a retried completion keeps its number.
-- Run `go test -count=1 ./tests/feature -run 'Gallery|Visit|Find|Number'` after changes here.
+- Run `go test -count=1 ./tests/feature -run 'Gallery|Visit|Find|Number|Page'` after changes here.
 
 ## Finding yourself
 
 - Every photo is recognized. A visit lists its `people` and the selfie search lives at `/gallery/{slug}/selfie-searches`, both only while the event's face search is on.
 - A selfie is matched on the queue (`jobs.FindSelfie`), never joins a guest, and its file is deleted whatever happens. Searches live in the cache for an hour; the `sweep-selfies` schedule deletes any selfie older than that, in case a search left one behind.
-- The `recognize-missed-photos` schedule queues recognition again for photos still unrecognized after 30 minutes (photos from before recognition, or ones whose job failed every try).
+- The `recognize-missed-photos` schedule queues recognition again for photos still unrecognized after 30 minutes (photos from before recognition, or ones whose job failed every try), up to three times (`recognition_requeues`).
 - A visit with a photo uploaded in the last five minutes and still waiting for recognition says so (`faces.recognizing`), and its page reloads `people` every few seconds for up to two minutes (`useFacesArriving`), so a guest who scans the QR code straight away still gets "Which one are you?".
 - A merged guest is recorded in `guest_merges`, so a `?guest=` link to them redirects to the guest who stayed.
-- Run `go test -count=1 ./tests/feature -run 'People|Person|Face|Selfie|Search|Guest'` after changes here.
+- Run `go test -count=1 ./faces` and `go test -count=1 ./tests/feature -run 'People|Person|Face|Selfie|Search|Guest|Recogni|recogni|Bridging|Decode'` after changes here.
 
 ## Skills
 
