@@ -21,7 +21,7 @@ func TestAnAdminDeletesAKioskAndItsTokenStopsWorking(t *testing.T) {
 
 	client.WithToken(kioskToken).GetJSON("/api/v1/kiosk/me").AssertUnauthorized()
 	client.WithToken("other-token").GetJSON("/api/v1/kiosk/me").AssertOK()
-	// Deleting twice finds nothing.
+	browser.PutJSON(path, map[string]string{"name": "Lobby"}).AssertNotFound()
 	browser.Delete(path).AssertNotFound()
 }
 
