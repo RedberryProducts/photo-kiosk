@@ -188,11 +188,12 @@ export function logo(ctx: Ctx, img: HTMLImageElement) {
     ctx.drawImage(img, x, y, w, h);
 }
 
-const CHAIN = { start: 985, step: 92, links: 9 };
+const CHAIN = { start: 985, step: 92, links: 9, most: 400, flattest: 0.25 };
 
 export function chainLinks(w: number, reach: number, deg: number) {
-    const length = (reach / Math.cos(rad(deg)) / w) * 800;
-    return Math.max(CHAIN.links, Math.ceil((length - CHAIN.start) / CHAIN.step));
+    // A chain lying flat never reaches the top, so the lean stops counting before the links run away.
+    const length = (reach / Math.max(Math.cos(rad(deg)), CHAIN.flattest) / w) * 800;
+    return clamp(Math.ceil((length - CHAIN.start) / CHAIN.step), CHAIN.links, CHAIN.most);
 }
 
 export function ball(

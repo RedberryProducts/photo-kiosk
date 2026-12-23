@@ -53,4 +53,19 @@ describe('chainLinks', () => {
     it('needs more links when the chain leans', () => {
         expect(chainLinks(86.4, 500, 40)).toBeGreaterThan(chainLinks(86.4, 500, 0));
     });
+
+    it('stays short enough to draw when the chain lies flat', () => {
+        expect(chainLinks(86.4, 800, 90)).toBeLessThan(500);
+        expect(chainLinks(86.4, 800, -90)).toBeLessThan(500);
+    });
+
+    it('stays short enough to draw when the screen has no width', () => {
+        expect(chainLinks(86.4, Infinity, 0)).toBeLessThan(500);
+    });
+
+    it('still reaches the top of a portrait screen', () => {
+        const width = 86.4;
+        const top = (985 + chainLinks(width, 2100, 40) * 92) * (width / 800) * Math.cos((40 * Math.PI) / 180);
+        expect(top).toBeGreaterThanOrEqual(2100);
+    });
 });

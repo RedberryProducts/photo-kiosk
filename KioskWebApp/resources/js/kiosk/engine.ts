@@ -8,7 +8,7 @@ import { failureText } from './failure';
 import type { Head } from './heads';
 import { pickRandom } from './heads';
 import { view, viewRect } from './stage';
-import { strikeOn } from './strike';
+import { finalSwing, strikeOn } from './strike';
 import { fallbackFor, seedFor } from './roast';
 import { RoastMemory } from './roastMemory';
 import type { FlowEvent, FlowState, Screen } from './flow';
@@ -617,18 +617,7 @@ export class Kiosk {
                 (-theta * 180) / Math.PI + wobble,
             ];
         }
-        const u = clamp((t - TIMING.apex) / (TIMING.hit - TIMING.apex));
-        const {
-            ball: [endX, endY],
-            width,
-        } = this.strike(s);
-        const q = 1 - Math.cos((Math.PI * u) / 2);
-        const w = ballWidth + (width - ballWidth) * q * q;
-        const angle0 = dir * amplitude;
-        const angle1 = Math.asin(clamp((endX - pivot[0]) / radius, -1, 1));
-        const theta = mix(angle0, angle1, q);
-        const y = pivot[1] + radius * Math.cos(theta) + q * q * (endY - pivot[1] - radius * Math.cos(angle1));
-        return [pivot[0] + radius * Math.sin(theta), y, w, (-theta * 180) / Math.PI];
+        return finalSwing(this.strike(s), dir, clamp((t - TIMING.apex) / (TIMING.hit - TIMING.apex)));
     }
 
     private sweep(s: Session, t: number) {

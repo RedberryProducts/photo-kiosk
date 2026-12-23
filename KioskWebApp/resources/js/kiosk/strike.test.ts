@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 
 import type { Head } from './heads';
-import { strikeOn, strikeScale } from './strike';
+import { finalSwing, strikeOn, strikeScale } from './strike';
 
 const face = (width: number): Head => [600, 200, 200 + width * 1.5, width];
 
@@ -33,5 +33,37 @@ describe('strikeOn', () => {
 
     it('mirrors the hit from the other side', () => {
         expect(strikeOn(face(90), -1)).toMatchObject({ contact: [564, 245], ball: [529, 234.5] });
+    });
+});
+
+describe('finalSwing', () => {
+    const edges: Head[] = [
+        [1500, 200, 500, 360],
+        [1200, 200, 500, 360],
+        [600, 200, 350, 90],
+        [0, 200, 500, 360],
+        [-300, 200, 500, 360],
+    ];
+
+    it('ends exactly on the strike, even at the edges of a wide screen', () => {
+        for (const head of edges) {
+            for (const side of [1, -1] as const) {
+                const strike = strikeOn(head, side);
+                const [x, y, width] = finalSwing(strike, side, 1);
+                expect(x).toBeCloseTo(strike.ball[0]);
+                expect(y).toBeCloseTo(strike.ball[1]);
+                expect(width).toBeCloseTo(strike.width);
+            }
+        }
+    });
+
+    it('never leans the chain further than the designed swing', () => {
+        for (const head of edges) {
+            for (const side of [1, -1] as const) {
+                for (const u of [0, 0.25, 0.5, 0.75, 1]) {
+                    expect(Math.abs(finalSwing(strikeOn(head, side), side, u)[3])).toBeLessThan(41);
+                }
+            }
+        }
     });
 });
