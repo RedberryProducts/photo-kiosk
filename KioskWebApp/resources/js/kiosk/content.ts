@@ -82,7 +82,7 @@ export const TIMING = {
 export const BUDGET = {
     emptyFrameMs: 5000,
     galleryMs: 8000,
-    shotMs: 7000,
+    shotMs: 15000,
     printerAckMs: 8000,
     pickupMs: 3000,
     qrMs: 20000,
