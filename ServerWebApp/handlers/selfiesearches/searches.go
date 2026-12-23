@@ -56,9 +56,9 @@ func Store(r *web.Request) *web.Response {
 	return web.JSON(map[string]any{"id": id, "status": actions.SelfieSearchPending}).WithStatus(http.StatusAccepted)
 }
 
-// Show answers the search's status and, once found, the list of the guest's visits. A search that expired is 410,
-// so the page offers to search again; a search of another event is
-// 404, as is one that never existed.
+// Show answers the search's status and, once found, the list of the guest's visits. A search the cache no longer
+// holds (expired, or never made) is 410, so the page offers to search again; a search of another event, or an ID
+// that isn't one, is 404.
 func Show(r *web.Request) *web.Response {
 	event, refused := searchableEvent(r)
 	if refused != nil {

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"go.laravel.com/date"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
@@ -53,6 +54,9 @@ type eventInfo struct {
 	Name string `json:"name"`
 	Slug string `json:"slug"`
 	Date string `json:"date"`
+	// Ended is true once the event is over: a gallery with nothing left to show has closed rather than waiting for
+	// its first visit.
+	Ended bool `json:"ended"`
 }
 
 type query struct {
@@ -92,6 +96,9 @@ func Index(r *web.Request) *web.Response {
 			list.Guest = nil
 		}
 	}
+	if list.Q == "" && r.URL.Query().Has("q") {
+		return web.Redirect(list.GalleryURL(event.Slug))
+	}
 	if list.Guest == nil && r.URL.Query().Has("guest") {
 		// A guest the gallery doesn't list (any more) opens the whole gallery, at its own address.
 		return web.Redirect(list.GalleryURL(event.Slug))
@@ -119,7 +126,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Redirect(list.GalleryURL(event.Slug))
 	}
 	return inertia.Render("PublicGallery", inertia.Props{
-		"event":  eventInfo{Name: event.Name, Slug: event.Slug, Date: event.StartsAt.In(actions.GalleryLocation).Format("02.01.2006")},
+		"event":  eventInfo{Name: event.Name, Slug: event.Slug, Date: event.StartsAt.In(actions.GalleryLocation).Format("02.01.2006"), Ended: date.Now(r).After(event.EndsAt)},
 		"query":  query{View: list.View, Hour: list.Hour, Q: list.Q, Guest: list.Guest, Until: list.Until},
 		"visits": Cards(list, event.Slug, visits),
 		"hours":  hours,

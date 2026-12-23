@@ -33,7 +33,7 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	// A photo never changes, and the gallery shows the same 24 cards on every visit, but a browser must not keep
+	// A photo never changes, and the gallery shows the same cards on every visit, but a browser must not keep
 	// one past the gallery's expiry.
 	lifetime := min(24*time.Hour, session.GalleryExpiresAt.Sub(date.Now(r).UTC()))
 	cache := "private, max-age=" + strconv.Itoa(max(0, int(lifetime.Seconds())))

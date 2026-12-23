@@ -3,7 +3,9 @@ package actions
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	_ "time/tzdata" // The gallery shows Tbilisi time on any host
@@ -263,17 +265,26 @@ func RoastWords(text string) []string {
 	return words
 }
 
-// searchedRoast is the roast of the session s read the way RoastWords reads what a guest typed, without "'s" and
-// apostrophes, so "didn't" finds "didn’t".
-const searchedRoast = `translate(regexp_replace(s.roast, '[''’]s\M', '', 'gi'), '''’', '')`
+// searchedRoast is the roast of the session s read the way RoastWords reads what a guest typed: without "'s" and
+// apostrophes, so "didn't" finds "didn’t", and without common and one-letter words, so a slip of "what" can't
+// match "that". It is built from stopWords in init.
+var searchedRoast string
+
+func init() {
+	common := slices.Sorted(maps.Keys(stopWords))
+	// The words hold only letters, so they need no escaping in the pattern or the SQL string.
+	searchedRoast = `regexp_replace(translate(regexp_replace(s.roast, '[''’]s\M', '', 'gi'), '''’', ''), ` +
+		`'\m(` + strings.Join(common, "|") + `|[[:alnum:]])\M', '', 'gi')`
+}
 
 // wordScore is a visit's score for the words, as SQL over the session s, and its arguments.
 func wordScore(words []string) (string, []any) {
 	var score []string
 	var args []any
 	for _, word := range words {
-		score = append(score, `(case when `+searchedRoast+` ~* ? then 3 when `+searchedRoast+` ~* ? then 1.6 else 0 end)`)
-		args = append(args, `\m`+word+`\M`, wordPattern(word))
+		score = append(score, `(case when `+searchedRoast+` ~* ? then 3 when `+searchedRoast+` ~* ? then 1.6`+
+			` when `+searchedRoast+` ~* ? then 1.4 else 0 end)`)
+		args = append(args, `\m`+word+`\M`, wordPattern(word), spellingPattern(word))
 	}
 
 	return strings.Join(score, " + "), args
@@ -293,4 +304,36 @@ func wordPattern(word string) string {
 	}
 
 	return `\m(` + strings.Join(alternatives, "|") + `)`
+}
+
+// maxSlipWord is the longest typed word that is matched with a slip; longer words still match whole or by their start.
+const maxSlipWord = 20
+
+// spellingPattern matches a roast word one slip away from a typed word, the way the prototype accepts ordinary
+// spelling slips: one letter changed, added or left out, or two neighbouring letters swapped ("meetign", "meetng" and
+// "meating" find "meeting"). Both words need four letters or more, so short words still only match whole. A word too
+// short for slips gets a pattern that matches nothing.
+func spellingPattern(word string) string {
+	letters := []rune(word)
+	// A long word's slips would make a pattern of hundreds of alternatives for every roast searched.
+	if len(letters) < 4 || len(letters) > maxSlipWord {
+		return `$^`
+	}
+	const any = `[[:alnum:]]`
+	var alternatives []string
+	for i := range letters {
+		before, after := string(letters[:i]), string(letters[i+1:])
+		alternatives = append(alternatives, before+any+after) // changed
+		if len(letters) >= 5 {
+			alternatives = append(alternatives, before+after) // left out
+		}
+		alternatives = append(alternatives, before+any+string(letters[i:])) // added
+		if i+1 < len(letters) {
+			swapped := append([]rune(before), letters[i+1], letters[i])
+			alternatives = append(alternatives, string(swapped)+string(letters[i+2:])) // swapped
+		}
+	}
+	alternatives = append(alternatives, word+any) // added at the end
+
+	return `\m(` + strings.Join(alternatives, "|") + `)\M`
 }

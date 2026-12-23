@@ -209,24 +209,63 @@ func TestFindingWordsMatchesWholeWordsAndTheirStart(t *testing.T) {
 	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 10), "You booked a meeting.\nEvery Monday.")
 	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 20), "The boss’s cat ran the meetup.")
 	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 30), "You didn’t call.")
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 40), "Guess that you won.")
 	event, _ := galleryOf(t, client)
 
 	for typed, numbers := range map[string][]string{
-		"your meeting": {"0002"},         // "your" is too common to count
-		"meet":         {"0003", "0002"}, // the start of a word
-		"meetings":     {"0002"},         // a letter more than "meeting"
-		"tim":          nil,              // a short word only matches whole
-		"boss's":       {"0003"},
-		"ting":         nil, // never inside a word
-		"didn't":       {"0004"},
-		"didnt":        {"0004"},
-		"boss":         {"0003"},
+		"your meeting":           {"0002"},         // "your" is too common to count
+		"meet":                   {"0003", "0002"}, // the start of a word
+		"meetings":               {"0002"},         // a letter more than "meeting"
+		"tim":                    nil,              // a short word only matches whole
+		"boss's":                 {"0003"},
+		"ting":                   nil, // never inside a word
+		"didn't":                 {"0004"},
+		"didnt":                  {"0004"},
+		"boss":                   {"0003"},
+		"meetign":                {"0002"}, // two letters swapped
+		"meetng":                 {"0002"}, // a letter left out
+		"meating":                {"0002"}, // a letter changed
+		"screeen":                {"0001"}, // a letter added
+		"mondy":                  {"0002"},
+		"cta":                    nil, // a short word has no slips
+		"meatign":                nil, // two slips is another word
+		"what":                   nil, // a slip never lands on a common word like "that"
+		"wish":                   nil, // or "with"
+		"guesss":                 {"0005"},
+		"meetingmeetingmeetingx": nil, // too long for slips
 	} {
 		list := client.Get(fmt.Sprintf("/gallery/%s?q=%s", event.Slug, url.QueryEscape(typed))).AssertOK().
 			AssertProp("total", len(numbers))
 		for i, number := range numbers {
 			list.AssertProp(fmt.Sprintf("visits.%d.number", i), number)
 		}
+	}
+}
+
+func TestAGalleryClosesWhenItsEventIsOver(t *testing.T) {
+	client, _ := newPhotoUploader(t)
+	_, gallery := galleryOf(t, client)
+	client.Get(gallery).AssertOK().AssertProp("event.ended", false).AssertProp("total", 0)
+
+	// The event ends an hour from now.
+	client.Travel(2 * time.Hour)
+
+	client.Get(gallery).AssertOK().AssertProp("event.ended", true).AssertProp("total", 0)
+}
+
+func TestWordsThatSearchForNothingOpenTheWholeGallery(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	tests.FakeFaces(client)
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 0), "A coat on Monday.")
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 10), "Just a coat.")
+	_, gallery := galleryOf(t, client)
+	until := client.Now().UnixMilli()
+
+	for _, typed := range []string{"the", "%", "🔥", " "} {
+		client.Get(fmt.Sprintf("%s?q=%s&hour=22&until=%d", gallery, url.QueryEscape(typed), until)).
+			AssertRedirect(fmt.Sprintf("%s?hour=22&until=%d", gallery, until)).
+			AssertProp("search", nil).
+			AssertProp("total", 2)
 	}
 }
 

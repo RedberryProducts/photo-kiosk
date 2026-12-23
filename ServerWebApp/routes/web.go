@@ -62,14 +62,15 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Name("events.show").
 		Where("event", routing.Number)
 	route.Get("/gallery/{event:slug}", publicgallery.Index).Name("gallery.show")
+	// Guests are counted by IP address, and a venue's Wi-Fi is one address for the whole party.
 	route.Get("/gallery/{event:slug}/find", visitsearches.Index).Name("gallery.find").
-		Middleware(middleware.ThrottlePerMinute(60).WithBucket("gallery-find"))
+		Middleware(middleware.ThrottlePerMinute(300).WithBucket("gallery-find"))
 	route.Get("/gallery/{event:slug}/guests/{guest}/visits", guestvisits.Index).Name("gallery.guest-visits").
 		Where("guest", routing.Number)
 	route.Post("/gallery/{event:slug}/selfie-searches", selfiesearches.Store).
 		Name("gallery.selfie-searches.store").
 		Limits(web.Limits{Files: 1, Uploads: 11 << 20}).
-		Middleware(middleware.ThrottlePerMinute(30).WithBucket("selfie-searches"))
+		Middleware(middleware.ThrottlePerMinute(120).WithBucket("selfie-searches"))
 	// The page asks every 1.5 s while the queue searches.
 	route.Get("/gallery/{event:slug}/selfie-searches/{search}", selfiesearches.Show).
 		Name("gallery.selfie-searches.show").

@@ -52,6 +52,10 @@ type List struct {
 func FromRequest(r *web.Request) List {
 	query := r.URL.Query()
 	list := List{View: Breakdown, Q: Query(query.Get("q")), Page: 1}
+	if len(actions.RoastWords(list.Q)) == 0 {
+		// Words that are all too common ("the") or not words at all search for nothing, so they're no search.
+		list.Q = ""
+	}
 	if query.Get("view") == CoverUp {
 		list.View = CoverUp
 	}
