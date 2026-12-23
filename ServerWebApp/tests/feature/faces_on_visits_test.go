@@ -186,19 +186,28 @@ func TestAVisitOpenedForAMergedGuestKeepsTheirList(t *testing.T) {
 
 func TestAGuestOfAnotherEventHasNoVisitsHere(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
+	tests.FakeFaces(client, []faces.Face{clearFace(fingerprint(1))}, []faces.Face{clearFace(fingerprint(1))})
 	enableFaceSearch(t, client, assignment.EventID)
-	other := client.Create(factories.Event)
-	guest := models.Guest{EventID: other.ID, Embeddings: db.JSON[[][]float32]{V: [][]float32{}}, Thumbnail: []byte{1}}
-	if err := model.Create(client.Context(), &guest); err != nil {
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 0), "r")
+	guest, err := db.SelectOne[int64](client.Context(), "select id from guests")
+	if err != nil {
 		t.Fatal(err)
 	}
-	_, gallery := galleryOf(t, client)
+	own, err := model.Find[models.Event](client.Context(), assignment.EventID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// At home, with a visit listed, the guest is a search.
+	client.Get(fmt.Sprintf("/gallery/%s?guest=%d", own.Slug, guest)).AssertOK().AssertProp("query.guest", guest)
+	other := client.Create(factories.Event)
+	enableFaceSearch(t, client, other.ID)
+	gallery := "/gallery/" + other.Slug
 
-	client.GetJSON(fmt.Sprintf("%s/guests/%d/visits", gallery, guest.ID)).AssertNotFound()
+	client.GetJSON(fmt.Sprintf("%s/guests/%d/visits", gallery, guest)).AssertNotFound()
 	client.GetJSON(gallery + "/guests/999999/visits").AssertNotFound()
 
 	// A list of their visits is the whole gallery.
-	for _, guestID := range []int64{guest.ID, 999999} {
+	for _, guestID := range []int64{guest, 999999} {
 		client.Get(fmt.Sprintf("%s?guest=%d", gallery, guestID)).AssertOK().
 			AssertProp("search", nil).
 			AssertProp("query.guest", nil)

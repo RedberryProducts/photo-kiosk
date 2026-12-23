@@ -18,4 +18,5 @@ var All = []db.Migration{
 	{Name: "2026_12_22_000000_add_public_gallery_columns", Run: addPublicGalleryColumns},
 	{Name: "2026_12_22_120000_number_earlier_visits", Run: numberEarlierVisits},
 	{Name: "2026_12_22_130000_create_guest_merges_table", Run: createGuestMergesTable},
+	{Name: "2026_12_22_140000_add_recognition_requeues_to_photos_table", Run: addRecognitionRequeuesToPhotosTable},
 }

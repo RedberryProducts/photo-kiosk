@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"hash/crc32"
+	"image"
+	"image/png"
 	"math"
 	"testing"
 	"time"
@@ -58,11 +60,12 @@ func turn(t *testing.T, client *laraveltest.Client, event int64) uuid.UUID {
 	return session
 }
 
-// photoCounts is how many of the event's photos each of its guests is in, most first.
+// photoCounts is how many of the event's photos each of its guests is in, most first. It counts face rows,
+// so a guest with two faces in one photo, or a photo recognized twice, counts twice and fails the test.
 func photoCounts(t *testing.T, client *laraveltest.Client, event int64) []int64 {
 	t.Helper()
 	counts, err := db.Select[int64](client.Context(), `
-		select count(distinct photo_id) from photo_faces
+		select count(*) from photo_faces
 		where event_id = ? and guest_id is not null
 		group by guest_id order by 1 desc`, event)
 	if err != nil {
@@ -243,15 +246,27 @@ func TestPhotosLeftUnrecognizedAreQueuedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if ids, err := actions.UnrecognizedPhotos(client.Context(), 10); err != nil || len(ids) != 0 {
+	if ids, err := actions.TakeUnrecognizedPhotos(client.Context(), 10); err != nil || len(ids) != 0 {
 		t.Fatalf("queued %v, %v; a photo may still be waiting its turn", ids, err)
 	}
 
 	client.Travel(31 * time.Minute)
 
-	ids, err := actions.UnrecognizedPhotos(client.Context(), 10)
+	ids, err := actions.TakeUnrecognizedPhotos(client.Context(), 10)
 	if err != nil || len(ids) != 1 {
 		t.Fatalf("queued %v, %v, want the unrecognized photo", ids, err)
+	}
+
+	// A photo that never gets recognized is given up on after three more tries.
+	for range 2 {
+		client.Travel(15 * time.Minute)
+		if ids, err := actions.TakeUnrecognizedPhotos(client.Context(), 10); err != nil || len(ids) != 1 {
+			t.Fatalf("queued %v, %v, want the unrecognized photo again", ids, err)
+		}
+	}
+	client.Travel(15 * time.Minute)
+	if ids, err := actions.TakeUnrecognizedPhotos(client.Context(), 10); err != nil || len(ids) != 0 {
+		t.Fatalf("queued %v, %v after three tries", ids, err)
 	}
 }
 
@@ -274,7 +289,7 @@ func TestAPhotoWhoseFileIsGoneIsNotRecognizedAgain(t *testing.T) {
 		t.Fatalf("recognizing a photo without its file: %v", err)
 	}
 	client.Travel(31 * time.Minute)
-	if ids, err := actions.UnrecognizedPhotos(client.Context(), 10); err != nil || len(ids) != 0 {
+	if ids, err := actions.TakeUnrecognizedPhotos(client.Context(), 10); err != nil || len(ids) != 0 {
 		t.Fatalf("queued %v, %v; the photo can never be recognized", ids, err)
 	}
 }
@@ -302,9 +317,13 @@ func TestAGuestCountsOncePerPhotoTheyAreIn(t *testing.T) {
 	assertPhotoCounts(t, client, event.ID, 3)
 }
 
-// hugePNG is a tiny file whose header claims a 30000×30000 picture.
+// hugePNG is a real photo just over the 16 megapixels faces are looked for in. It is one colour, so it stays small.
 func hugePNG() []byte {
-	return pngHeader(30000, 30000)
+	var out bytes.Buffer
+	if err := png.Encode(&out, image.NewGray(image.Rect(0, 0, 4000, 4001))); err != nil {
+		panic(err)
+	}
+	return out.Bytes()
 }
 
 // pngHeader is a PNG with a header and no pixels: it passes for a picture

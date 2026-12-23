@@ -6,8 +6,11 @@ import (
 	"uuid"
 
 	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 
-	"app/actions"
+	"app/database/factories"
+	"app/database/migrations"
+	"app/models"
 )
 
 func TestCompletedVisitsAreNumberedPerEvent(t *testing.T) {
@@ -18,6 +21,23 @@ func TestCompletedVisitsAreNumberedPerEvent(t *testing.T) {
 		uploadSessionPhotos(t, client, session, 1, 2)
 		completeSession(client, session).AssertOK().AssertJSONPath("report_number", want)
 	}
+
+	// The kiosk's next event counts from 1 again.
+	next := moveKiosk(t, client, assignment)
+	session := newSession(t, client, next)
+	uploadSessionPhotos(t, client, session, 1, 2)
+	completeSession(client, session).AssertOK().AssertJSONPath("report_number", 1)
+}
+
+// moveKiosk assigns the test kiosk to a new event that has started, and returns that event's ID.
+func moveKiosk(t *testing.T, client *laraveltest.Client, assignment models.KioskAssignment) int64 {
+	t.Helper()
+	event := client.Create(factories.Event, func(event *models.Event) { event.StartsAt = client.Now().Add(-time.Hour) })
+	if _, err := db.Exec(client.Context(), "update kiosk_assignments set event_id = ? where id = ?", event.ID, assignment.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	return event.ID
 }
 
 func TestARetriedCompletionKeepsItsNumber(t *testing.T) {
@@ -39,25 +59,31 @@ func TestTheVisitPageShowsItsReportNumber(t *testing.T) {
 
 func TestVisitsCompletedBeforeNumberingGetNumbersInOrder(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
-	var sessions []uuid.UUID
-	for range 3 {
-		session := newSession(t, client, assignment.EventID)
+	visit := func(eventID int64) uuid.UUID {
+		session := newSession(t, client, eventID)
 		uploadSessionPhotos(t, client, session, 1, 2)
 		completeSession(client, session).AssertOK()
-		sessions = append(sessions, session)
 		client.Travel(time.Minute)
+		return session
 	}
-	// The first two were completed before numbering; the third already has #3.
-	if _, err := db.Exec(client.Context(), "update photo_sessions set report_number = null where id in (?, ?)", sessions[0], sessions[1]); err != nil {
-		t.Fatal(err)
+	var sessions []uuid.UUID
+	for range 3 {
+		sessions = append(sessions, visit(assignment.EventID))
 	}
 	unfinished := newSession(t, client, assignment.EventID)
-
-	if err := actions.NumberEarlierVisits(client.Context()); err != nil {
+	next := moveKiosk(t, client, assignment)
+	sessions = append(sessions, visit(next), visit(next))
+	// The first two of each event were completed before numbering; the third here already has #3, the first there #1.
+	if _, err := db.Exec(client.Context(), "update photo_sessions set report_number = null where id in (?, ?, ?)",
+		sessions[0], sessions[1], sessions[4]); err != nil {
 		t.Fatal(err)
 	}
 
-	for i, want := range []any{4, 5, 3, nil} {
+	if err := migrations.NumberEarlierVisits(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	for i, want := range []any{4, 5, 3, 1, 2, nil} {
 		id := append(sessions, unfinished)[i]
 		got, err := db.SelectOne[*int](client.Context(), "select report_number from photo_sessions where id = ?", id)
 		if err != nil {
@@ -67,6 +93,5 @@ func TestVisitsCompletedBeforeNumberingGetNumbersInOrder(t *testing.T) {
 			t.Fatalf("visit %d is numbered %v, want %v", i+1, got, want)
 		}
 	}
-	_, gallery := galleryOf(t, client)
-	client.Get(gallery).AssertOK().AssertProp("total", 3)
+	client.Get("/gallery/test-event").AssertOK().AssertProp("total", 3)
 }

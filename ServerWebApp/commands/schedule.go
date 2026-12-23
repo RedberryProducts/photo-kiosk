@@ -17,7 +17,7 @@ func Schedule(ctx context.Context, s *schedule.Schedule) {
 		_, err := actions.SweepSelfies(ctx)
 		return err
 	}).EveryFifteenMinutes().OnOneRunner()
-	// Photos stored before recognition existed, or whose recognition failed every try, are queued again.
+	// Photos stored before recognition existed, or whose recognition failed every try, are queued again, up to three times.
 	s.Call("recognize-missed-photos", recognizeMissedPhotos).EveryFifteenMinutes().OnOneRunner()
 }
 
@@ -25,7 +25,7 @@ func Schedule(ctx context.Context, s *schedule.Schedule) {
 const missedPhotosPerRun = 500
 
 func recognizeMissedPhotos(ctx context.Context) error {
-	ids, err := actions.UnrecognizedPhotos(ctx, missedPhotosPerRun)
+	ids, err := actions.TakeUnrecognizedPhotos(ctx, missedPhotosPerRun)
 	if err != nil {
 		return err
 	}

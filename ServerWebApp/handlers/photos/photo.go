@@ -1,6 +1,7 @@
 package photos
 
 import (
+	"log/slog"
 	"net/http"
 
 	"go.laravel.com/db"
@@ -56,18 +57,18 @@ func Store(r *web.Request) *web.Response {
 		return web.Abortf(http.StatusConflict, "This photo ID was already used for a different event.")
 	}
 
-	if err := recognize(r, photo.ID); err != nil {
-		return web.Fail(err)
-	}
+	recognize(r, photo.ID)
 
 	return web.JSON(map[string]any{"data": photo})
 }
 
 // recognize queues the photo's faces, so guests can find it. A re-sent photo queues it again, which retries a
-// recognition that failed; recognizing a photo twice still counts it once.
-func recognize(r *web.Request, photoID int64) error {
-	_, err := queue.Dispatch(r, jobs.RecognizeFaces{PhotoID: photoID})
-	return err
+// recognition that failed; recognizing a photo twice still counts it once. A queue that can't take the job
+// doesn't fail the upload, which is stored: the recognize-missed-photos schedule queues the photo later.
+func recognize(r *web.Request, photoID int64) {
+	if _, err := queue.Dispatch(r, jobs.RecognizeFaces{PhotoID: photoID}); err != nil {
+		slog.WarnContext(r, "A photo's recognition couldn't be queued.", "photo", photoID, "error", err)
+	}
 }
 
 func storeSessionPhoto(r *web.Request) *web.Response {
@@ -90,9 +91,7 @@ func storeSessionPhoto(r *web.Request) *web.Response {
 		WhereEq("photo_session_id", session.ID).
 		WhereEq("position", position).First(r)
 	if err == nil {
-		if err := recognize(r, existing.ID); err != nil {
-			return web.Fail(err)
-		}
+		recognize(r, existing.ID)
 		return web.JSON(map[string]any{"data": existing})
 	}
 	if !db.IsNotFound(err) {
@@ -119,9 +118,7 @@ func storeSessionPhoto(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := recognize(r, photo.ID); err != nil {
-		return web.Fail(err)
-	}
+	recognize(r, photo.ID)
 
 	return web.JSON(map[string]any{"data": photo})
 }

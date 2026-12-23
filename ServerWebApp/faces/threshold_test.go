@@ -77,7 +77,8 @@ func loadRGBA(t *testing.T, path string) *image.RGBA {
 
 // TestThresholdSafety compares clean photos of the same person (genuine
 // pairs) and of different people (impostor pairs), to show how much room
-// the SameGuest and SameAfterAll thresholds leave on each side.
+// the SameGuest and SameAfterAll thresholds leave on each side. It is a
+// measurement to read with -v, not a check: it fails only when it can't run.
 func TestThresholdSafety(t *testing.T) {
 	root := os.Getenv("FACES_LFW")
 	if root == "" {

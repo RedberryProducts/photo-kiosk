@@ -78,17 +78,29 @@ func MergedGuest(ctx context.Context, eventID, guestID int64) (int64, bool, erro
 }
 
 // unrecognizedFor is how long a photo may wait for recognition before it is queued again: well past a job's
-// tries and backoff, and past a busy queue's wait, so a photo still waiting its turn isn't queued twice.
+// tries and backoff, and past a busy queue's usual wait.
 const unrecognizedFor = 30 * time.Minute
 
-// UnrecognizedPhotos lists up to limit photos still waiting for recognition: photos stored before recognition
-// existed, and photos whose recognition failed every try. None in a build that can't recognize faces.
-func UnrecognizedPhotos(ctx context.Context, limit int) ([]int64, error) {
+// maxRequeues is how many times a photo is queued again before it is left unrecognized: enough to outlast a
+// queue or a server that was down for a while, without retrying a photo that always fails every run forever.
+const maxRequeues = 3
+
+// TakeUnrecognizedPhotos lists up to limit photos still waiting for recognition, and counts this as one of their
+// requeues: photos stored before recognition existed, and photos whose recognition failed every try. None in a
+// build that can't recognize faces. A photo still waiting in a long queue may be listed again; the job does
+// nothing for a photo already recognized.
+func TakeUnrecognizedPhotos(ctx context.Context, limit int) ([]int64, error) {
 	if !faces.Available {
 		return nil, nil
 	}
 
 	return db.Select[int64](ctx, `
-		select id from photos where recognized_at is null and created_at < ? order by id limit ?`,
-		date.Now(ctx).Add(-unrecognizedFor).UTC(), limit)
+		update photos set recognition_requeues = recognition_requeues + 1
+		where id in (
+			select id from photos
+			where recognized_at is null and created_at < ? and recognition_requeues < ?
+			order by id limit ?
+		)
+		returning id`,
+		date.Now(ctx).Add(-unrecognizedFor).UTC(), maxRequeues, limit)
 }

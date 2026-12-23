@@ -5,8 +5,11 @@ import (
 	"archive/zip"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"net/http"
 	"os"
@@ -41,6 +44,21 @@ const (
 	onnxRuntimeVersion = "1.31.0"
 )
 
+// The SHA-256 of each file installed, so a tampered or truncated download never reaches the app. The models are
+// checked once taken out of the pack, which GitHub publishes no digest for; the libraries' archives match the
+// digests on ONNX Runtime's release page.
+var (
+	modelSums = map[string]string{
+		detectorModel: "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91",
+		embedderModel: "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
+	}
+	onnxRuntimeSums = map[string]string{
+		"linux-x64":     "cc5c72baf5ae5c8238a6841f0897227be2d02826b9cf98eaf02fdefaeeb03a57",
+		"linux-aarch64": "c5b8b3cca31f3d643a3b313b8f42e2d0f16a4fcefd02cda343d97bd5306afaab",
+		"osx-arm64":     "1031b36dd3bdaa8d976a6130d9cf2a05e9be320b93ae804f8427b91dc3432afc",
+	}
+)
+
 // Install downloads whatever of the models and the library is missing.
 // say reports progress.
 func Install(ctx context.Context, files Files, say func(string)) error {
@@ -62,7 +80,7 @@ func Install(ctx context.Context, files Files, say func(string)) error {
 }
 
 func installModels(ctx context.Context, dir string) error {
-	archive, err := download(ctx, modelsURL)
+	archive, err := download(ctx, modelsURL, "")
 	if err != nil {
 		return err
 	}
@@ -88,7 +106,7 @@ func installModels(ctx context.Context, dir string) error {
 		if err != nil {
 			return err
 		}
-		err = save(model, filepath.Join(dir, name))
+		err = save(model, filepath.Join(dir, name), modelSums[name])
 		model.Close()
 		if err != nil {
 			return err
@@ -110,7 +128,7 @@ func installLibrary(ctx context.Context, target string) error {
 	url := fmt.Sprintf("https://github.com/microsoft/onnxruntime/releases/download/v%s/onnxruntime-%s-%s.tgz",
 		onnxRuntimeVersion, platform, onnxRuntimeVersion)
 
-	archive, err := download(ctx, url)
+	archive, err := download(ctx, url, onnxRuntimeSums[platform])
 	if err != nil {
 		return err
 	}
@@ -137,7 +155,8 @@ func installLibrary(ctx context.Context, target string) error {
 		name := path.Base(header.Name)
 		if header.Typeflag == tar.TypeReg && strings.HasPrefix(name, "libonnxruntime") &&
 			strings.Contains(name, onnxRuntimeVersion) && !strings.Contains(name, "providers") {
-			return save(files, target)
+			// The archive's digest already vouches for it.
+			return save(files, target, "")
 		}
 	}
 }
@@ -167,8 +186,9 @@ func libraryExtension() string {
 // limit leaves room for the 300 MB of models on a slow connection.
 var downloads = &http.Client{Timeout: 30 * time.Minute}
 
-// download fetches url into a temporary file, rewound and ready to read.
-func download(ctx context.Context, url string) (*os.File, error) {
+// download fetches url into a temporary file, rewound and ready to read. With a sum, a file whose SHA-256 differs
+// is an error.
+func download(ctx context.Context, url, sum string) (*os.File, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -186,7 +206,13 @@ func download(ctx context.Context, url string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := io.Copy(file, response.Body); err != nil {
+	hash := sha256.New()
+	if _, err := io.Copy(io.MultiWriter(file, hash), response.Body); err != nil {
+		file.Close()
+		os.Remove(file.Name())
+		return nil, err
+	}
+	if err := checkSum(url, hash, sum); err != nil {
 		file.Close()
 		os.Remove(file.Name())
 		return nil, err
@@ -201,8 +227,9 @@ func download(ctx context.Context, url string) (*os.File, error) {
 }
 
 // save writes r to target through a temporary file, so a broken download
-// never leaves half a model behind.
-func save(r io.Reader, target string) error {
+// never leaves half a model behind. With a sum, a file whose SHA-256 differs
+// is never put in place.
+func save(r io.Reader, target, sum string) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return err
 	}
@@ -212,7 +239,12 @@ func save(r io.Reader, target string) error {
 	}
 	defer os.Remove(file.Name())
 
-	if _, err := io.Copy(file, r); err != nil {
+	hash := sha256.New()
+	if _, err := io.Copy(io.MultiWriter(file, hash), r); err != nil {
+		file.Close()
+		return err
+	}
+	if err := checkSum(filepath.Base(target), hash, sum); err != nil {
 		file.Close()
 		return err
 	}
@@ -231,4 +263,13 @@ func missing(file string) bool {
 	_, err := os.Stat(file)
 
 	return err != nil
+}
+
+// checkSum fails unless the hash written so far is sum; an empty sum checks nothing.
+func checkSum(name string, written hash.Hash, sum string) error {
+	if got := hex.EncodeToString(written.Sum(nil)); sum != "" && got != sum {
+		return fmt.Errorf("%s has SHA-256 %s, want %s", name, got, sum)
+	}
+
+	return nil
 }
