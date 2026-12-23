@@ -12,14 +12,16 @@ import (
 )
 
 type Event struct {
-	ID        int64      `json:"id"`
-	Name      string     `json:"name"`
-	Slug      string     `json:"slug"`
-	StartsAt  time.Time  `json:"starts_at"`
-	EndsAt    time.Time  `json:"ends_at"`
-	DeletedAt *time.Time `json:"-"`
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
+	ID       int64     `json:"id"`
+	Name     string    `json:"name"`
+	Slug     string    `json:"slug"`
+	StartsAt time.Time `json:"starts_at"`
+	EndsAt   time.Time `json:"ends_at"`
+	// FaceSearch lets guests find their visits by selfie or by their face in a photo.
+	FaceSearch bool       `json:"face_search"`
+	DeletedAt  *time.Time `json:"-"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
 func Events() *model.Builder[Event] {

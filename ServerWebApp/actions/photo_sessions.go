@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"time"
 	"uuid"
 
@@ -35,13 +36,39 @@ const sessionGalleryLifetime = 30 * 24 * time.Hour
 
 var ErrPhotoSessionIncomplete = errors.New("photo session is missing photos")
 
+// ErrPhotoSessionAbandoned is a visit never finished within a day: a kiosk finishes one within seconds, and its face
+// data is gone by then (ForgetExpiredFaces), so it can't be finished later.
+var ErrPhotoSessionAbandoned = errors.New("photo session was abandoned")
+
+// PhotoSessionAbandoned says whether the unfinished visit is past the day it had to be finished in.
+func PhotoSessionAbandoned(ctx context.Context, session models.PhotoSession) bool {
+	return session.Status != models.PhotoSessionCompleted &&
+		!session.CreatedAt.After(date.Now(ctx).UTC().Add(-unfinishedFor))
+}
+
 // CompletePhotoSession closes the session once every slot holds a photo and keeps the roast the
-// guest saw. Completing it again returns it unchanged, so a retry gets the same links and roast.
+// guest saw. Completing it again returns it unchanged, so a retry gets the same links and roast; only a
+// visit an older server completed without a report number gets one.
 func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string) (models.PhotoSession, error) {
 	return db.TransactionValue(ctx, func(ctx context.Context) (models.PhotoSession, error) {
+		eventID, err := db.SelectOne[int64](ctx, "select event_id from photo_sessions where id = ?", id)
+		if err != nil {
+			return models.PhotoSession{}, err
+		}
+		// The event's numbering lock comes before the visit's row, in the order NumberUnnumberedVisits takes them, so
+		// the two never wait on each other.
+		if err := lockNumbering(ctx, eventID); err != nil {
+			return models.PhotoSession{}, err
+		}
 		session, err := model.Query[models.PhotoSession]().WhereEq("id", id).LockForUpdate().First(ctx)
-		if err != nil || session.Status == models.PhotoSessionCompleted {
+		if err != nil {
 			return session, err
+		}
+		if session.Status == models.PhotoSessionCompleted {
+			return session, catchUp(ctx, &session)
+		}
+		if PhotoSessionAbandoned(ctx, session) {
+			return session, ErrPhotoSessionAbandoned
 		}
 
 		photos, err := model.Query[models.Photo]().WhereEq("photo_session_id", id).Count(ctx)
@@ -52,6 +79,11 @@ func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string) (mode
 			return session, ErrPhotoSessionIncomplete
 		}
 
+		number, err := nextReportNumber(ctx, session.EventID)
+		if err != nil {
+			return session, err
+		}
+
 		now := date.Now(ctx).UTC()
 		expiresAt := now.Add(sessionGalleryLifetime)
 		token := rand.Text()
@@ -59,11 +91,82 @@ func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string) (mode
 		session.CompletedAt = &now
 		session.GalleryExpiresAt = &expiresAt
 		session.ShareToken = &token
+		session.ReportNumber = &number
 		if roast != "" {
+			searched := SearchedRoast(roast)
 			session.Roast = &roast
+			session.SearchedRoast = &searched
 		}
 		return session, model.Save(ctx, &session)
 	})
+}
+
+// lockNumbering holds the event's numbering lock until the transaction ends: two kiosks of one event may finish at
+// once, and each visit still gets its own number.
+func lockNumbering(ctx context.Context, eventID int64) error {
+	_, err := db.Exec(ctx, "select pg_advisory_xact_lock(7, ?)", eventID)
+	return err
+}
+
+// nextReportNumber is the event's next visit number; the caller holds its numbering lock.
+func nextReportNumber(ctx context.Context, eventID int64) (int, error) {
+	return db.SelectOne[int](ctx, `select coalesce(max(report_number), 0) + 1 from photo_sessions where event_id = ?`, eventID)
+}
+
+// catchUp gives a visit an older server completed during a deploy what it left out: a report number and the
+// searched roast. A visit with both is left unchanged.
+func catchUp(ctx context.Context, session *models.PhotoSession) error {
+	changed := false
+	if session.ReportNumber == nil {
+		number, err := nextReportNumber(ctx, session.EventID)
+		if err != nil {
+			return err
+		}
+		session.ReportNumber, changed = &number, true
+	}
+	if session.Roast != nil && session.SearchedRoast == nil {
+		searched := SearchedRoast(*session.Roast)
+		session.SearchedRoast, changed = &searched, true
+	}
+	if !changed {
+		return nil
+	}
+
+	return model.Save(ctx, session)
+}
+
+// NumberUnnumberedVisits numbers completed visits that have no report number, in the order they were completed. An
+// older server still running during a deploy completes visits without one, and the gallery lists only numbered
+// visits. Each event is numbered under its own numbering lock, so a visit completed meanwhile can't take a number
+// twice.
+func NumberUnnumberedVisits(ctx context.Context) error {
+	events, err := db.Select[int64](ctx, `
+		select distinct event_id from photo_sessions where status = ? and report_number is null order by event_id`,
+		models.PhotoSessionCompleted)
+	if err != nil {
+		return err
+	}
+	for _, eventID := range events {
+		if err := db.Transaction(ctx, func(ctx context.Context) error {
+			if err := lockNumbering(ctx, eventID); err != nil {
+				return err
+			}
+			_, err := db.Exec(ctx, `
+				update photo_sessions s set report_number = numbered.number
+				from (
+					select id, (select coalesce(max(report_number), 0) from photo_sessions where event_id = ?)
+						+ row_number() over (order by completed_at, id) as number
+					from photo_sessions
+					where event_id = ? and status = ? and report_number is null
+				) numbered
+				where s.id = numbered.id`, eventID, eventID, models.PhotoSessionCompleted)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // Gallery links are printed in QR codes, so they use APP_URL rather than the host the kiosk called.
@@ -79,6 +182,24 @@ func SessionGalleryURL(ctx context.Context, shareToken string) string {
 func SharedPhotoSession(ctx context.Context, shareToken string) (models.PhotoSession, error) {
 	return model.Query[models.PhotoSession]().
 		WhereEq("share_token", shareToken).
+		// A deleted event's photos are gone for guests too.
+		WhereRaw("exists (select 1 from events e where e.id = event_id and e.deleted_at is null)").
 		WhereEq("status", models.PhotoSessionCompleted).
 		Where("gallery_expires_at", ">", date.Now(ctx).UTC()).First(ctx)
+}
+
+// SharedLinkLifetime is how long a photo link handed out under a session's gallery link may live: 15 minutes at
+// most, and never past the gallery link itself.
+func SharedLinkLifetime(ctx context.Context, session models.PhotoSession) time.Duration {
+	return min(15*time.Minute, session.GalleryExpiresAt.Sub(date.Now(ctx).UTC()))
+}
+
+// ReportLabel is a report number as the receipt prints it, without the #: 7 is "0007".
+func ReportLabel(number *int) *string {
+	if number == nil {
+		return nil
+	}
+	label := fmt.Sprintf("%04d", *number)
+
+	return &label
 }

@@ -41,7 +41,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	url, err := deliver(r, form)
+	done, err := deliver(r, form)
 	if err != nil {
 		slog.WarnContext(r, "The booth shows no gallery link.", "error", err)
 
@@ -49,20 +49,20 @@ func Store(r *web.Request) *web.Response {
 			WithStatus(http.StatusServiceUnavailable)
 	}
 
-	return web.JSON(map[string]string{"url": url})
+	return web.JSON(map[string]any{"url": done.SessionGalleryURL, "number": done.ReportNumber})
 }
 
-func deliver(r *web.Request, form StoreSession) (string, error) {
+func deliver(r *web.Request, form StoreSession) (cloud.Completed, error) {
 	ctx, cancel := context.WithTimeout(r, cloud.DeliveryTimeout)
 	defer cancel()
 
 	server := services.From(r).Cloud
 	eventID, err := server.ActiveEvent(ctx)
 	if err != nil {
-		return "", err
+		return cloud.Completed{}, err
 	}
 	if err := server.StartSession(ctx, form.SessionID, eventID); err != nil {
-		return "", err
+		return cloud.Completed{}, err
 	}
 
 	capturedAt := date.Now(r)
@@ -75,7 +75,7 @@ func deliver(r *web.Request, form StoreSession) (string, error) {
 		},
 	)
 	if err != nil {
-		return "", err
+		return cloud.Completed{}, err
 	}
 
 	// Browsers send multipart text with CRLF line breaks; the stored roast keeps the booth's plain ones.

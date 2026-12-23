@@ -28,6 +28,7 @@ export default function EventEditor({
         starts_at: localInputValue(event?.starts_at),
         ends_at: localInputValue(event?.ends_at),
         kiosk_ids: [] as number[],
+        face_search: event?.face_search ?? false,
     });
     const back = event ? `/admin/events/${event.id}` : '/admin/events';
     const title = event ? 'Edit event' : 'New event';
@@ -98,6 +99,23 @@ export default function EventEditor({
                         />
                     </div>
                     <p className="text-sm text-[var(--admin-muted)]">Dates and times use your local time zone.</p>
+                    <div className="grid gap-1">
+                        <label className="flex items-center gap-3 text-sm font-medium" htmlFor="face-search">
+                            <input
+                                checked={form.data.face_search}
+                                className="size-4 accent-[var(--admin-accent)]"
+                                id="face-search"
+                                name="face_search"
+                                onChange={(change) => form.setData('face_search', change.target.checked)}
+                                type="checkbox"
+                            />
+                            Let guests find their photos by face
+                        </label>
+                        <p className="pl-7 text-sm text-[var(--admin-muted)]">
+                            Shows “Which one are you?” under each visit and the selfie search. Turn it on only once
+                            guests have been told and agreed.
+                        </p>
+                    </div>
                     {!event && (
                         <KioskPicker
                             error={form.errors.kiosk_ids}

@@ -122,11 +122,17 @@ func (c *Client) UploadPhoto(ctx context.Context, session uuid.UUID, position in
 	return nil
 }
 
-// CompleteSession returns the session's gallery URL.
-func (c *Client) CompleteSession(ctx context.Context, session uuid.UUID, roast string) (string, error) {
+// Completed is a delivered session: its gallery URL, and the report number the receipt prints.
+type Completed struct {
+	SessionGalleryURL string `json:"session_gallery_url"`
+	ReportNumber      *int   `json:"report_number"`
+}
+
+// CompleteSession closes the session on the server.
+func (c *Client) CompleteSession(ctx context.Context, session uuid.UUID, roast string) (Completed, error) {
 	api, err := c.api(requestTimeout)
 	if err != nil {
-		return "", err
+		return Completed{}, err
 	}
 
 	if runes := []rune(roast); len(runes) > roastLimit {
@@ -135,15 +141,13 @@ func (c *Client) CompleteSession(ctx context.Context, session uuid.UUID, roast s
 
 	done, err := api.URLParameters("session", session.String()).
 		JSON(map[string]string{"roast": roast}).
-		PostJSON[struct {
-		SessionGalleryURL string `json:"session_gallery_url"`
-	}](ctx, c.url+"/api/v1/photo-sessions/{session}/complete")
+		PostJSON[Completed](ctx, c.url+"/api/v1/photo-sessions/{session}/complete")
 	if err != nil {
-		return "", fmt.Errorf("cloud: completing a photo session: %w", err)
+		return Completed{}, fmt.Errorf("cloud: completing a photo session: %w", err)
 	}
 	if done.SessionGalleryURL == "" {
-		return "", errors.New("cloud: the completed session has no gallery URL")
+		return Completed{}, errors.New("cloud: the completed session has no gallery URL")
 	}
 
-	return done.SessionGalleryURL, nil
+	return done, nil
 }

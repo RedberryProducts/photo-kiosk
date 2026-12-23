@@ -8,11 +8,13 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
+	"go.laravel.com/queue"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/jobs"
 	"app/models"
 )
 
@@ -21,6 +23,8 @@ type eventFields struct {
 	StartsAt time.Time `json:"starts_at"`
 	EndsAt   time.Time `json:"ends_at"`
 	KioskIDs []int64   `json:"kiosk_ids"`
+	// FaceSearch lets guests pick their face or send a selfie to find their photos.
+	FaceSearch bool `json:"face_search"`
 }
 
 func (f *eventFields) Rules() validation.Rules {
@@ -56,7 +60,9 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	event := models.Event{Name: form.Name, StartsAt: form.StartsAt.UTC(), EndsAt: form.EndsAt.UTC()}
+	event := models.Event{
+		Name: form.Name, StartsAt: form.StartsAt.UTC(), EndsAt: form.EndsAt.UTC(), FaceSearch: form.FaceSearch,
+	}
 	err = db.Transaction(r, func(ctx context.Context) error {
 		slug, err := models.UniqueEventSlug(ctx, form.Name)
 		if err != nil {
@@ -112,10 +118,18 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	turnedOn := false
 	event, err := db.TransactionValue(r, func(ctx context.Context) (models.Event, error) {
 		event, err := models.Events().LockForUpdate().FromRoute(r.WithContext(ctx), "event")
 		if err != nil {
 			return event, err
+		}
+		turnedOn = form.FaceSearch && !event.FaceSearch
+		if event.FaceSearch && !form.FaceSearch {
+			// Guests agreed to face search only for as long as it's on.
+			if err := actions.ForgetFaces(ctx, event.ID); err != nil {
+				return event, err
+			}
 		}
 
 		startsAt := form.StartsAt.UTC()
@@ -127,6 +141,7 @@ func Update(r *web.Request) *web.Response {
 		event.Name = form.Name
 		event.StartsAt = startsAt
 		event.EndsAt = endsAt
+		event.FaceSearch = form.FaceSearch
 		if err := model.Save(ctx, &event); err != nil {
 			return event, err
 		}
@@ -136,8 +151,28 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	if turnedOn {
+		if err := recognizeEventPhotos(r, event.ID); err != nil {
+			return web.Fail(err)
+		}
+	}
 
 	return web.RedirectRoute("admin.events.show", "event", event.ID)
+}
+
+// recognizeEventPhotos queues the photos the event took while its face search was off.
+func recognizeEventPhotos(ctx context.Context, eventID int64) error {
+	ids, err := actions.PhotosToRecognize(ctx, eventID)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if _, err := queue.Dispatch(ctx, jobs.RecognizeFaces{PhotoID: id}); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func Destroy(r *web.Request) *web.Response {
@@ -150,6 +185,9 @@ func Destroy(r *web.Request) *web.Response {
 		now := date.Now(ctx).UTC()
 		event.DeletedAt = &now
 		if err := model.Save(ctx, &event); err != nil {
+			return err
+		}
+		if err := actions.ForgetFaces(ctx, event.ID); err != nil {
 			return err
 		}
 

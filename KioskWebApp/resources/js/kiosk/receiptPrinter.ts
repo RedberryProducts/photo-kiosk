@@ -10,13 +10,6 @@ import { responseFailure } from './failure';
 
 // Placeholder until the kiosk knows which event it serves.
 const VENUE = 'Zeche';
-const NUMBER_KEY = 'kiosk:receipt-number';
-
-function nextNumber() {
-    const number = (Number(localStorage.getItem(NUMBER_KEY)) || 0) + 1;
-    localStorage.setItem(NUMBER_KEY, String(number));
-    return number;
-}
 
 async function loaded(node: HTMLElement) {
     await document.fonts.ready;
@@ -30,7 +23,7 @@ async function render(receipt: Receipt): Promise<Blob> {
     document.body.append(host);
     const root = createRoot(host);
     try {
-        const details = { ...receipt, venue: VENUE, number: nextNumber(), date: new Date() };
+        const details = { ...receipt, venue: VENUE, date: new Date() };
         flushSync(() => root.render(createElement(DamageReceipt, { details })));
         const node = host.firstElementChild as HTMLElement;
         await loaded(node);

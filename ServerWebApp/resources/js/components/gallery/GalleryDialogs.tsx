@@ -11,7 +11,8 @@ import { Icon } from './Icon';
 type Props = {
     dialog: GalleryDialog | null;
     view: View;
-    reportLabel: string;
+    /** The report number as printed, like 0007. */
+    reportNumber: string;
     pageUrl: string;
     previewUrl: string | null;
     storyUrl: string | null;
@@ -33,7 +34,12 @@ export function GalleryDialogs(props: Props) {
     const shown = useLatest(props.dialog);
 
     return (
-        <Modal open={props.dialog !== null} title={shown ? titles[shown] : ''} onClose={props.onClose}>
+        <Modal
+            open={props.dialog !== null}
+            title={shown ? titles[shown] : ''}
+            className={shown === 'report' ? 'wb-report-dialog' : undefined}
+            onClose={props.onClose}
+        >
             {shown === 'share' && <ShareContent {...props} />}
             {shown === 'story' && <StoryContent {...props} />}
             {shown === 'report' && <ReportContent {...props} />}
@@ -41,21 +47,23 @@ export function GalleryDialogs(props: Props) {
     );
 }
 
-function Modal({
+export function Modal({
     open,
     title,
+    className,
     onClose,
     children,
 }: {
     open: boolean;
     title: string;
+    className?: string;
     onClose: () => void;
     children: ReactNode;
 }) {
     const ref = useModal(open, onClose);
 
     return (
-        <dialog ref={ref} aria-label={title}>
+        <dialog ref={ref} aria-label={title} className={className}>
             <button type="button" className="wb-close" aria-label={GALLERY_COPY.close} onClick={onClose}>
                 <Icon name="close" />
             </button>
@@ -65,7 +73,7 @@ function Modal({
     );
 }
 
-function ShareContent({ view, reportLabel, pageUrl, previewUrl, feedback, onInstagram, onCopyPhoto }: Props) {
+function ShareContent({ view, reportNumber, pageUrl, previewUrl, feedback, onInstagram, onCopyPhoto }: Props) {
     const name = GALLERY_COPY.photoNames[view];
 
     return (
@@ -75,10 +83,10 @@ function ShareContent({ view, reportLabel, pageUrl, previewUrl, feedback, onInst
                 <div>
                     <b>{name}</b>
                     <br />
-                    <span>{reportLabel}</span>
+                    <span>{GALLERY_COPY.reportShort(reportNumber)}</span>
                 </div>
             </div>
-            <button type="button" className="wb-primary wb-ig" onClick={onInstagram}>
+            <button type="button" className="wb-primary wb-ig-alt" onClick={onInstagram}>
                 <Icon name="instagram" size={21} />
                 {GALLERY_COPY.instagramStories}
             </button>
@@ -107,11 +115,11 @@ function ShareContent({ view, reportLabel, pageUrl, previewUrl, feedback, onInst
     );
 }
 
-function StoryContent({ storyUrl, onSaveStory }: Props) {
+function StoryContent({ storyUrl, reportNumber, onSaveStory }: Props) {
     return (
         <>
             <div className="wb-story-card">
-                {storyUrl && <img src={storyUrl} alt="" />}
+                {storyUrl && <img src={storyUrl} alt={GALLERY_COPY.storyAlt(reportNumber)} />}
                 <div>
                     <b>{GALLERY_COPY.readyForStories}</b>
                     <p>{GALLERY_COPY.storyHelp}</p>
@@ -127,10 +135,12 @@ function StoryContent({ storyUrl, onSaveStory }: Props) {
     );
 }
 
-function ReportContent({ receiptUrl, reportLabel, onSaveReport }: Props) {
+function ReportContent({ receiptUrl, reportNumber, onSaveReport }: Props) {
     return (
         <>
-            <div className="wb-receipt-image">{receiptUrl && <img src={receiptUrl} alt={reportLabel} />}</div>
+            <div className="wb-receipt-image">
+                {receiptUrl && <img src={receiptUrl} alt={`${GALLERY_COPY.damageReport} #${reportNumber}`} />}
+            </div>
             <button type="button" className="wb-primary" onClick={onSaveReport}>
                 <Icon name="save" />
                 {GALLERY_COPY.saveReport}
