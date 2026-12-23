@@ -161,18 +161,11 @@ To print a test receipt as the service user, run this as root. Substitute the co
 su -s /bin/sh kiosk-web -c 'printf "Kiosk printer test\n\n\n\n" > /dev/usb/lp0'
 ```
 
-## Hide the pointer on Alpine 3.25
+## Mouse cursor
 
-Run `sh KioskOS/remove_mouse.sh` as root from the checkout between sessions. This downloads and verifies Cage 0.3.1, temporarily installs build tools, and builds a separate `/usr/local/bin/cage-no-cursor` against wlroots 0.20. It clears cursor images while leaving mouse and touch input enabled. The script removes the earlier invisible theme, updates the installed launcher, commits LBU and reboots.
+Cage draws a cursor as soon as any input device can point. The booth's touchscreen also reports itself as a mouse, and the Pi's HDMI ports as pointing sticks, so `90-kiosk-no-cursor.rules` tells libinput to ignore those devices. Touch is a separate device and still works. A real USB mouse also works, and shows a cursor while it is plugged in.
 
-The packaged Cage executable stays installed. Rerun the script after changing wlroots versions. To restore the stock pointer, run as root:
-
-```sh
-sed -i 's|-- /usr/local/bin/cage-no-cursor -- chromium|-- cage -- chromium|' /usr/local/bin/start-kiosk
-lbu include -r /usr/local/bin/cage-no-cursor
-rm -f /usr/local/bin/cage-no-cursor
-lbu commit && sync && reboot
-```
+If a cursor appears without a mouse, for example with another touchscreen, run `libinput list-devices` as root, look for a device with the `pointer` capability and add it to the rules.
 
 ## Build a release asset
 
