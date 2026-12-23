@@ -282,9 +282,14 @@ func wordScore(words []string) (string, []any) {
 	var score []string
 	var args []any
 	for _, word := range words {
+		slip := ""
+		args = append(args, `\m`+word+`\M`, wordPattern(word))
+		if pattern := spellingPattern(word); pattern != "" {
+			slip = ` when ` + searchedRoast + ` ~* ? then 1.4`
+			args = append(args, pattern)
+		}
 		score = append(score, `(case when `+searchedRoast+` ~* ? then 3 when `+searchedRoast+` ~* ? then 1.6`+
-			` when `+searchedRoast+` ~* ? then 1.4 else 0 end)`)
-		args = append(args, `\m`+word+`\M`, wordPattern(word), spellingPattern(word))
+			slip+` else 0 end)`)
 	}
 
 	return strings.Join(score, " + "), args
@@ -312,12 +317,12 @@ const maxSlipWord = 20
 // spellingPattern matches a roast word one slip away from a typed word, the way the prototype accepts ordinary
 // spelling slips: one letter changed, added or left out, or two neighbouring letters swapped ("meetign", "meetng" and
 // "meating" find "meeting"). Both words need four letters or more, so short words still only match whole. A word too
-// short for slips gets a pattern that matches nothing.
+// short or too long for slips gets no pattern.
 func spellingPattern(word string) string {
 	letters := []rune(word)
 	// A long word's slips would make a pattern of hundreds of alternatives for every roast searched.
 	if len(letters) < 4 || len(letters) > maxSlipWord {
-		return `$^`
+		return ""
 	}
 	const any = `[[:alnum:]]`
 	var alternatives []string

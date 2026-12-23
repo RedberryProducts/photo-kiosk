@@ -210,6 +210,7 @@ func TestFindingWordsMatchesWholeWordsAndTheirStart(t *testing.T) {
 	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 20), "The boss’s cat ran the meetup.")
 	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 30), "You didn’t call.")
 	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 40), "Guess that you won.")
+	visitAt(t, client, assignment.EventID, tbilisi(t, client, 22, 50), "You") // nothing left once common words go
 	event, _ := galleryOf(t, client)
 
 	for typed, numbers := range map[string][]string{
