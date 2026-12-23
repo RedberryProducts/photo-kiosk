@@ -1,4 +1,2 @@
-# Cage draws a cursor as soon as any device can point. The touchscreen also reports itself as a mouse, and the
-# HDMI ports as pointing sticks, so libinput ignores those. Touch is a separate device and still works.
-ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{idVendor}=="222a", ENV{ID_INPUT_MOUSE}=="1", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+# Ignore only the Pi's HDMI pointing sticks. The touchscreen may report taps as mouse clicks.
 ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="vc4-hdmi-*", ENV{ID_INPUT_POINTINGSTICK}=="1", ENV{LIBINPUT_IGNORE_DEVICE}="1"

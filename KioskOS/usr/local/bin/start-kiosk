@@ -4,6 +4,8 @@ export HOME=/home/kiosk
 export XDG_RUNTIME_DIR=/tmp/kiosk-runtime
 export XDG_SESSION_TYPE=wayland
 export LIBSEAT_BACKEND=seatd
+# Start the display even if the touchscreen is missing or enumerates late.
+export WLR_LIBINPUT_NO_DEVICES=1
 
 mkdir -p "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"

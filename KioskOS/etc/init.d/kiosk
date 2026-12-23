@@ -16,15 +16,25 @@ error_log="/tmp/kiosk-error.log"
 
 depend() {
     need localmount seatd kiosk-web
-    after dbus bootsplash
+    after dbus bootsplash modules udev-trigger udev-settle
 }
 
 start_pre() {
     chvt 1
 
-    if plymouth --ping; then
+    if command -v plymouth >/dev/null && plymouth --ping; then
         plymouth quit --retain-splash
     fi
+
+    # The ILITEK controller can switch from hid-generic to hid-multitouch
+    # during boot. Refresh input events after the driver has bound, before Cage.
+    modprobe hid-multitouch || ewarn "Could not load hid-multitouch"
+    udevadm settle --timeout=5 || ewarn "Initial udev events still pending"
+    udevadm control --reload-rules &&
+        udevadm trigger --subsystem-match=input --action=add &&
+        udevadm settle --timeout=5 ||
+        ewarn "Input refresh incomplete, continuing with available devices"
+    return 0
 }
 
 # The supervisor stops only dbus-run-session. A Cage left behind keeps the screen, so no new one can start.

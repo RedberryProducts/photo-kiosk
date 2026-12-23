@@ -31,6 +31,14 @@ case "$(uname -m)" in
     *) echo "Unsupported CPU architecture" >&2; exit 1 ;;
 esac
 
+# Keep the diskless boot cache in sync even when all packages are installed.
+echo "Installing kiosk dependencies..."
+apk add doas git curl jq ca-certificates \
+    chromium cage xwayland seatd dbus mesa-dri-gallium font-dejavu \
+    eudev libinput libinput-udev libinput-tools \
+    gphoto2 libusb python3
+apk cache sync
+
 work=$(mktemp -d /home/.kiosk-install.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 api=https://api.github.com/repos/RedberryProducts/photo-kiosk/releases/latest
@@ -62,10 +70,6 @@ if [ ! -f "$release/kiosk" ] || [ ! -f "$release/public/build/manifest.json" ]; 
     exit 1
 fi
 
-if ! apk info -e python3 >/dev/null; then
-    apk add python3
-    apk cache sync
-fi
 if ! grep -q '^kiosk-sensor:' /etc/group; then
     addgroup -S kiosk-sensor
 fi
