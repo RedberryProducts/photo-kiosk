@@ -14,13 +14,9 @@ The server sends the event once. If the kiosk app is not connected at that momen
 
 ## Setup on KioskOS
 
-1. Install the script at `/usr/local/lib/kiosk/deploy.sh`. It must be owned by root, and the app's user must not be able to change it, its folder or any script it calls. Otherwise anyone who breaks into the app becomes root.
-2. Allow the app's user (`kiosk-web`) to run only that script:
-   ```sh
-   echo 'permit nopass kiosk-web cmd /usr/local/lib/kiosk/deploy.sh' > /etc/doas.d/deploy.conf
-   chmod 600 /etc/doas.d/deploy.conf
-   ```
-3. Run `lbu include /usr/local/lib/kiosk/deploy.sh` and `lbu commit`.
+Install `/usr/local/lib/kiosk/deploy.sh` and its `doas` rule as described in `KioskOS/README.md`, "Deploy or reboot from the Admin terminal". The button runs the same command as the terminal, so it needs no rule of its own.
+
+Keep the script and its folder owned by root and closed to the app's user. Otherwise anyone who breaks into the app becomes root.
 
 ## Common problems
 

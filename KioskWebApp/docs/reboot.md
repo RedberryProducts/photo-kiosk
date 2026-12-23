@@ -6,7 +6,7 @@ An administrator can restart a kiosk from the ServerWebApp admin panel with the 
 
 1. The server sends the Reverb event `kiosk.reboot` on the channel `private-kiosk.{id}`.
 2. The kiosk app (`serve`) is subscribed to that channel through its `kiosk-terminal` tick and receives the event.
-3. It runs `/sbin/reboot` as root, or `doas -n /sbin/reboot` as another user.
+3. It runs `/sbin/reboot` as root, or `doas -n /usr/local/lib/kiosk/reboot.sh` as another user (`kiosk-web` on KioskOS).
 
 The kiosk reboots only when the event name is exactly `kiosk.reboot` and the event comes on its own channel. It ignores `client-kiosk.reboot` (a browser can send that) and the event payload.
 
@@ -23,12 +23,7 @@ On macOS and other systems that are not Linux, nothing happens. The log shows `C
    ```
    Kiosks that share a token reboot together. Never put `REVERB_APP_SECRET` on the kiosk: anyone with it can send `kiosk.reboot`.
 
-2. If the app does not run as root, allow only the reboot command (`kiosk-web` is the app's user on KioskOS):
-   ```sh
-   apk add doas
-   echo 'permit nopass kiosk-web cmd /sbin/reboot' > /etc/doas.d/reboot.conf
-   chmod 600 /etc/doas.d/reboot.conf
-   ```
+2. If the app does not run as root, install `/usr/local/lib/kiosk/reboot.sh` and its `doas` rule as described in `KioskOS/README.md`, "Deploy or reboot from the Admin terminal". The button runs the same command as the terminal, so it needs no rule of its own.
 
 3. Run the kiosk app (`serve`) at boot with an OpenRC service (`supervise-daemon`, respawn), like `KioskOS/etc/init.d/kiosk`. The web terminal and reboot run inside it; there is no separate process. Without the service, the kiosk does not reconnect after a reboot.
 
@@ -41,12 +36,10 @@ On macOS and other systems that are not Linux, nothing happens. The log shows `C
 3. The log shows `The server asked for a reboot.` and the machine restarts.
 4. After the restart, the log shows `Connected as kiosk N.` again.
 
-To check that the rule exists without rebooting, run `doas -n -C /etc/doas.d/reboot.conf /sbin/reboot` as root. It prints `permit nopass`.
-
 ## Common problems
 
 | Symptom | Cause |
 |---|---|
 | Admin panel says the reboot was sent, but nothing happens | The kiosk app is not running, `SERVER_URL` or `KIOSK_TOKEN` is missing, or it is not connected |
-| Log says `Could not reboot` | The `doas` rule is missing or names another user |
+| Log says `Could not reboot` | `doas`, its rule or `/usr/local/lib/kiosk/reboot.sh` is missing |
 | Kiosk does not come back online | The service is not enabled, or `lbu commit` was not run |
