@@ -49,6 +49,10 @@ export function PanelLink({ href, children }: { href: string; children: ReactNod
     );
 }
 
+export function MainBadge() {
+    return <span className="rounded-full bg-[#b93825] px-3 py-1 text-xs font-semibold text-white">Main</span>;
+}
+
 export function EmptyState({ children }: { children: ReactNode }) {
     return (
         <p className="border-t border-[var(--admin-border)] px-5 py-6 text-sm text-[var(--admin-muted)] sm:px-6">
