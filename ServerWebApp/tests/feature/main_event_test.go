@@ -1,11 +1,14 @@
 package feature_test
 
 import (
+	"context"
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/webtest"
 
 	"app/database/factories"
 	"app/models"
@@ -98,6 +101,79 @@ func TestSavingAnEventWithoutTheMainFlagKeepsIt(t *testing.T) {
 	}
 
 	client.Get("/").AssertRedirect("/gallery/" + main.Slug)
+}
+
+func TestTwoAdminsChoosingAMainEventAtOnceBothSucceed(t *testing.T) {
+	client := tests.NewCommitting(t)
+	ctx := context.WithoutCancel(client.Context())
+	admin := client.Create(factories.User, func(user *models.User) { user.IsAdmin = true })
+	first := client.Create(factories.Event)
+	second := client.Create(factories.Event)
+	t.Cleanup(func() {
+		if _, err := db.Exec(ctx, "delete from events where id in (?, ?)", first.ID, second.ID); err != nil {
+			t.Error(err)
+		}
+		if _, err := db.Exec(ctx, "delete from users where id = ?", admin.ID); err != nil {
+			t.Error(err)
+		}
+	})
+	panel := inertiaAdmin(t, client.ActingAs(&admin))
+
+	// Holding both events keeps either save from finishing until both are under way.
+	hold, err := db.From(ctx).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hold.Rollback(ctx) }()
+	if _, err := hold.Exec(ctx, "select id from events where id in (?, ?) for update", first.ID, second.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	saves := make(chan *webtest.Response, 2)
+	for _, event := range []models.Event{first, second} {
+		go func() {
+			saves <- panel.PutJSON(fmt.Sprintf("/admin/events/%d", event.ID), mainEventInput(event, true))
+		}()
+	}
+	waitForBlockedQueries(t, ctx, 2)
+	if err := hold.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 {
+		if save := <-saves; save.Status != http.StatusOK {
+			t.Errorf("a save answered %d: %v", save.Status, save.Cause)
+		}
+	}
+	mains, err := models.Events().WhereEq("is_main", true).Count(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mains != 1 {
+		t.Errorf("%d events are main, want 1", mains)
+	}
+}
+
+// waitForBlockedQueries returns once n of the test database's queries are waiting for a lock.
+func waitForBlockedQueries(t *testing.T, ctx context.Context, n int) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		blocked, err := db.SelectOne[int](ctx, `
+			select count(*) from pg_stat_activity
+			where datname = current_database() and wait_event_type = 'Lock'
+		`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if blocked >= n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d queries are waiting for a lock, want %d", blocked, n)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func mainEventInput(event models.Event, isMain bool) map[string]any {
