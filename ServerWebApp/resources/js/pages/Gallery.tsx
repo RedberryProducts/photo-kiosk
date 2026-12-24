@@ -104,19 +104,15 @@ export default function Gallery(props: GalleryProps) {
 
                         <button
                             type="button"
-                            className="wb-primary wb-ig"
+                            className="wb-primary wb-share"
                             disabled={!gallery.ready}
-                            onClick={() => void gallery.instagramStories()}
+                            onClick={() => void gallery.share()}
                         >
-                            <Icon name="instagram" size={21} />
-                            {GALLERY_COPY.instagramStories}
+                            <Icon name="share" size={21} />
+                            {GALLERY_COPY.share}
                         </button>
 
                         <div className="wb-actions">
-                            <button type="button" disabled={!gallery.ready} onClick={() => void gallery.share()}>
-                                <Icon name="share" />
-                                {GALLERY_COPY.share}
-                            </button>
                             <button
                                 type="button"
                                 className="wb-copy-photo"
