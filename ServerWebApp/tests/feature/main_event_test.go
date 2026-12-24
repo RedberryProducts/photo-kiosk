@@ -49,6 +49,22 @@ func TestSavingAnEventAsMainReplacesTheMainEvent(t *testing.T) {
 	client.Get("/").AssertRedirect("/gallery/new-party")
 }
 
+func TestFailingToCreateAMainEventKeepsTheCurrentOne(t *testing.T) {
+	client := tests.New(t)
+	panel := adminPanel(t, client)
+	main := client.Create(factories.Event, func(e *models.Event) { e.IsMain = true })
+	input := mainEventInput(models.Event{
+		Name: "New party", StartsAt: client.Now(), EndsAt: client.Now().Add(time.Hour),
+	}, true)
+	input["kiosk_ids"] = []int64{999_999} // no such kiosk
+
+	panel.PostJSON("/admin/events", input).AssertUnprocessable().AssertInvalid("kiosk_ids")
+
+	client.AssertDatabaseMissing("events", db.Values{"name": "New party"})
+	client.AssertDatabaseHas("events", db.Values{"id": main.ID, "is_main": true})
+	client.Get("/").AssertRedirect("/gallery/" + main.Slug)
+}
+
 func TestSavingAnotherEventKeepsTheMainEvent(t *testing.T) {
 	client := tests.New(t)
 	panel := adminPanel(t, client)
