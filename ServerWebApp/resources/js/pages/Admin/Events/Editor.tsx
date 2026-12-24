@@ -10,6 +10,9 @@ import { useModal } from '@/gallery/useModal';
 import AdminLayout from '@/layouts/AdminLayout';
 import type { EventRecord, Kiosk } from '@/types/admin';
 
+// Lets a button’s label wrap rather than overflow a narrow dialog when the text is enlarged.
+const wrappingButtonClass = 'h-auto min-h-9 max-w-full py-1.5 whitespace-normal';
+
 function localInputValue(value?: string) {
     if (!value) return '';
     const date = new Date(value);
@@ -177,9 +180,9 @@ export default function EventEditor({
                 <p className="mt-2 text-sm leading-6 text-[var(--admin-muted)]" id="main-event-description">
                     The landing page will open this event’s gallery. If another event is main now, this one replaces it.
                 </p>
-                <div className="mt-6 flex justify-end gap-3">
+                <div className="mt-6 flex flex-wrap justify-end gap-3">
                     <Button
-                        className="cursor-pointer rounded-xl"
+                        className={`cursor-pointer rounded-xl ${wrappingButtonClass}`}
                         onClick={() => setConfirming(false)}
                         size="lg"
                         type="button"
@@ -187,7 +190,12 @@ export default function EventEditor({
                     >
                         Cancel
                     </Button>
-                    <Button className={primaryClass} onClick={submit} size="lg" type="button">
+                    <Button
+                        className={`${primaryClass} ${wrappingButtonClass}`}
+                        onClick={submit}
+                        size="lg"
+                        type="button"
+                    >
                         Make main event
                     </Button>
                 </div>
