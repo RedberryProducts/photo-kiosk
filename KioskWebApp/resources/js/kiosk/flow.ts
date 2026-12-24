@@ -24,6 +24,7 @@ export type FlowEvent =
     | { type: 'portraitTaken'; session: number }
     | { type: 'captureFailed'; session: number }
     | { type: 'galleryFailed'; session: number }
+    | { type: 'printSkipped'; session: number }
     | { type: 'printerOffline'; session: number }
     | { type: 'printAccepted'; session: number }
     | { type: 'printDelivered'; session: number }
@@ -68,6 +69,7 @@ export function flow(state: FlowState, event: FlowEvent): FlowState {
                     return { screen: 'fail', session: state.session, retried: state.retried, retry: !state.retried };
                 case 'galleryFailed':
                     return { screen: 'queued', session: state.session };
+                case 'printSkipped':
                 case 'printerOffline':
                     return { screen: 'qr', session: state.session };
                 case 'printAccepted':

@@ -117,3 +117,18 @@ func TestAnAdminAddsAKioskAndSeesItsTokenOnce(t *testing.T) {
 
 	client.Post("/admin/kiosks", url.Values{"name": {""}}).AssertInvalid("name")
 }
+
+func TestAdminControlsPrintingPerKiosk(t *testing.T) {
+	client := tests.New(t)
+	kiosk := createKiosk(t, client, "Entrance", kioskToken)
+	createKiosk(t, client, "Lobby", "other")
+	path := fmt.Sprintf("/admin/kiosks/%d/printing", kiosk.ID)
+	admin := createUser(client, true)
+	browser := inertiaAdmin(t, client.NewBrowser().ActingAs(&admin))
+	client.WithToken(kioskToken).GetJSON("/api/v1/kiosk/me").AssertJSONPath("printing_disabled", false)
+	for _, mode := range []string{"off", "on"} {
+		browser.PutJSON(path, map[string]string{"mode": mode}).AssertRedirect("/admin/kiosks").AssertProp("kiosks.0.printing_disabled", mode == "off")
+		client.WithToken(kioskToken).GetJSON("/api/v1/kiosk/me").AssertJSONPath("printing_disabled", mode == "off")
+		client.WithToken("other").GetJSON("/api/v1/kiosk/me").AssertJSONPath("printing_disabled", false)
+	}
+}

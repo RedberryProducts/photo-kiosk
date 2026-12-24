@@ -52,9 +52,10 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	return web.JSON(map[string]any{
-		"kiosk_id": kiosk.ID,
-		"name":     kiosk.Name,
-		"event_id": eventID,
+		"kiosk_id":          kiosk.ID,
+		"printing_disabled": kiosk.PrintingDisabled,
+		"name":              kiosk.Name,
+		"event_id":          eventID,
 	})
 }
 

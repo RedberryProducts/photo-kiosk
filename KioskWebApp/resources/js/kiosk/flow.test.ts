@@ -7,6 +7,12 @@ const play = (events: FlowEvent[], from: FlowState = initialFlow) => events.redu
 const start: FlowEvent = { type: 'start', session: 1 };
 
 describe('flow', () => {
+    it('goes straight to the gallery QR when paper printing is off', () => {
+        const qr = play([start, { type: 'portraitTaken', session: 1 }, { type: 'printSkipped', session: 1 }]);
+        expect(qr.screen).toBe('qr');
+        expect(flow(qr, { type: 'done' }).screen).toBe('idle');
+    });
+
     it('runs a guest from the blow to the pickup and back to idle', () => {
         const events: FlowEvent[] = [
             start,

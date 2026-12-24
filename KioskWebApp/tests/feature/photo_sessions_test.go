@@ -243,3 +243,10 @@ func TestTheRelayLeavesOutADamageReportWithAGap(t *testing.T) {
 		return strings.HasSuffix(req.URL, "/complete") && req.Data()["roast"] == "roast" && !sent
 	})
 }
+
+func TestDisabledPrintingStillDeliversTheGalleryLink(t *testing.T) {
+	client := connected(t)
+	photoServer(client, map[string]any{"event_id": 42, "printing_disabled": true})
+	client.Upload("/api/photo-sessions", deliverPhotos("roast"), photos()...).AssertOK().
+		AssertJSONPath("url", galleryURL).AssertJSONPath("printing_disabled", true)
+}

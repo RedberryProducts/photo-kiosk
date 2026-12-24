@@ -51,7 +51,7 @@ func Store(r *web.Request) *web.Response {
 			WithStatus(http.StatusServiceUnavailable)
 	}
 
-	return web.JSON(map[string]any{"url": done.SessionGalleryURL, "number": done.ReportNumber})
+	return web.JSON(map[string]any{"url": done.SessionGalleryURL, "number": done.ReportNumber, "printing_disabled": done.PrintingDisabled})
 }
 
 func deliver(r *web.Request, form StoreSession) (cloud.Completed, error) {
@@ -59,11 +59,14 @@ func deliver(r *web.Request, form StoreSession) (cloud.Completed, error) {
 	defer cancel()
 
 	server := services.From(r).Cloud
-	eventID, err := server.ActiveEvent(ctx)
+	kiosk, err := server.Kiosk(ctx)
 	if err != nil {
 		return cloud.Completed{}, err
 	}
-	if err := server.StartSession(ctx, form.SessionID, eventID); err != nil {
+	if kiosk.EventID == nil {
+		return cloud.Completed{}, cloud.ErrNoActiveEvent
+	}
+	if err := server.StartSession(ctx, form.SessionID, *kiosk.EventID); err != nil {
 		return cloud.Completed{}, err
 	}
 
@@ -81,5 +84,7 @@ func deliver(r *web.Request, form StoreSession) (cloud.Completed, error) {
 	}
 
 	// Browsers send multipart text with CRLF line breaks; the stored roast keeps the booth's plain ones.
-	return server.CompleteSession(ctx, form.SessionID, strings.ReplaceAll(form.Roast, "\r\n", "\n"), form.Damage)
+	done, err := server.CompleteSession(ctx, form.SessionID, strings.ReplaceAll(form.Roast, "\r\n", "\n"), form.Damage)
+	done.PrintingDisabled = kiosk.PrintingDisabled
+	return done, err
 }

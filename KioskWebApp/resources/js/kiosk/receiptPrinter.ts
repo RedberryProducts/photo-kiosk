@@ -39,7 +39,7 @@ async function render(receipt: Receipt): Promise<Blob> {
 
 // The signal ends when the booth stops waiting for the printer, so a slow job is dropped instead of printing
 // later, during the next guest's session.
-export async function printReceipt(receipt: Receipt, signal: AbortSignal): Promise<void> {
+export async function printReceipt(receipt: Receipt, signal: AbortSignal): Promise<'printed' | 'skipped'> {
     const image = await render(receipt);
     signal.throwIfAborted();
     const form = new FormData();
@@ -51,4 +51,5 @@ export async function printReceipt(receipt: Receipt, signal: AbortSignal): Promi
         signal,
     });
     if (!response.ok) throw await responseFailure(response, 'Printing');
+    return response.status === 204 ? 'skipped' : 'printed';
 }

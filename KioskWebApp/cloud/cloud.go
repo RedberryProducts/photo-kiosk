@@ -108,23 +108,17 @@ func (c *Client) Roast(ctx context.Context, seed Seed) (json.RawMessage, error) 
 	return json.RawMessage(res.Text()), nil
 }
 
-func (c *Client) ActiveEvent(ctx context.Context) (int64, error) {
+type Kiosk struct {
+	EventID          *int64 `json:"event_id"`
+	PrintingDisabled bool   `json:"printing_disabled"`
+}
+
+func (c *Client) Kiosk(ctx context.Context) (Kiosk, error) {
 	api, err := c.api(requestTimeout)
 	if err != nil {
-		return 0, err
+		return Kiosk{}, err
 	}
-
-	me, err := api.GetJSON[struct {
-		EventID *int64 `json:"event_id"`
-	}](ctx, c.url+"/api/v1/kiosk/me")
-	if err != nil {
-		return 0, fmt.Errorf("cloud: reading the active event: %w", err)
-	}
-	if me.EventID == nil {
-		return 0, ErrNoActiveEvent
-	}
-
-	return *me.EventID, nil
+	return api.GetJSON[Kiosk](ctx, c.url+"/api/v1/kiosk/me")
 }
 
 func (c *Client) StartSession(ctx context.Context, session uuid.UUID, eventID int64) error {
@@ -164,6 +158,7 @@ func (c *Client) UploadPhoto(ctx context.Context, session uuid.UUID, position in
 
 // Completed is a delivered session: its gallery URL, and the report number the receipt prints.
 type Completed struct {
+	PrintingDisabled  bool   `json:"-"`
 	SessionGalleryURL string `json:"session_gallery_url"`
 	ReportNumber      *int   `json:"report_number"`
 }

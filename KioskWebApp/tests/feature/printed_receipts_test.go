@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"go.laravel.com/httpclienttest"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
 
@@ -52,4 +53,19 @@ func TestTheBoothCantPrintAReceiptLongerThanTheLimit(t *testing.T) {
 
 	client.Upload("/api/printed-receipts", url.Values{}, webtest.FakeImage("receipt", "receipt.png", 576, 4001)).
 		AssertStatus(http.StatusUnprocessableEntity)
+}
+
+func TestDisabledPrintingNeverWritesToTheDevice(t *testing.T) {
+	device := filepath.Join(t.TempDir(), "lp0")
+	if err := os.WriteFile(device, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	client := tests.New(t, laraveltest.Env(map[string]string{
+		"SERVER_URL": "https://server.test", "KIOSK_TOKEN": "test", "PRINTER_DEVICE": device,
+	}))
+	httpclienttest.New(client).Respond("server.test/api/v1/kiosk/me", httpclienttest.JSON(map[string]any{"printing_disabled": true}))
+	client.Upload("/api/printed-receipts", url.Values{}, webtest.FakeImage("receipt", "receipt.png", 576, 40)).AssertStatus(http.StatusNoContent)
+	if data, err := os.ReadFile(device); err != nil || len(data) != 0 {
+		t.Fatalf("printer got %d bytes, err %v", len(data), err)
+	}
 }

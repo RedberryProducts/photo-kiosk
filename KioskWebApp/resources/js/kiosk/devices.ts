@@ -25,12 +25,13 @@ export interface Receipt {
 
 /** A delivered session: its gallery link and the report number the receipt prints. */
 export interface Delivered {
+    printingDisabled: boolean;
     url: string;
     number: number | null;
 }
 
 export interface PrintJob {
-    accepted: Promise<void>;
+    accepted: Promise<'printed' | 'skipped'>;
     delivered: Promise<void>;
     failure(): string | null;
 }
@@ -84,9 +85,13 @@ export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSi
         signal,
     });
     if (!response.ok) throw await responseFailure(response, 'Photo delivery');
-    const { url, number } = (await response.json()) as { url?: unknown; number?: unknown };
+    const { url, number, printing_disabled } = (await response.json()) as {
+        url?: unknown;
+        number?: unknown;
+        printing_disabled?: unknown;
+    };
     if (typeof url !== 'string' || url === '') throw new Error('Photo delivery returned no gallery link');
-    return { url, number: typeof number === 'number' ? number : null };
+    return { url, printingDisabled: printing_disabled === true, number: typeof number === 'number' ? number : null };
 }
 
 export function simulatedDevices(sim: Simulation, liveGallery = false, livePrinter = false): Devices {
@@ -99,12 +104,12 @@ export function simulatedDevices(sim: Simulation, liveGallery = false, livePrint
             await wait(1200, signal);
             if (sim.galleryFails) await new Promise<never>(() => {});
             if (!DEMO_GALLERY_URL) throw new Error('Set VITE_GALLERY_URL to the server gallery link');
-            return { url: DEMO_GALLERY_URL, number: demoNumber() };
+            return { url: DEMO_GALLERY_URL, number: demoNumber(), printingDisabled: false };
         },
         roast: requestRoast,
         print(receipt) {
             if (!sim.printerOnline) {
-                const never = new Promise<void>(() => {});
+                const never = new Promise<never>(() => {});
                 return {
                     accepted: never,
                     delivered: never,
@@ -118,9 +123,9 @@ export function simulatedDevices(sim: Simulation, liveGallery = false, livePrint
                 ? printReceipt(receipt, AbortSignal.timeout(BUDGET.printerAckMs - 500)).catch((error: unknown) => {
                       console.error(error);
                       failure = failureText(error);
-                      return new Promise<void>(() => {});
+                      return new Promise<never>(() => {});
                   })
-                : wait(700);
+                : wait(700).then(() => 'printed' as const);
             return { accepted, delivered: accepted.then(() => wait(3500)), failure: () => failure };
         },
     };

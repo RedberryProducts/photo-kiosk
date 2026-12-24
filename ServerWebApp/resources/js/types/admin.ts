@@ -1,4 +1,5 @@
 export interface Kiosk {
+    printing_disabled: boolean;
     id: number;
     name: string;
     created_at: string;

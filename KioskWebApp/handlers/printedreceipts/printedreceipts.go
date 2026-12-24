@@ -57,7 +57,19 @@ func Store(r *web.Request) *web.Response {
 		return message("The receipt image can't be read.", http.StatusUnprocessableEntity)
 	}
 
-	if err := services.From(r).Printer.Print(r, img); err != nil {
+	svc := services.From(r)
+	// Recheck at print time for stale screens and direct requests. Standalone booths have no admin server.
+	if svc.Server.URL != "" || svc.Server.Token != "" {
+		kiosk, err := svc.Cloud.Kiosk(r)
+		if err != nil {
+			slog.WarnContext(r, "Skipping paper receipt because printing settings are unavailable.", "error", err)
+			return web.NoContent()
+		}
+		if kiosk.PrintingDisabled {
+			return web.NoContent()
+		}
+	}
+	if err := svc.Printer.Print(r, img); err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			slog.InfoContext(r, "The booth gave up on the receipt before it printed.", "error", err)
 

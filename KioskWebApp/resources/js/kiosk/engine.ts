@@ -346,11 +346,19 @@ export class Kiosk {
         }
         const { url, number } = delivered;
         s.url = url;
+        if (delivered.printingDisabled) {
+            this.dispatch({ type: 'printSkipped', session: s.id });
+            return;
+        }
         const scoreA = 5 + Math.floor(Math.random() * 11);
         const scoreB = 10 + Math.floor(Math.random() * 36);
         const job = this.devices.print({ packet, scores: [scoreA, scoreB], url, number });
         const ack = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), BUDGET.printerAckMs));
-        const accepted = await Promise.race([job.accepted.then(() => true), ack]);
+        const accepted = await Promise.race([job.accepted, ack]);
+        if (accepted === 'skipped') {
+            this.dispatch({ type: 'printSkipped', session: s.id });
+            return;
+        }
         if (!accepted) {
             this.lastFailure = job.failure() ?? `The printer didn't answer within ${BUDGET.printerAckMs / 1000} s`;
             this.dispatch({ type: 'printerOffline', session: s.id });

@@ -27,6 +27,7 @@ describe('deliverSession', () => {
         await expect(deliverSession(delivery, signal)).resolves.toEqual({
             url: 'https://server.test/s/1',
             number: 257,
+            printingDisabled: false,
         });
 
         const [path, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
@@ -46,11 +47,12 @@ describe('deliverSession', () => {
     });
 
     it('has no number when the server sends none', async () => {
-        respond(200, { url: 'https://server.test/s/1' });
+        respond(200, { url: 'https://server.test/s/1', printing_disabled: true });
 
         await expect(deliverSession(delivery, new AbortController().signal)).resolves.toEqual({
             url: 'https://server.test/s/1',
             number: null,
+            printingDisabled: true,
         });
     });
 

@@ -55,6 +55,36 @@ function KioskToken({ token }: { token: string }) {
     );
 }
 
+function PaperPrinting({ kiosk }: { kiosk: Kiosk }) {
+    const enabled = !kiosk.printing_disabled;
+    return (
+        <Form action={`/admin/kiosks/${kiosk.id}/printing`} method="put" options={{ preserveScroll: true }}>
+            {({ processing, errors }) => (
+                <>
+                    <input name="mode" type="hidden" value={enabled ? 'off' : 'on'} />
+                    <button
+                        aria-checked={enabled}
+                        aria-label={`Paper printing for ${kiosk.name}`}
+                        className="flex cursor-pointer items-center gap-2 text-sm font-medium disabled:opacity-50"
+                        disabled={processing}
+                        role="switch"
+                        type="submit"
+                    >
+                        Paper printing
+                        <span
+                            className={`flex h-5 w-9 rounded-full p-0.5 ${enabled ? 'justify-end bg-emerald-700' : 'bg-zinc-500'}`}
+                        >
+                            <span className="size-4 rounded-full bg-white" />
+                        </span>
+                        {enabled ? 'On' : 'Off'}
+                    </button>
+                    <FieldError>{errors.mode}</FieldError>
+                </>
+            )}
+        </Form>
+    );
+}
+
 function KioskName({ kiosk }: { kiosk: Kiosk }) {
     const [editing, setEditing] = useState(false);
 
@@ -280,7 +310,10 @@ export default function Kiosks({ kiosks, assignments }: { kiosks: Kiosk[] | null
                             const assignment = byKiosk.get(kiosk.id);
                             return (
                                 <li className={rowClass} key={kiosk.id}>
-                                    <KioskName kiosk={kiosk} />
+                                    <div className="grid gap-2">
+                                        <KioskName kiosk={kiosk} />
+                                        <PaperPrinting kiosk={kiosk} />
+                                    </div>
                                     <div className="flex flex-wrap items-center gap-4">
                                         <span className="grid gap-1 text-sm text-[var(--admin-muted)] sm:text-right">
                                             {assignment?.event ? (
