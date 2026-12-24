@@ -25,6 +25,8 @@ type eventFields struct {
 	KioskIDs []int64   `json:"kiosk_ids"`
 	// FaceSearch lets guests pick their face or send a selfie to find their photos.
 	FaceSearch bool `json:"face_search"`
+	// IsMain makes this the event the landing page opens, in place of the current one.
+	IsMain bool `json:"is_main"`
 }
 
 func (f *eventFields) Rules() validation.Rules {
@@ -62,8 +64,14 @@ func Store(r *web.Request) *web.Response {
 
 	event := models.Event{
 		Name: form.Name, StartsAt: form.StartsAt.UTC(), EndsAt: form.EndsAt.UTC(), FaceSearch: form.FaceSearch,
+		IsMain: form.IsMain,
 	}
 	err = db.Transaction(r, func(ctx context.Context) error {
+		if form.IsMain {
+			if err := actions.ReplaceMainEvent(ctx); err != nil {
+				return err
+			}
+		}
 		slug, err := models.UniqueEventSlug(ctx, form.Name)
 		if err != nil {
 			return err
@@ -120,6 +128,11 @@ func Update(r *web.Request) *web.Response {
 
 	turnedOn := false
 	event, err := db.TransactionValue(r, func(ctx context.Context) (models.Event, error) {
+		if form.IsMain {
+			if err := actions.ReplaceMainEvent(ctx); err != nil {
+				return models.Event{}, err
+			}
+		}
 		event, err := models.Events().LockForUpdate().FromRoute(r.WithContext(ctx), "event")
 		if err != nil {
 			return event, err
@@ -142,6 +155,7 @@ func Update(r *web.Request) *web.Response {
 		event.StartsAt = startsAt
 		event.EndsAt = endsAt
 		event.FaceSearch = form.FaceSearch
+		event.IsMain = form.IsMain
 		if err := model.Save(ctx, &event); err != nil {
 			return event, err
 		}
@@ -184,6 +198,7 @@ func Destroy(r *web.Request) *web.Response {
 
 		now := date.Now(ctx).UTC()
 		event.DeletedAt = &now
+		event.IsMain = false
 		if err := model.Save(ctx, &event); err != nil {
 			return err
 		}

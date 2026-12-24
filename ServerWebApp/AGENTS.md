@@ -40,6 +40,12 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - Scope photos to the requested event before cursor pagination. Preserve descending order by `captured_at` then `id` so equal timestamps have a stable order.
 - Run `go test -count=1 ./tests/feature -run TestEventGallery` after gallery changes. Check the pagination contract in README.md.
 
+## Main event
+
+- At most one event is main (`events.is_main`, held to one by the `events_main_unique` index); admins choose it on the event form. `/` redirects to its gallery, and lists the events when none is main. An ended event stays main until an admin changes it; deleting it clears the flag.
+- Mark an event main only after `actions.ReplaceMainEvent`, called before locking any event.
+- Run `go test -count=1 ./tests/feature -run 'MainEvent|HomePage'` after changes here.
+
 ## Photo sessions
 
 - The kiosk generates the session UUID. `(photo_session_id, position)` is the retry key for session uploads; a repeat returns the stored photo and never replaces its file.
