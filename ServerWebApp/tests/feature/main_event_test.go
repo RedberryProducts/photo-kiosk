@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -140,24 +141,31 @@ func TestTwoAdminsChoosingAMainEventAtOnceBothSucceed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = hold.Rollback(ctx) }()
+	var saving sync.WaitGroup
+	defer func() {
+		// Even a failed test lets both saves finish before the cleanup deletes their events.
+		_ = hold.Rollback(ctx)
+		saving.Wait()
+	}()
 	if _, err := hold.Exec(ctx, "select id from events where id in (?, ?) for update", first.ID, second.ID); err != nil {
 		t.Fatal(err)
 	}
 
 	saves := make(chan *webtest.Response, 2)
 	for _, event := range []models.Event{first, second} {
-		go func() {
+		saving.Go(func() {
 			saves <- panel.PutJSON(fmt.Sprintf("/admin/events/%d", event.ID), mainEventInput(event, true))
-		}()
+		})
 	}
 	waitForBlockedQueries(t, ctx, 2)
 	if err := hold.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
 
-	for range 2 {
-		if save := <-saves; save.Status != http.StatusOK {
+	saving.Wait()
+	close(saves)
+	for save := range saves {
+		if save.Status != http.StatusOK {
 			t.Errorf("a save answered %d: %v", save.Status, save.Cause)
 		}
 	}
