@@ -136,6 +136,7 @@ export default function EventEditor({
                     <div className="grid gap-1">
                         <label className="flex items-center gap-3 text-sm font-medium" htmlFor="is-main">
                             <input
+                                aria-describedby="is-main-help"
                                 checked={form.data.is_main}
                                 className="size-4 accent-[var(--admin-accent)]"
                                 id="is-main"
@@ -145,7 +146,7 @@ export default function EventEditor({
                             />
                             Main event
                         </label>
-                        <p className="pl-7 text-sm text-[var(--admin-muted)]">
+                        <p className="pl-7 text-sm text-[var(--admin-muted)]" id="is-main-help">
                             The landing page opens this event’s gallery. Replaces the current main event.
                         </p>
                     </div>
