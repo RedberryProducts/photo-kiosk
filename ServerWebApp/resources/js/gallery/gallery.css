@@ -268,10 +268,6 @@
     color: var(--paper);
 }
 
-.wb-actions > .wb-copy-photo {
-    flex: 1.15;
-}
-
 .wb-actions > button:hover:not(:disabled) {
     color: #fff;
 }
