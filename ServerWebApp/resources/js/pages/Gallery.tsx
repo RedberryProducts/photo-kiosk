@@ -115,7 +115,6 @@ export default function Gallery(props: GalleryProps) {
                         <div className="wb-actions">
                             <button
                                 type="button"
-                                className="wb-copy-photo"
                                 disabled={!gallery.ready}
                                 onClick={() => void gallery.copyPhoto(false)}
                             >
