@@ -18,10 +18,12 @@ type Event struct {
 	StartsAt time.Time `json:"starts_at"`
 	EndsAt   time.Time `json:"ends_at"`
 	// FaceSearch lets guests find their visits by selfie or by their face in a photo.
-	FaceSearch bool       `json:"face_search"`
-	DeletedAt  *time.Time `json:"-"`
-	CreatedAt  time.Time  `json:"created_at"`
-	UpdatedAt  time.Time  `json:"updated_at"`
+	FaceSearch bool `json:"face_search"`
+	// IsMain is true for the one event whose gallery the landing page opens.
+	IsMain    bool       `json:"is_main"`
+	DeletedAt *time.Time `json:"-"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
 }
 
 func Events() *model.Builder[Event] {

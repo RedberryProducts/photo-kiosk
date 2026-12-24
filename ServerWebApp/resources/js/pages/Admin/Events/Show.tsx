@@ -2,7 +2,7 @@ import { Form, Link, useForm } from '@inertiajs/react';
 import { Pencil, Trash2, Unlink } from 'lucide-react';
 import type { FormEvent } from 'react';
 import KioskPicker from '@/components/admin/KioskPicker';
-import { EmptyState, PageHeading, Panel, PanelLink, primaryClass, rowClass } from '@/components/admin/panel';
+import { EmptyState, MainBadge, PageHeading, Panel, PanelLink, primaryClass, rowClass } from '@/components/admin/panel';
 import { Button } from '@/components/ui/button';
 import AdminLayout from '@/layouts/AdminLayout';
 import { type Assignment, type EventRecord, type Kiosk, displayDate, eventStatus } from '@/types/admin';
@@ -59,11 +59,14 @@ export default function ShowEvent({ event, assignments, available_kiosks, now }:
             </div>
             <PageHeading
                 action={
-                    <Button asChild className="rounded-xl" size="lg" variant="outline">
-                        <Link href={`${href}/edit`}>
-                            <Pencil aria-hidden="true" /> Edit event
-                        </Link>
-                    </Button>
+                    <div className="flex items-center gap-3">
+                        {event.is_main && <MainBadge />}
+                        <Button asChild className="rounded-xl" size="lg" variant="outline">
+                            <Link href={`${href}/edit`}>
+                                <Pencil aria-hidden="true" /> Edit event
+                            </Link>
+                        </Button>
+                    </div>
                 }
                 description={`${displayDate(event.starts_at)} – ${displayDate(event.ends_at)} · ${status}`}
                 title={event.name}

@@ -1,5 +1,5 @@
 import { CalendarDays, Plus } from 'lucide-react';
-import { EmptyState, PageHeading, Panel, PanelLink, PrimaryLink, rowClass } from '@/components/admin/panel';
+import { EmptyState, MainBadge, PageHeading, Panel, PanelLink, PrimaryLink, rowClass } from '@/components/admin/panel';
 import AdminLayout from '@/layouts/AdminLayout';
 import { type EventRecord, displayDate, eventStatus } from '@/types/admin';
 
@@ -32,9 +32,12 @@ export default function Events({ events, now }: { events: EventRecord[] | null; 
                                         </span>
                                     </div>
                                 </div>
-                                <span className="rounded-full bg-[var(--admin-accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--admin-accent)]">
-                                    {eventStatus(event, now)}
-                                </span>
+                                <div className="flex items-center gap-2">
+                                    {event.is_main && <MainBadge />}
+                                    <span className="rounded-full bg-[var(--admin-accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--admin-accent)]">
+                                        {eventStatus(event, now)}
+                                    </span>
+                                </div>
                             </li>
                         ))}
                     </ul>
