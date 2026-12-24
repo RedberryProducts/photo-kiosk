@@ -25,8 +25,13 @@ type eventFields struct {
 	KioskIDs []int64   `json:"kiosk_ids"`
 	// FaceSearch lets guests pick their face or send a selfie to find their photos.
 	FaceSearch bool `json:"face_search"`
-	// IsMain makes this the event the landing page opens, in place of the current one.
-	IsMain bool `json:"is_main"`
+	// IsMain makes this the event the landing page opens, in place of the current one. The edit form sends it only
+	// when the admin changed it, so a form opened before another admin's choice doesn't undo that choice.
+	IsMain *bool `json:"is_main"`
+}
+
+func (f *eventFields) marksMain() bool {
+	return f.IsMain != nil && *f.IsMain
 }
 
 func (f *eventFields) Rules() validation.Rules {
@@ -64,10 +69,10 @@ func Store(r *web.Request) *web.Response {
 
 	event := models.Event{
 		Name: form.Name, StartsAt: form.StartsAt.UTC(), EndsAt: form.EndsAt.UTC(), FaceSearch: form.FaceSearch,
-		IsMain: form.IsMain,
+		IsMain: form.marksMain(),
 	}
 	err = db.Transaction(r, func(ctx context.Context) error {
-		if form.IsMain {
+		if form.marksMain() {
 			if err := actions.ReplaceMainEvent(ctx); err != nil {
 				return err
 			}
@@ -128,7 +133,7 @@ func Update(r *web.Request) *web.Response {
 
 	turnedOn := false
 	event, err := db.TransactionValue(r, func(ctx context.Context) (models.Event, error) {
-		if form.IsMain {
+		if form.marksMain() {
 			if err := actions.ReplaceMainEvent(ctx); err != nil {
 				return models.Event{}, err
 			}
@@ -155,7 +160,9 @@ func Update(r *web.Request) *web.Response {
 		event.StartsAt = startsAt
 		event.EndsAt = endsAt
 		event.FaceSearch = form.FaceSearch
-		event.IsMain = form.IsMain
+		if form.IsMain != nil {
+			event.IsMain = *form.IsMain
+		}
 		if err := model.Save(ctx, &event); err != nil {
 			return event, err
 		}

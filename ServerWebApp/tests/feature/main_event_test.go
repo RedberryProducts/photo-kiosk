@@ -80,6 +80,26 @@ func TestDeletingTheMainEventClearsIt(t *testing.T) {
 	client.Get("/").AssertOK().AssertInertia("Events/Index")
 }
 
+// The form leaves is_main out unless the admin changed it, so a form opened before another admin chose a main event
+// doesn't undo that choice.
+func TestSavingAnEventWithoutTheMainFlagKeepsIt(t *testing.T) {
+	client := tests.New(t)
+	panel := adminPanel(t, client)
+	main := client.Create(factories.Event, func(e *models.Event) { e.IsMain = true })
+	other := client.Create(factories.Event)
+
+	for _, event := range []models.Event{main, other} {
+		input := mainEventInput(event, false)
+		delete(input, "is_main")
+		input["name"] = "Renamed party"
+		panel.PutJSON(fmt.Sprintf("/admin/events/%d", event.ID), input).
+			AssertProp("event.name", "Renamed party").
+			AssertProp("event.is_main", event.IsMain)
+	}
+
+	client.Get("/").AssertRedirect("/gallery/" + main.Slug)
+}
+
 func mainEventInput(event models.Event, isMain bool) map[string]any {
 	return map[string]any{
 		"name": event.Name, "starts_at": event.StartsAt, "ends_at": event.EndsAt, "is_main": isMain,

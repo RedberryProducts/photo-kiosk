@@ -24,13 +24,15 @@ export default function EventEditor({
     event?: EventRecord;
     available_kiosks?: Kiosk[] | null;
 }) {
+    // Kept from when the form opened: a failed save refreshes the event, but the checkbox still shows the old value.
+    const [wasMain] = useState(event?.is_main ?? false);
     const form = useForm({
         name: event?.name ?? '',
         starts_at: localInputValue(event?.starts_at),
         ends_at: localInputValue(event?.ends_at),
         kiosk_ids: [] as number[],
         face_search: event?.face_search ?? false,
-        is_main: event?.is_main ?? false,
+        is_main: wasMain,
     });
     const [confirming, setConfirming] = useState(false);
     const dialog = useModal(confirming, () => setConfirming(false));
@@ -48,7 +50,7 @@ export default function EventEditor({
             form.setError(errors);
             return;
         }
-        if (form.data.is_main && !event?.is_main) {
+        if (form.data.is_main && !wasMain) {
             setConfirming(true);
             return;
         }
@@ -60,6 +62,8 @@ export default function EventEditor({
         setConfirming(false);
         form.transform((values) => ({
             ...values,
+            // Sent only when changed, so saving an old form doesn’t undo another admin’s choice.
+            is_main: values.is_main === wasMain ? undefined : values.is_main,
             starts_at: new Date(values.starts_at).toISOString(),
             ends_at: new Date(values.ends_at).toISOString(),
         }));
