@@ -6,12 +6,14 @@ import (
 	"uuid"
 
 	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/actions"
-	"app/handlers/kiosk"
+	"app/models"
 )
 
 type OfflineSession struct {
@@ -34,13 +36,25 @@ func StoreOffline(r *web.Request) *web.Response {
 	if form.SessionID[6]>>4 != 4 || form.SessionID[8]>>6 != 2 {
 		return web.Abort(http.StatusUnprocessableEntity)
 	}
-	kioskID := kiosk.Current(r).ID
-	eventID, err := actions.EventAtCapture(r, kioskID, form.CapturedAt)
+	kioskID := r.User[models.Kiosk]().ID
+	// A retry can acknowledge an existing visit even after the event closes.
+	// Each new photo still requires an active assignment.
+	existing, err := model.Find[models.PhotoSession](r, form.SessionID)
+	if err == nil {
+		if existing.KioskID != kioskID || !actions.OfflineVisit(existing) {
+			return web.Abort(http.StatusConflict)
+		}
+		return web.JSON(existing)
+	}
+	if !db.IsNotFound(err) {
+		return web.Fail(err)
+	}
+	eventID, err := actions.ActiveEventForCapture(r, kioskID, form.CapturedAt)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if eventID == nil {
-		return web.Abortf(http.StatusForbidden, "No event assignment at capture time.")
+		return web.Abortf(http.StatusForbidden, "No active assignment covers this capture.")
 	}
 	// The prefix keeps these URLs separate from legacy random base32 tokens.
 	token := "k-" + form.SessionID.String()
@@ -48,7 +62,7 @@ func StoreOffline(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if session.KioskID != kioskID || session.EventID != *eventID || session.ShareToken == nil || *session.ShareToken != token {
+	if session.KioskID != kioskID || session.EventID != *eventID || !actions.OfflineVisit(session) {
 		return web.Abort(http.StatusConflict)
 	}
 	if created {

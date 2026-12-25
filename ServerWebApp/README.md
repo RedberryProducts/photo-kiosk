@@ -28,6 +28,10 @@ After applying migrations, run `laravel admin:create` and follow the prompts to 
 
 User email addresses must be unique regardless of case. The migration checks existing rows and stops with the conflicting email and user IDs if it finds duplicates; resolve those accounts before rerunning migrations. It blocks writes to `users` during the check and index creation, and preserves existing email casing.
 
+### AI captions
+
+Laravel Go v0.5.0 generates structured captions with its AI SDK. Set `AI_PROVIDER=gemini` and `GEMINI_API_KEY`, or `AI_PROVIDER=openai` and `OPENAI_API_KEY`. The previous `AI_PROVIDER=google` and `AI_API_KEY` settings still work. The provider-specific key takes precedence. Set `AI_MODEL` to override the provider model and `AI_REASONING` to override the default effort. Without a key the kiosk uses its built-in captions. Provider tests use local HTTP endpoints.
+
 ### Face recognition
 
 The `faces` package finds the faces in a photo and turns each into a fingerprint, using the InsightFace `buffalo_l` models through ONNX Runtime (cgo). Download both once:
@@ -97,7 +101,7 @@ A successful upload or retry returns HTTP 200 with the photo record in `data`. M
 
 A booth visit groups two photos into one session. The kiosk generates the session UUID, so it can repeat any request after a lost response. All of its routes use the kiosk token.
 
-Offline-capable kiosks use `POST /api/v1/offline-photo-sessions` in place of step 1. They send a random UUIDv4 as `session_id` and an RFC 3339 `captured_at`. The server uses the kiosk’s assignment at that instant, including assignments that have ended, and reserves the unique share token `k-<session_id>`. Upload both positions with that same capture time. These visits can resume after a multi-day outage. Legacy clients continue to use all three steps below.
+Offline-capable kiosks use `POST /api/v1/offline-photo-sessions` in place of step 1. They send a random UUIDv4 as `session_id` and an RFC 3339 `captured_at`. The same active assignment and event must cover both capture and upload. The server reserves the unique share token `k-<session_id>`. Upload both positions with that same capture time. After the cutoff, the server can acknowledge stored photos but refuses new ones. Legacy clients continue to use all three steps below.
 
 1. `POST /api/v1/photo-sessions` with JSON `{"session_id": "<uuid>", "event_id": 42}` starts an `in_progress` session for the kiosk's active event.
 2. `POST /api/v1/photos` with multipart `photo`, `captured_at`, `photo_session_id` and `position` (`1` or `2`) uploads one photo. The kiosk and event come from the session, and `client_photo_id` is not sent. `(photo_session_id, position)` is the retry key: a repeat returns the stored photo and keeps its image, even after the assignment ends.

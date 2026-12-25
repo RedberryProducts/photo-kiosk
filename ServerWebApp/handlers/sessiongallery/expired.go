@@ -28,8 +28,9 @@ func Expired(r *web.Request, event *models.Event) *web.Response {
 
 // Only completed visits can expire. A QR may be printed before the server knows its token.
 func expiredFor(r *web.Request, shareToken string) *web.Response {
-	event, err := model.Query[models.Event]().
-		WhereRaw("id = (select event_id from photo_sessions where share_token = ? and status = ?)", shareToken, models.PhotoSessionCompleted).First(r)
+	sessions := model.Query[models.PhotoSession]().WhereEq("share_token", shareToken).
+		WhereEq("status", models.PhotoSessionCompleted).Select("event_id")
+	event, err := model.Query[models.Event]().WhereIn("id", sessions).First(r)
 	if db.IsNotFound(err) {
 		if r.ExpectsJSON() {
 			return web.JSON(map[string]string{"message": "Images are being uploaded"}).WithStatus(http.StatusNotFound).WithHeader("Cache-Control", "no-store")

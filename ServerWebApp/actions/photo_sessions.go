@@ -54,7 +54,7 @@ func PhotoSessionAbandoned(ctx context.Context, session models.PhotoSession) boo
 // only what an older server left out of a visit it completed is filled in (catchUp).
 func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string, damage *models.Damage) (models.PhotoSession, error) {
 	return db.TransactionValue(ctx, func(ctx context.Context) (models.PhotoSession, error) {
-		eventID, err := db.SelectOne[int64](ctx, "select event_id from photo_sessions where id = ?", id)
+		eventID, err := model.Query[models.PhotoSession]().WhereEq("id", id).Value[int64](ctx, "event_id")
 		if err != nil {
 			return models.PhotoSession{}, err
 		}
@@ -119,7 +119,14 @@ func lockNumbering(ctx context.Context, eventID int64) error {
 
 // nextReportNumber is the event's next visit number; the caller holds its numbering lock.
 func nextReportNumber(ctx context.Context, eventID int64) (int, error) {
-	return db.SelectOne[int](ctx, `select coalesce(max(report_number), 0) + 1 from photo_sessions where event_id = ?`, eventID)
+	last, err := model.Query[models.PhotoSession]().WhereEq("event_id", eventID).Max[*int](ctx, "report_number")
+	if err != nil {
+		return 0, err
+	}
+	if last == nil {
+		return 1, nil
+	}
+	return *last + 1, nil
 }
 
 // catchUp gives a visit an older server completed during a deploy what it left out: a report number, the searched
@@ -153,9 +160,8 @@ func catchUp(ctx context.Context, session *models.PhotoSession, damage *models.D
 // visits. Each event is numbered under its own numbering lock, so a visit completed meanwhile can't take a number
 // twice.
 func NumberUnnumberedVisits(ctx context.Context) error {
-	events, err := db.Select[int64](ctx, `
-		select distinct event_id from photo_sessions where status = ? and report_number is null order by event_id`,
-		models.PhotoSessionCompleted)
+	events, err := model.Query[models.PhotoSession]().WhereEq("status", models.PhotoSessionCompleted).
+		WhereNull("report_number").Distinct().OrderBy("event_id").Pluck[int64](ctx, "event_id")
 	if err != nil {
 		return err
 	}
@@ -196,7 +202,7 @@ func SharedPhotoSession(ctx context.Context, shareToken string) (models.PhotoSes
 	return model.Query[models.PhotoSession]().
 		WhereEq("share_token", shareToken).
 		// A deleted event's photos are gone for guests too.
-		WhereRaw("exists (select 1 from events e where e.id = event_id and e.deleted_at is null)").
+		HasWhere("event", func(q *model.Builder[models.Event]) *model.Builder[models.Event] { return q.WhereNull("deleted_at") }).
 		WhereEq("status", models.PhotoSessionCompleted).
 		Where("gallery_expires_at", ">", date.Now(ctx).UTC()).First(ctx)
 }

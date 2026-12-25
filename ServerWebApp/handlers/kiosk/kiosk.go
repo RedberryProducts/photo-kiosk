@@ -2,10 +2,11 @@
 package kiosk
 
 import (
-	"context"
+	"errors"
 	"net/http"
 	"strconv"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
@@ -13,39 +14,27 @@ import (
 	"app/models"
 )
 
-type contextKey struct{}
-
-// Authenticate resolves the kiosk from its bearer token and refuses the request without one.
-type Authenticate struct{}
-
-func (Authenticate) Handle(r *web.Request, next web.Next) *web.Response {
-	token := r.BearerToken()
-	if token == "" {
-		return unauthorized()
+// API reads assignments from the writer so detachments take effect immediately.
+func API(r *web.Request, next web.Next) *web.Response {
+	res := next(r.WithContext(db.ReadFromWriter(r)))
+	if errors.Is(res.Cause(), auth.ErrUnauthenticated) {
+		return web.Abortf(http.StatusUnauthorized, "A valid kiosk token is required.").WithHeader("WWW-Authenticate", "Bearer")
 	}
-
-	ctx := db.ReadFromWriter(r)
-	kiosk, err := models.Kiosks().
-		WhereEq("token_hash", models.HashKioskToken(token)).
-		First(ctx)
-	if db.IsNotFound(err) {
-		return unauthorized()
-	}
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	return next(r.WithContext(context.WithValue(ctx, contextKey{}, kiosk)))
+	return res
 }
 
-// Current returns the kiosk that Authenticate resolved for this request.
-func Current(ctx context.Context) models.Kiosk {
-	return ctx.Value(contextKey{}).(models.Kiosk)
+func FromToken(r *web.Request) (*models.Kiosk, error) {
+	token := r.BearerToken()
+	if token == "" {
+		return nil, nil
+	}
+	kiosk, err := models.Kiosks().WhereEq("token_hash", models.HashKioskToken(token)).First(r)
+	return auth.Found(&kiosk, err)
 }
 
 // Show tells a kiosk who it is and which event it serves; a nil event means it must stay blocked.
 func Show(r *web.Request) *web.Response {
-	kiosk := Current(r)
+	kiosk := r.User[models.Kiosk]()
 	eventID, err := actions.ActiveEventID(r, kiosk.ID)
 	if err != nil {
 		return web.Fail(err)
@@ -62,9 +51,4 @@ func Show(r *web.Request) *web.Response {
 // Channel is the private channel a kiosk and its web terminal talk on.
 func Channel(kioskID int64) string {
 	return "kiosk." + strconv.FormatInt(kioskID, 10)
-}
-
-func unauthorized() *web.Response {
-	return web.Abortf(http.StatusUnauthorized, "A valid kiosk token is required.").
-		WithHeader("WWW-Authenticate", "Bearer")
 }

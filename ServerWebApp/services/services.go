@@ -1,7 +1,9 @@
 package services
 
 import (
+	"cmp"
 	"context"
+	"strings"
 	"sync"
 
 	laravel "go.laravel.com"
@@ -30,14 +32,17 @@ func New(env *config.Env, app *laravel.App) Services {
 		Models:  env.String("FACES_MODELS", faces.DefaultFiles.Models),
 	}
 
+	provider := env.Value("AI_PROVIDER", roast.Google, roast.ParseProvider)
+	prefix := strings.ToUpper(string(provider))
+	apiKey := cmp.Or(env.String(prefix+"_API_KEY"), env.String("AI_API_KEY"))
 	return Services{
 		Faces:     loadOnce(func() (faces.Finder, error) { return faces.New(files.Library, files.Models) }),
 		FaceFiles: files,
 		Roasts: roast.NewWriter(roast.Config{
-			Provider:  env.Value("AI_PROVIDER", roast.Google, roast.ParseProvider),
-			APIKey:    env.String("AI_API_KEY", ""),
-			Model:     env.String("AI_MODEL", ""),
-			Reasoning: env.String("AI_REASONING", ""),
+			Provider:  provider,
+			APIKey:    apiKey,
+			Model:     cmp.Or(env.String("AI_MODEL"), env.String(prefix+"_MODEL")),
+			Reasoning: env.String("AI_REASONING"),
 		}),
 	}
 }

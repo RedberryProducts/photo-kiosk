@@ -12,7 +12,6 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
-	"app/handlers/kiosk"
 	"app/models"
 )
 
@@ -38,7 +37,7 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	kioskID := kiosk.Current(r).ID
+	kioskID := r.User[models.Kiosk]().ID
 
 	created := false
 	session, err := model.Find[models.PhotoSession](r, form.SessionID)

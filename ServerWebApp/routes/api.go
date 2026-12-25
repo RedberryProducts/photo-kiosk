@@ -2,6 +2,7 @@ package routes
 
 import (
 	laravel "go.laravel.com"
+	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
@@ -18,7 +19,7 @@ import (
 func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
 
-	route.Prefix("v1").Middleware(kiosk.Authenticate{}).Group(func(route *routing.Router) {
+	route.Prefix("v1").Middleware(web.MiddlewareFunc(kiosk.API), auth.Via(kiosk.FromToken)).Group(func(route *routing.Router) {
 		route.Post("/photos", photos.Store).Name("photos.store").
 			Limits(web.Limits{Files: 1, Uploads: 11 << 20})
 		route.Post("/offline-photo-sessions", photosessions.StoreOffline)

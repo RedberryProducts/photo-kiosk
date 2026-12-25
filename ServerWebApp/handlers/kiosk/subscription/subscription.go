@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/kiosk"
+	"app/models"
 )
 
 type form struct {
@@ -32,7 +33,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	channel := kiosk.Channel(kiosk.Current(r).ID)
+	channel := kiosk.Channel(r.User[models.Kiosk]().ID)
 	if input.ChannelName != "private-"+channel {
 		return web.Abort(http.StatusForbidden)
 	}

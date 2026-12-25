@@ -21,7 +21,7 @@ func TestEventGalleryOpensBySlug(t *testing.T) {
 	client := tests.New(t)
 	client.FreezeSecond()
 	event := client.Create(factories.Event)
-	client.Create(factories.Photo.For("event", event))
+	client.Create(factories.Photo.For(event))
 
 	bySlug := client.GetJSON("/gallery/"+event.Slug).AssertOK().
 		AssertJSONPath("id", event.ID).
@@ -43,10 +43,10 @@ func TestEventGalleryBySlugPaginates(t *testing.T) {
 	client := tests.New(t)
 	event := client.Create(factories.Event)
 	now := client.Now().UTC().Truncate(time.Second)
-	oldest := client.Create(factories.Photo.For("event", event), func(p *models.Photo) {
+	oldest := client.Create(factories.Photo.For(event), func(p *models.Photo) {
 		p.CapturedAt = now.Add(-time.Hour)
 	})
-	client.CreateMany(20, factories.Photo.For("event", event), func(p *models.Photo) {
+	client.CreateMany(20, factories.Photo.For(event), func(p *models.Photo) {
 		p.CapturedAt = now
 	})
 
