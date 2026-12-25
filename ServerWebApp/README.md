@@ -97,6 +97,8 @@ A successful upload or retry returns HTTP 200 with the photo record in `data`. M
 
 A booth visit groups two photos into one session. The kiosk generates the session UUID, so it can repeat any request after a lost response. All of its routes use the kiosk token.
 
+Offline-capable kiosks use `POST /api/v1/offline-photo-sessions` in place of step 1. They send a random UUIDv4 as `session_id` and an RFC 3339 `captured_at`. The server uses the kiosk’s assignment at that instant, including assignments that have ended, and reserves the unique share token `k-<session_id>`. Upload both positions with that same capture time. These visits can resume after a multi-day outage. Legacy clients continue to use all three steps below.
+
 1. `POST /api/v1/photo-sessions` with JSON `{"session_id": "<uuid>", "event_id": 42}` starts an `in_progress` session for the kiosk's active event.
 2. `POST /api/v1/photos` with multipart `photo`, `captured_at`, `photo_session_id` and `position` (`1` or `2`) uploads one photo. The kiosk and event come from the session, and `client_photo_id` is not sent. `(photo_session_id, position)` is the retry key: a repeat returns the stored photo and keeps its image, even after the assignment ends.
 3. `POST /api/v1/photo-sessions/{session_id}/complete` closes the session once both positions hold a photo. It does not check the assignment. The optional JSON field `roast` (up to 500 characters) stores the caption the guest saw on the booth screen, with lines joined by `\n`. The optional object `damage` stores the rest of the damage report the receipt printed: `item_a`, `item_b`, `condition`, `repair`, `warranty` and `bright_side`, each required and up to 200 characters. The first completion decides both; a retry cannot change them, and only fills in a `damage` the first one left out.
@@ -107,7 +109,7 @@ A booth visit groups two photos into one session. The kiosk generates the sessio
 | Upload | New photo or retry | | Another kiosk's session, or a new photo without an active assignment for the session's event | Unknown session | Session already completed | Invalid file, `captured_at` or `position` |
 | Complete | Completed now or earlier | | Another kiosk's session | Unknown session | A position is still empty | `roast` longer than 500 characters, or a `damage` part missing or longer than 200 |
 
-The completion response is the signal that the QR code can be shown and printed. A retry returns the same body:
+Offline kiosks can print the reserved URL before connecting. Legacy kiosks wait for the completion response. A retry returns the same body:
 
 ```json
 {
@@ -131,7 +133,7 @@ Each page contains up to 20 photos, newest capture first. Higher IDs come first 
 
 `GET /gallery/{slug}` with `Accept: application/json` returns the same gallery by the event's slug; a browser gets the public gallery page instead (see "Public gallery"). Each event gets a unique ASCII slug from its name when it is created (`company-party`, then `company-party-2`; a name without Latin, Greek or Cyrillic letters becomes `event`). Renaming the event keeps the slug.
 
-`GET /s/{share_token}` returns one completed photo session: `session_id`, `report_number`, `event_name`, `event_gallery_url`, `roast` (the booth caption, or `null`), `damage` (the rest of the damage report, or `null` for a visit from before kiosks sent it), `photos` in position order and `people` (each recognized guest's `guest_id` and face `thumbnail`, empty while the event's face search is off). Each photo contains `id`, `position`, `captured_at` and a temporary `url` valid for 15 minutes, or until the link expires if that comes first. The link works for 30 days after completion. Unknown, unfinished and expired links return 404.
+`GET /s/{share_token}` returns one completed photo session: `session_id`, `report_number`, `event_name`, `event_gallery_url`, `roast` (the booth caption, or `null`), `damage` (the rest of the damage report, or `null` for a visit from before kiosks sent it), `photos` in position order and `people` (each recognized guest's `guest_id` and face `thumbnail`, empty while the event's face search is off). Each photo contains `id`, `position`, `captured_at` and a temporary `url` valid for 15 minutes, or until the link expires if that comes first. The link works for 30 days after completion. Unknown and unfinished QR links show “Images are being uploaded” and refresh every 30 seconds. JSON clients receive 404 with the same message. Expired and deleted visits remain unavailable.
 
 ## About Laravel
 

@@ -39,7 +39,7 @@ type gallery struct {
 	People          []actions.Person `json:"people"`
 }
 
-// Show answers unknown, unfinished and expired links alike, so a token's existence never leaks.
+// Show keeps unknown and unfinished links indistinguishable.
 func Show(r *web.Request) *web.Response {
 	token := r.PathValue("share_token")
 	session, err := actions.SharedPhotoSession(r, token)

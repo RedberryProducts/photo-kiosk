@@ -11,6 +11,8 @@ import (
 func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	with = append([]laraveltest.Option{
 		laraveltest.Env(map[string]string{
+			"PHOTO_QUEUE_DIR":      t.TempDir(),
+			"DATABASE_URL":         "",
 			"APP_ENV":              "testing",
 			"KIOSK_TOKEN":          "",
 			"SERVER_URL":           "",
@@ -29,7 +31,6 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"SMS_SENDER":           "log",
 			"WORKFLOW_STORE":       "memory",
 		}),
-		laraveltest.RefreshDatabase,
 	}, with...)
 
 	return laraveltest.New(t, bootstrap.Options(), with...)

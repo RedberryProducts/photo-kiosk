@@ -98,7 +98,12 @@ func storeSessionPhoto(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	eventID, err := actions.ActiveEventID(r, kioskID)
+	var eventID *int64
+	if actions.OfflineVisit(session) {
+		eventID, err = actions.EventAtCapture(r, kioskID, form.CapturedAt)
+	} else {
+		eventID, err = actions.ActiveEventID(r, kioskID)
+	}
 	if err != nil {
 		return web.Fail(err)
 	}

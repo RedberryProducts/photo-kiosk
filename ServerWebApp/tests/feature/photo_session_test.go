@@ -436,3 +436,31 @@ func TestCompletingUnknownSessionIsNotFound(t *testing.T) {
 
 	completeSession(client, uuid.NewV4()).AssertNotFound()
 }
+
+func TestOfflinePhotoSessionUsesAssignmentAtCapture(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	id := uuid.NewV4()
+	captured := client.Now().UTC().Add(-time.Minute)
+	client.TravelTo(assignment.ExpiresAt.Add(time.Hour))
+	start := func(at time.Time) *webtest.Response {
+		return client.PostJSON("/api/v1/offline-photo-sessions", map[string]any{"session_id": id, "captured_at": at})
+	}
+	start(client.Now()).AssertForbidden()
+	start(captured).AssertCreated()
+	start(captured).AssertOK()
+	path := "/s/k-" + id.String()
+	client.Get(path).AssertOK().AssertInertia("GalleryUploading")
+	for i, pos := range []int{1, 1, 2} {
+		if i == 1 {
+			client.Travel(48 * time.Hour)
+			start(captured).AssertOK()
+		}
+		fields := sessionPhotoFields(client, id, pos)
+		fields.Set("captured_at", captured.Format(time.RFC3339Nano))
+		client.Upload(photoUploadPath, fields, webtest.FakeImage("photo", "photo.png", 32, 32)).AssertOK()
+	}
+	completeSession(client, id).AssertOK()
+	client.WithHeader("Accept", "application/json").Get(path).AssertOK().AssertJSONPath("session_id", id.String())
+	client.AssertDatabaseCount("photos", 2)
+	client.AssertDatabaseHas("photo_sessions", db.Values{"id": id, "event_id": assignment.EventID, "share_token": "k-" + id.String(), "status": "completed"})
+}

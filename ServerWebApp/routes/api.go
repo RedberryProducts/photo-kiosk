@@ -21,6 +21,7 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Prefix("v1").Middleware(kiosk.Authenticate{}).Group(func(route *routing.Router) {
 		route.Post("/photos", photos.Store).Name("photos.store").
 			Limits(web.Limits{Files: 1, Uploads: 11 << 20})
+		route.Post("/offline-photo-sessions", photosessions.StoreOffline)
 		route.Post("/photo-sessions", photosessions.Store).Name("photo-sessions.store")
 		route.Post("/photo-sessions/{session}/complete", completion.Store).
 			Name("photo-sessions.complete.store").

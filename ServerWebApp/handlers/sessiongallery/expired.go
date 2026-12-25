@@ -5,15 +5,14 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
+	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/actions"
 	"app/models"
 )
 
-// Expired is the page for a visit link that leads nowhere: unknown, unfinished and expired links all get it, with
-// the same words and a way back to a gallery. It names the visit's event when the link had one, which share tokens
-// make safe: they're random and can't be guessed. JSON clients get a plain 404.
+// Expired handles expired visits and unavailable numbered gallery links.
 func Expired(r *web.Request, event *models.Event) *web.Response {
 	if r.ExpectsJSON() {
 		return web.Abort(http.StatusNotFound)
@@ -27,17 +26,22 @@ func Expired(r *web.Request, event *models.Event) *web.Response {
 	return inertia.Render("GalleryExpired", props).WithStatus(http.StatusNotFound)
 }
 
-// expiredFor is Expired for a share token: the event of its visit, and none when the token is unknown, so a mistyped
-// link never leads to someone else's party.
+// Only completed visits can expire. A QR may be printed before the server knows its token.
 func expiredFor(r *web.Request, shareToken string) *web.Response {
-	event, err := models.Events().
-		WhereRaw("id = (select event_id from photo_sessions where share_token = ?)", shareToken).First(r)
+	event, err := model.Query[models.Event]().
+		WhereRaw("id = (select event_id from photo_sessions where share_token = ? and status = ?)", shareToken, models.PhotoSessionCompleted).First(r)
 	if db.IsNotFound(err) {
-		return Expired(r, nil)
+		if r.ExpectsJSON() {
+			return web.JSON(map[string]string{"message": "Images are being uploaded"}).WithStatus(http.StatusNotFound).WithHeader("Cache-Control", "no-store")
+		}
+		return inertia.Render("GalleryUploading", inertia.Props{}).WithHeader("Cache-Control", "no-store")
 	}
 	if err != nil {
 		return web.Fail(err)
 	}
 
+	if event.DeletedAt != nil {
+		return Expired(r, nil)
+	}
 	return Expired(r, &event)
 }

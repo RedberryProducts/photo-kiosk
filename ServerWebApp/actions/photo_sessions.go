@@ -18,11 +18,11 @@ import (
 
 // StartPhotoSession creates the session unless its ID exists, and returns the stored row either way.
 // A concurrent retry loses the insert instead of failing on the primary key.
-func StartPhotoSession(ctx context.Context, id uuid.UUID, kioskID, eventID int64) (models.PhotoSession, bool, error) {
+func StartPhotoSession(ctx context.Context, id uuid.UUID, kioskID, eventID int64, token *string) (models.PhotoSession, bool, error) {
 	now := date.Now(ctx).UTC()
 	inserted, err := db.Table("photo_sessions").InsertOrIgnore(ctx, db.Values{
 		"id": id, "kiosk_id": kioskID, "event_id": eventID, "status": models.PhotoSessionInProgress,
-		"created_at": now, "updated_at": now,
+		"share_token": token, "created_at": now, "updated_at": now,
 	})
 	if err != nil {
 		return models.PhotoSession{}, false, err
@@ -36,13 +36,16 @@ const sessionGalleryLifetime = 30 * 24 * time.Hour
 
 var ErrPhotoSessionIncomplete = errors.New("photo session is missing photos")
 
-// ErrPhotoSessionAbandoned is a visit never finished within a day: a kiosk finishes one within seconds, and its face
-// data is gone by then (ForgetExpiredFaces), so it can't be finished later.
 var ErrPhotoSessionAbandoned = errors.New("photo session was abandoned")
 
-// PhotoSessionAbandoned says whether the unfinished visit is past the day it had to be finished in.
+// Offline visits reserve their public token at start. They can resume after
+// an extended outage, even if the unfinished visit's face data has expired.
+func OfflineVisit(session models.PhotoSession) bool {
+	return session.ShareToken != nil && *session.ShareToken == "k-"+session.ID.String()
+}
+
 func PhotoSessionAbandoned(ctx context.Context, session models.PhotoSession) bool {
-	return session.Status != models.PhotoSessionCompleted &&
+	return session.Status != models.PhotoSessionCompleted && !OfflineVisit(session) &&
 		!session.CreatedAt.After(date.Now(ctx).UTC().Add(-unfinishedFor))
 }
 
@@ -86,11 +89,13 @@ func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string, damag
 
 		now := date.Now(ctx).UTC()
 		expiresAt := now.Add(sessionGalleryLifetime)
-		token := rand.Text()
+		if session.ShareToken == nil {
+			token := rand.Text()
+			session.ShareToken = &token
+		}
 		session.Status = models.PhotoSessionCompleted
 		session.CompletedAt = &now
 		session.GalleryExpiresAt = &expiresAt
-		session.ShareToken = &token
 		session.ReportNumber = &number
 		if roast != "" {
 			searched := SearchedRoast(roast)

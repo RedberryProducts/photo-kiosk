@@ -16,6 +16,7 @@ import (
 type Services struct {
 	Server  Server
 	Cloud   *cloud.Client
+	Photos  *cloud.Queue
 	Printer *printer.Printer
 	Camera  *camera.Camera
 }
@@ -46,9 +47,11 @@ func New(env *config.Env, app *laravel.App) Services {
 	receipts := printer.New(env.String("PRINTER_DEVICE", "/dev/usb/lp0"), env.String("PRINTER_QUEUE", ""))
 	receipts.JobFile = env.String("PRINTER_JOB_FILE", "")
 
+	client := cloud.NewClient(server.URL, server.Token)
 	return Services{
 		Server:  server,
-		Cloud:   cloud.NewClient(server.URL, server.Token),
+		Cloud:   client,
+		Photos:  cloud.NewQueue(env.String("PHOTO_QUEUE_DIR", "storage/photo-queue"), client),
 		Printer: receipts,
 		Camera:  camera.New(env.String("CAMERA_COMMAND", "gphoto2")),
 	}

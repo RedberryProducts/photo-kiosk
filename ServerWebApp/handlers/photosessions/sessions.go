@@ -53,7 +53,7 @@ func Store(r *web.Request) *web.Response {
 		if form.EventID != *eventID {
 			return web.Abortf(http.StatusForbidden, "This kiosk is not assigned to the requested event.")
 		}
-		session, created, err = actions.StartPhotoSession(r, form.SessionID, kioskID, *eventID)
+		session, created, err = actions.StartPhotoSession(r, form.SessionID, kioskID, *eventID, nil)
 	}
 	if err != nil {
 		return web.Fail(err)

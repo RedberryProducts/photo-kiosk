@@ -128,3 +128,19 @@ func assignmentError(field, message string) error {
 	invalid.Add(field, message)
 	return &web.InputError{Fields: invalid}
 }
+
+// EventAtCapture uses assignment history so a delayed upload can't follow a booth to its next party.
+func EventAtCapture(ctx context.Context, kioskID int64, at time.Time) (*int64, error) {
+	rows, err := db.Select[struct{ EventID int64 }](ctx, `
+		select a.event_id
+		from kiosk_assignments a
+		join events e on e.id = a.event_id
+		where a.kiosk_id = ? and a.assigned_at <= ? and a.expires_at > ?
+		and (a.detached_at is null or a.detached_at > ?)
+		and e.deleted_at is null and e.starts_at <= ? and e.ends_at > ?
+	`, kioskID, at, at, at, at, at)
+	if err != nil || len(rows) != 1 {
+		return nil, err
+	}
+	return &rows[0].EventID, nil
+}

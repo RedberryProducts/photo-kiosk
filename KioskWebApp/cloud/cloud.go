@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"uuid"
 
@@ -17,10 +18,10 @@ import (
 // Longer than the server's own 20 seconds for the model...
 const roastTimeout = 22 * time.Second
 
-// Event Wi-Fi may need these tuned; DeliveryTimeout must stay under the booth's 8 s gallery budget.
+// Only foreground delivery has the booth's eight-second deadline. Background uploads can take longer.
 const (
 	requestTimeout  = 2 * time.Second
-	uploadTimeout   = 4 * time.Second
+	uploadTimeout   = 45 * time.Second
 	DeliveryTimeout = 7 * time.Second
 )
 
@@ -66,10 +67,7 @@ func truncate(text string, limit int) string {
 	return text
 }
 
-var (
-	errNotConfigured = errors.New("cloud: SERVER_URL or KIOSK_TOKEN is not set")
-	ErrNoActiveEvent = errors.New("cloud: the kiosk has no active event")
-)
+var errNotConfigured = errors.New("cloud: SERVER_URL or KIOSK_TOKEN is not set")
 
 type Seed struct {
 	Theme string   `json:"theme"`
@@ -78,8 +76,9 @@ type Seed struct {
 }
 
 type Client struct {
-	url   string
-	token string
+	url              string
+	token            string
+	printingDisabled atomic.Bool
 }
 
 func NewClient(url, token string) *Client {
@@ -118,17 +117,22 @@ func (c *Client) Kiosk(ctx context.Context) (Kiosk, error) {
 	if err != nil {
 		return Kiosk{}, err
 	}
-	return api.GetJSON[Kiosk](ctx, c.url+"/api/v1/kiosk/me")
+	settings, err := api.GetJSON[Kiosk](ctx, c.url+"/api/v1/kiosk/me")
+	if err == nil {
+		c.printingDisabled.Store(settings.PrintingDisabled)
+	}
+	settings.PrintingDisabled = c.printingDisabled.Load()
+	return settings, err
 }
 
-func (c *Client) StartSession(ctx context.Context, session uuid.UUID, eventID int64) error {
+func (c *Client) StartSession(ctx context.Context, session uuid.UUID, capturedAt time.Time) error {
 	api, err := c.api(requestTimeout)
 	if err != nil {
 		return err
 	}
 
-	_, err = api.JSON(map[string]any{"session_id": session.String(), "event_id": eventID}).
-		Post(ctx, c.url+"/api/v1/photo-sessions")
+	_, err = api.JSON(map[string]any{"session_id": session.String(), "captured_at": capturedAt}).
+		Post(ctx, c.url+"/api/v1/offline-photo-sessions")
 	if err != nil {
 		return fmt.Errorf("cloud: starting a photo session: %w", err)
 	}
@@ -146,7 +150,7 @@ func (c *Client) UploadPhoto(ctx context.Context, session uuid.UUID, position in
 		Form(url.Values{
 			"photo_session_id": {session.String()},
 			"position":         {strconv.Itoa(position)},
-			"captured_at":      {capturedAt.Format(time.RFC3339)},
+			"captured_at":      {capturedAt.Format(time.RFC3339Nano)},
 		}).
 		Post(ctx, c.url+"/api/v1/photos")
 	if err != nil {
@@ -158,6 +162,8 @@ func (c *Client) UploadPhoto(ctx context.Context, session uuid.UUID, position in
 
 // Completed is a delivered session: its gallery URL, and the report number the receipt prints.
 type Completed struct {
+	SessionID         string `json:"session_id"`
+	Status            string `json:"status"`
 	PrintingDisabled  bool   `json:"-"`
 	SessionGalleryURL string `json:"session_gallery_url"`
 	ReportNumber      *int   `json:"report_number"`
@@ -180,8 +186,8 @@ func (c *Client) CompleteSession(ctx context.Context, session uuid.UUID, roast s
 	if err != nil {
 		return Completed{}, fmt.Errorf("cloud: completing a photo session: %w", err)
 	}
-	if done.SessionGalleryURL == "" {
-		return Completed{}, errors.New("cloud: the completed session has no gallery URL")
+	if done.SessionID != session.String() || done.Status != "completed" || !strings.HasSuffix(done.SessionGalleryURL, "/s/k-"+session.String()) {
+		return Completed{}, errors.New("cloud: unexpected session completion")
 	}
 
 	return done, nil

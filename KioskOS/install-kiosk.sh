@@ -106,6 +106,19 @@ mkdir -p "$dest"
 chown root:kiosk-web "$dest"
 chmod 750 "$dest"
 install -m 640 -g kiosk-web "$source_env" "$work/.env"
+# Keep queued images on the data partition, outside the app and LBU overlay.
+# Operators who choose another location provision that directory themselves.
+if ! grep -Eq '^[[:space:]]*PHOTO_QUEUE_DIR[[:space:]]*=' "$source_env"; then
+    queue=/media/mmcblk0p2/photo-queue
+    if ! mountpoint -q /media/mmcblk0p2 || [ -L "$queue" ]; then
+        echo "Mount the data partition or configure PHOTO_QUEUE_DIR in $source_env." >&2
+        exit 1
+    fi
+    mkdir -p "$queue"
+    chown kiosk-web:kiosk-web "$queue"
+    chmod 700 "$queue"
+    printf '\nPHOTO_QUEUE_DIR=%s\n' "$queue" >> "$work/.env"
+fi
 chmod 755 "$release/kiosk"
 chmod -R a+rX "$release/public"
 mv "$release/kiosk" "$dest/app"

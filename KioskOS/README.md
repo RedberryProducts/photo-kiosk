@@ -159,6 +159,8 @@ The installer adds `kiosk-web` to the `camera` group and installs the Canon USB 
 
 Before deploying, prepare `/home/kiosk/.env` as root with mode 600. For an existing kiosk, reuse its current configuration and `APP_KEY`. For a fresh setup, use `KioskOS/.env.example` as a template and set a unique `APP_KEY`. Configure `SERVER_URL`, `KIOSK_TOKEN` and `REVERB_*` for cloud features.
 
+The installer uses `/media/mmcblk0p2/photo-queue` for pending visits by default. It creates a private directory for `kiosk-web` on the mounted data partition and adds the path to the deployed environment. To use another disk, set `PHOTO_QUEUE_DIR` in `/home/kiosk/.env` and make the directory writable by `kiosk-web`. Keep it outside the web root and the boot overlay. Use the public gallery origin for `SERVER_URL`, and keep the kiosk clock accurate for offline event assignment.
+
 Every deployment copies `/home/kiosk/.env` over `/home/kiosk/kiosk-web/.env`. Edit the source and rerun the installer to apply changes. A service restart alone reads the deployed copy. The installer stops before downloading if the source is missing, empty or a symlink.
 
 Run as root between sessions. Clone again if a reboot cleared the temporary checkout. Each invocation downloads the matching Linux asset from the [latest GitHub release](https://github.com/RedberryProducts/photo-kiosk/releases/latest), checks GitHub’s SHA-256 digest when supplied, installs the application, runs `lbu commit` and `sync`, then **automatically reboots the Pi**. OpenRC starts the sensor, web app and browser at boot. If saving fails, the script exits without rebooting. No version argument is needed. The installer detects ARM64 on the Pi or AMD64 on an x86_64 VM.
