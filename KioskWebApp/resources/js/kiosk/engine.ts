@@ -34,12 +34,6 @@ import {
 
 export type { Screen } from './flow';
 
-/** A shot whose frozen preview the hold screen covers. */
-interface Hold {
-    slot: 'a' | 'b';
-    photoAt: number | null;
-}
-
 interface Session {
     id: number;
     band: number | null;
@@ -54,9 +48,8 @@ interface Session {
     paint: Painter | null;
     photos: { a?: Photo; b?: Photo };
     failed: 'a' | 'b' | null;
-    hold: Hold | null;
-    liveAgain: number | null;
-    smileReady: boolean;
+    hold: 'a' | 'b' | null;
+    photoAt: number | null;
     released: boolean;
     abort: AbortController;
     url?: string;
@@ -82,7 +75,6 @@ const SOUNDS: [number, Sound][] = [
     [TIMING.counts[0], 'tick'],
     [TIMING.counts[1], 'tick'],
     [TIMING.counts[2], 'tick'],
-    [TIMING.portrait, 'shutter'],
 ];
 
 const HOLD: Partial<Record<Screen, number>> = {
@@ -166,8 +158,7 @@ export class Kiosk {
             photos: {},
             failed: null,
             hold: null,
-            liveAgain: null,
-            smileReady: false,
+            photoAt: null,
             released: false,
             abort: new AbortController(),
             code:
@@ -209,23 +200,17 @@ export class Kiosk {
         return ((s.pausedAt ?? now) - s.start - s.pausedTotal) / 1000;
     }
 
-    private releaseHold(s: Session, now: number) {
-        const photoAt = s.hold?.photoAt ?? null;
-        if (photoAt === null) return;
-        // The photo comes back before the preview does, so wait for a newer picture, but never get stuck on white.
-        const live = (this.camera.lastFrameAt?.() ?? now) > photoAt;
-        if (!live && now - photoAt < BUDGET.previewBackMs) return;
-        s.hold = null;
-        s.liveAgain = now;
-    }
-
     private holdForCandid(s: Session, now: number) {
-        if (!this.camera.still || s.smileReady) return;
-        if (s.liveAgain !== null && now - s.liveAgain >= TIMING.liveBeforeSmile * 1000) {
-            this.resume(s);
-            s.smileReady = true;
-            return;
+        if (!this.camera.still || s.prev >= TIMING.clear) return;
+        if (s.photos.a && s.photoAt !== null) {
+            const live = (this.camera.lastFrameAt?.() ?? now) > s.photoAt;
+            if (live || now - s.photoAt >= BUDGET.previewBackMs) {
+                s.hold = null;
+                this.resume(s);
+                return;
+            }
         }
+        // Keep a slow first shot from consuming the portrait countdown.
         const holdAt = TIMING.clear - 0.001;
         if (s.pausedAt === null && this.clock(s, now) >= holdAt) s.pausedAt = s.start + s.pausedTotal + holdAt * 1000;
     }
@@ -300,7 +285,7 @@ export class Kiosk {
 
     private async shoot(s: Session, slot: 'a' | 'b') {
         const moment: Moment = slot === 'a' ? 'reaction' : 'pose';
-        if (this.camera.still) s.hold = { slot, photoAt: null };
+        if (this.camera.still) s.hold = slot;
         try {
             if (this.options.sim.failNextCapture) {
                 this.options.sim.failNextCapture = false;
@@ -309,7 +294,8 @@ export class Kiosk {
             const photo = await capture(this.camera, moment, s.abort.signal);
             if (this.session !== s) return photo.bitmap.close();
             s.photos[slot] = photo;
-            if (s.hold && slot === 'a') s.hold.photoAt = performance.now();
+            s.photoAt = performance.now();
+            this.assets.play('shutter');
             if (slot === 'b') s.hold = null;
             if (slot === 'b') this.dispatch({ type: 'portraitTaken', session: s.id });
         } catch (error) {
@@ -372,7 +358,6 @@ export class Kiosk {
     frame(now: number) {
         if (this.session && this.screen === 'run') this.swingUntilRoast(this.session, now);
         const s = this.session;
-        if (s) this.releaseHold(s, now);
         if (s && this.screen === 'run') this.holdForCandid(s, now);
         if (s && (this.screen === 'run' || this.screen === 'prep')) this.advance(s, this.clock(s, now));
         this.camera.track(this.screen === 'idle' || (this.screen === 'run' && !!s && this.clock(s, now) < TIMING.apex));
@@ -399,7 +384,7 @@ export class Kiosk {
                 break;
             case 'run':
             case 'prep':
-                if (s) this.drawRun(s, this.clock(s, now));
+                if (s) this.drawRun(s, now);
                 break;
             case 'print':
                 if (s) this.drawPair(s, 'print');
@@ -580,12 +565,13 @@ export class Kiosk {
         return !this.camera.still || !!s.photos.b;
     }
 
-    private drawRun(s: Session, t: number) {
+    private drawRun(s: Session, now: number) {
+        const t = this.clock(s, now);
         const { ctx } = this;
         const less = this.options.reduced;
 
         if (s.hold) {
-            this.drawHold(s.hold);
+            this.drawHold(s.hold, !!s.photos.a);
         } else if (t >= TIMING.portrait && this.portraitReady(s)) {
             this.drawPair(s, 'prep');
         } else if (t < TIMING.turn) {
@@ -598,7 +584,7 @@ export class Kiosk {
             const size = stripSize(ctx, COPY[cue]);
             const scale = Math.min(620 / size.width, 115 / size.height);
             strip(ctx, COPY[cue], 600, 647, scale, cue === 'meeny' ? 4 : -4);
-        } else if (t < TIMING.clear && s.liveAgain !== null) {
+        } else if (t < TIMING.clear && s.photos.a) {
             this.drawCamera('reaction');
         } else if (t < TIMING.clear) {
             this.burst(s, t - TIMING.hit);
@@ -617,28 +603,27 @@ export class Kiosk {
             } else s.paint?.(t, less);
         } else if (t < TIMING.counts[0]) {
             this.drawCamera('reaction');
-            tape(ctx, COPY.anyway, 403, 556, 53, -4);
+            tape(ctx, COPY.firstTaken, 435, 556, 53, -4);
             tape(ctx, COPY.smile, 641, 640, 78, -4);
         } else {
             this.drawCamera('pose');
             if (t < TIMING.portrait) tape(ctx, String(TIMING.portrait - Math.floor(t)), 604, 657, 115, -4);
         }
 
-        if (!less && t >= TIMING.portrait && t < TIMING.portrait + TIMING.flash) {
-            ctx.fillStyle = `rgba(255,255,255,${1 - (t - TIMING.portrait) / TIMING.flash})`;
+        const sincePhoto = s.photoAt === null ? Infinity : (now - s.photoAt) / 1000;
+        if (!less && sincePhoto >= 0 && sincePhoto < TIMING.flash) {
+            ctx.fillStyle = `rgba(255,255,255,${1 - sincePhoto / TIMING.flash})`;
             ctx.fillRect(...viewRect());
         }
 
         if (this.canDiscard()) this.drawButton(COPY.discard, 144);
     }
 
-    private drawHold({ slot }: Hold) {
+    private drawHold(slot: 'a' | 'b', firstTaken: boolean) {
         const { ctx } = this;
-        ctx.fillStyle = '#fff';
-        ctx.fillRect(...viewRect());
-        if (slot === 'a') return tape(ctx, COPY.holdFace, 600, 400, 130, -4);
-        tape(ctx, COPY.holdStill, 600, 370, 150, -4);
-        line(ctx, COPY.noBlink, 600, 560, 1.6);
+        if (slot === 'a' && firstTaken) return tape(ctx, COPY.firstTaken, 600, 400, 130, -4);
+        tape(ctx, slot === 'a' ? COPY.holdFace : COPY.holdStill, 600, 370, 130, -4);
+        line(ctx, slot === 'a' ? COPY.takingFirst : COPY.takingSecond, 600, 560, 1.6);
     }
 
     private drawBlow(s: Session, t: number) {

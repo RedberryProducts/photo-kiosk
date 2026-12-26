@@ -7,18 +7,28 @@ arch=${GOARCH:-arm64}
 build() {
     (
         cd ../KioskWebApp
-        npm ci --no-audit --no-fund
-        npm run build
+        (
+            # npm and Vite write beside package.json even when TMPDIR is set.
+            if [ -n "${frontend:-}" ]; then
+                mkdir "$frontend"
+                cp -R package.json package-lock.json tsconfig.json vite.config.ts resources public "$frontend/"
+                cd "$frontend"
+            fi
+            npm ci --no-audit --no-fund
+            npm run build
+            cp -R public "$stage/"
+            rm -f "$stage/public/hot"
+        )
         CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags="-s -w" -o "$stage/kiosk" .
-        cp -R public "$stage/"
-        rm -f "$stage/public/hot"
     )
 }
 
+frontend=
 if [ "${1:-}" = --stage ]; then
     stage=${2:?Expected an absolute path for the new staging directory}
     case "$stage" in /*) ;; *) echo "Expected an absolute staging path" >&2; exit 1 ;; esac
     mkdir "$stage"
+    frontend="$stage.frontend"
     build
     exit 0
 fi

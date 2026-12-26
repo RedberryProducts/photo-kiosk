@@ -181,7 +181,9 @@ Choose one command from the repository root.
 
 To install a branch, switch to it first with `git switch <branch>` and confirm the commit with `git log -1 --oneline`. Use a trusted checkout because the build runs as root.
 
-The build runs on the Pi using its detected architecture. Use a clean, disposable checkout. The build replaces `KioskWebApp/node_modules` and `public/build`. Alpine needs internet access, recent Node.js/npm and Go 1.27 or a working Go toolchain download. Build dependencies are installed as a temporary APK group and removed after compilation. Go and npm caches use the mounted data partition when available and otherwise use `/tmp`. Check free RAM and disk space before building on diskless Alpine.
+The build needs internet access, recent Node.js/npm and Go 1.27 or a working Go toolchain download. The installer builds the frontend in a separate directory and compiles Go from the checkout. It puts `node_modules`, the Go and npm caches and the build output on `/media/mmcblk0p2` when mounted, otherwise in `/tmp`. It removes build dependencies before staging the finished app under `/home`.
+
+On diskless Alpine, `/tmp` and `/home` share the RAM-backed root filesystem. Before building, check `df -h / /media/mmcblk0p2` and confirm the installer prints a build directory on the data partition. Root still needs space for the APK packages and installed app. A failed older build may leave a large `KioskWebApp/node_modules` in the checkout.
 
 Reconnect after reboot and verify the deployment. On builds with revision reporting, compare `curl -fsS http://127.0.0.1:8080/api/version` with the expected Git commit.
 

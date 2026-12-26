@@ -86,18 +86,20 @@ download() {
 if [ "$build" = yes ]; then
     revision=$(git rev-parse --verify HEAD 2>/dev/null || echo unknown)
     echo "Building checkout $revision for linux-$arch..."
-    # Keep build tools out of the diskless boot overlay. Prefer the data
-    # partition for compiler caches since /tmp lives in RAM on the Pi.
+    # On diskless Alpine /tmp and /home share the RAM-backed root filesystem.
     cache_root=/tmp
     if mountpoint -q /media/mmcblk0p2; then cache_root=/media/mmcblk0p2; fi
     scratch=$(mktemp -d "$cache_root/.kiosk-build.XXXXXX")
+    echo "Build directory: $scratch"
     apk add --no-cache --virtual ".kiosk-build-$$" go nodejs npm
     tools=.kiosk-build-$$
     TMPDIR="$scratch" GOPATH="$scratch/go" GOCACHE="$scratch/go-build" \
         npm_config_cache="$scratch/npm" GOTOOLCHAIN=auto GOARCH="$arch" \
-        sh ./build-kiosk.sh --stage "$work/release"
+        sh ./build-kiosk.sh --stage "$scratch/release"
     apk del "$tools"
     tools=
+    # Free the toolchain's RAM before staging the finished app under /home.
+    mv "$scratch/release" "$work/release"
     rm -rf "$scratch"
     scratch=
 else
