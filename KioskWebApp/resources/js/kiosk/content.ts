@@ -136,7 +136,7 @@ export interface RoastPacket {
     bright_side: string;
 }
 
-const LOCAL_DEMO_GALLERY_URL = 'http://localhost:8001/photos/demo';
+const LOCAL_DEMO_GALLERY_URL = 'http://localhost/photos/demo';
 
 export const DEMO_GALLERY_URL: string =
     import.meta.env.VITE_GALLERY_URL || (import.meta.env.DEV ? LOCAL_DEMO_GALLERY_URL : '');

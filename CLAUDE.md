@@ -23,7 +23,7 @@ Both web apps are separate **Laravel for Go** applications (`go.laravel.com`) wi
 
 ## Database
 
-Run `docker compose up -d --wait` in `ServerWebApp` for PostgreSQL (15432), Redis (16379) and RustFS (19000, console 19001). Both Go apps run on the host. The server reads `DATABASE_URL` from its `.env`. Run `go run . migrate` manually when needed. The kiosk keeps pending uploads on its filesystem.
+Run `docker compose up -d --wait` in `ServerWebApp` for PostgreSQL (5432), Redis (6379) and RustFS (9000, console 9001). Both Go apps run on the host. The server reads `DATABASE_URL` from its `.env`. Run `go run . migrate` manually when needed. The kiosk keeps pending uploads on its filesystem.
 
 ## KioskWebApp architecture
 

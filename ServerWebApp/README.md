@@ -2,7 +2,7 @@
 
 ## Local development
 
-Run both Go apps on the host. Compose manages PostgreSQL (15432), Redis (16379) and RustFS (API 19000, console 19001). Use Go and Node.js as specified below, plus Docker Compose.
+Run both Go apps on the host. Compose manages PostgreSQL (5432), Redis (6379) and RustFS (API 9000, console 9001). Use Go and Node.js as specified below, plus Docker Compose.
 
 ### First checkout
 
@@ -18,6 +18,8 @@ go run . migrate
 go run . admin:create
 ```
 
+After starting Compose, sign in to the [RustFS console](http://127.0.0.1:9001) with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` and create the private `photokiosk` bucket once. The server uses the S3 disk for photos, thumbnails and temporary selfies. If switching from local storage, copy existing `photos/` and `cards/` from `storage/app/private/` into the bucket with the same paths. Signed links use `AWS_ENDPOINT`, so the loopback endpoint only works on this host. For other devices, use an S3 endpoint reachable by both server and browsers.
+
 To simulate a kiosk, set the same random token in the server’s `LOCAL_KIOSK_TOKEN` and the kiosk’s `KIOSK_TOKEN`. Run `go run . db:seed local-kiosk` from `ServerWebApp` to assign a 72-hour test event. Repeat after expiry. Existing active assignments are preserved. Keep the kiosk identity and its private photo queue directory while deliveries are pending.
 
 ### Daily development
@@ -29,13 +31,13 @@ docker compose up -d --wait
 npm run dev
 ```
 
-This starts the server, the worker for `QUEUE_CONNECTION`, scheduler, Reverb and Vite. In another terminal run `npm run dev` from `KioskWebApp` to start the kiosk and its Vite server. Air reloads Go processes on source changes. Vite uses ports 5174 and 5175. Stop each dev command with Ctrl+C. Neither command runs migrations or seeders.
+This starts the server, the worker for `QUEUE_CONNECTION`, scheduler, Reverb and Vite. In another terminal run `npm run dev` from `KioskWebApp` to start the kiosk and its Vite server. Air reloads Go processes on source changes. Vite starts on port 5173 and uses the next available port when both apps run. Stop each dev command with Ctrl+C. Neither command runs migrations or seeders.
 
-Open the [simulated kiosk](http://localhost:8000/?camera=demo&sensor=demo&printer=off&dev) and [admin login](http://localhost:8001/admin/login). Adjust the server port to match `SERVER_PORT`. Use localhost or HTTPS for encrypted admin history. For offline testing, stop the server dev command, capture photos, then restart it. The kiosk retries within a minute.
+Open the [simulated kiosk](http://localhost:8000/?camera=demo&sensor=demo&printer=off&dev) and [admin login](http://localhost/admin/login). The server uses HTTP port 80 and the kiosk uses port 8000. If port 80 is unavailable, change the server’s `SERVER_PORT` and `APP_URL` and the kiosk’s `SERVER_URL` together. Use localhost or HTTPS for encrypted admin history. For offline testing, stop the server dev command, capture photos, then restart it. The kiosk retries within a minute.
 
 The development examples bind HTTP, Vite and Reverb to all interfaces. Use a trusted network. Set `APP_URL` for each app to its browser-facing URL and `REVERB_HOST` in both apps to the server’s reachable hostname or IP address. Set the kiosk’s `SERVER_URL` to the reachable server origin. If guests need a different address for QR links, set the kiosk’s `GALLERY_URL` and server’s `APP_URL` to the same public origin. For a physical kiosk, create a separate token in the admin panel and assign the kiosk to an active event.
 
-Files use local storage by default. To test S3, create the configured bucket in the RustFS console and set `FILESYSTEM_DISK=s3`.
+The server uses Redis for cache (database 1) and queues (database 0). Sessions stay in PostgreSQL.
 
 User email addresses must be unique regardless of case. The migration checks existing rows and stops with the conflicting email and user IDs if it finds duplicates; resolve those accounts before rerunning migrations. It blocks writes to `users` during the check and index creation, and preserves existing email casing.
 

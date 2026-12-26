@@ -22,6 +22,7 @@ var env = laraveltest.Env(map[string]string{
 	"BROADCAST_CONNECTION": "discard",
 	"CACHE_STORE":          "memory",
 	"FEATURE_STORE":        "memory",
+	"FILESYSTEM_DISK":      "local",
 	"INERTIA_SSR":          "false",
 	"MAIL_MAILER":          "log",
 	"OTEL_SDK_DISABLED":    "true",

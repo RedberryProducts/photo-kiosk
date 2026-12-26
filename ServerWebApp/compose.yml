@@ -2,11 +2,11 @@ services:
     postgres:
         image: postgres:18-alpine
         environment:
-            POSTGRES_DB: ${DB_DATABASE:-laravel}
-            POSTGRES_USER: ${DB_USERNAME:-postgres}
-            POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+            POSTGRES_DB: laravel
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: postgres
         ports:
-            - '127.0.0.1:${FORWARD_DB_PORT:-5432}:5432'
+            - '127.0.0.1:5432:5432'
         volumes:
             - postgres:/var/lib/postgresql
         healthcheck:
@@ -20,7 +20,7 @@ services:
         image: redis:8-alpine
         command: ['redis-server', '--appendonly', 'yes']
         ports:
-            - '127.0.0.1:${FORWARD_REDIS_PORT:-16379}:6379'
+            - '127.0.0.1:6379:6379'
         volumes:
             - redis:/data
         healthcheck:
@@ -37,11 +37,11 @@ services:
             RUSTFS_ADDRESS: 0.0.0.0:9000
             RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
             RUSTFS_CONSOLE_ENABLE: 'true'
-            RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-photokiosk}
-            RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-photokiosk-local-secret}
+            RUSTFS_ACCESS_KEY: ${AWS_ACCESS_KEY_ID:-photokiosk}
+            RUSTFS_SECRET_KEY: ${AWS_SECRET_ACCESS_KEY:-photokiosk-local-secret}
         ports:
-            - '127.0.0.1:${FORWARD_RUSTFS_PORT:-19000}:9000'
-            - '127.0.0.1:${FORWARD_RUSTFS_CONSOLE_PORT:-19001}:9001'
+            - '127.0.0.1:9000:9000'
+            - '127.0.0.1:9001:9001'
         volumes:
             - rustfs:/data
         healthcheck:

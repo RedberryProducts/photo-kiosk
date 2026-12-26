@@ -31,8 +31,7 @@ export default defineConfig({
     server: {
         host: SERVER_HOST || 'localhost',
         hmr: { host: new URL(APP_URL || 'http://localhost').hostname },
-        port: 5175,
-        strictPort: true,
+        strictPort: false,
         watch: { ignored: ['**/storage/**'] },
     },
 });
