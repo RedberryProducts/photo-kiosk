@@ -1,0 +1,13 @@
+.git
+.idea
+.agents
+.env
+.env.*
+/app
+/node_modules
+/public/build
+/public/hot
+/bootstrap/ssr
+/storage
+*.log
+.DS_Store

@@ -16,6 +16,7 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"APP_ENV":              "testing",
 			"KIOSK_TOKEN":          "",
 			"SERVER_URL":           "",
+			"GALLERY_URL":          "",
 			"PRINTER_QUEUE":        "",
 			"APP_DEBUG":            "true",
 			"BCRYPT_ROUNDS":        "4",

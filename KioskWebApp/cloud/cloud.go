@@ -77,12 +77,20 @@ type Seed struct {
 
 type Client struct {
 	url              string
+	galleryURL       string
 	token            string
 	printingDisabled atomic.Bool
 }
 
-func NewClient(url, token string) *Client {
-	return &Client{url: strings.TrimRight(url, "/"), token: token}
+func NewClient(url, token, galleryURL string) *Client {
+	if galleryURL == "" {
+		galleryURL = url
+	}
+	return &Client{
+		url:        strings.TrimRight(url, "/"),
+		token:      token,
+		galleryURL: strings.TrimRight(galleryURL, "/"),
+	}
 }
 
 func (c *Client) api(timeout time.Duration) (*httpclient.Client, error) {

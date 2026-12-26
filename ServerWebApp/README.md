@@ -2,29 +2,49 @@
 
 ## Local development
 
-Run these commands from `ServerWebApp` with Docker Compose, Go, Node.js, and the Laravel for Go CLI installed. On a fresh checkout, copy `.env.example` to `.env` and run `npm ci`.
-
-Set `DATABASE_URL` to match the PostgreSQL credentials and published port. This value matches the Compose defaults.
-
-```dotenv
-DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/laravel?sslmode=disable
-```
-
-The `.env` template sets the local Redis port to `6379`. `REDIS_URL` follows `FORWARD_REDIS_PORT`, and `AWS_ENDPOINT` follows `FORWARD_RUSTFS_PORT`.
-
-Run `laravel key:generate` once if `APP_KEY` is empty. Then start PostgreSQL, Redis, and RustFS, apply migrations, and run the app.
+From `ServerWebApp`, start the stack using the local `.env`.
 
 ```sh
-docker compose up -d --wait
-laravel migrate
-laravel dev
+docker compose up -d --build --wait
 ```
 
-If you're switching from an older checkout that ran the app, queue, and scheduler in Docker, add `--remove-orphans` to the `docker compose up` command to retire those containers.
+On a fresh checkout only, copy `.env.example` to `.env` and run `go run . key:generate` before starting Compose. Set `KIOSK_APP_KEY` to a separate key from `go run . key:generate --show`. Generate independent values for `LOCAL_KIOSK_TOKEN`, `REVERB_APP_KEY` and `REVERB_APP_SECRET` with `openssl rand -hex 32` for each. Keep the ignored `.env` across restarts, especially while photos are pending.
 
-Open [http://localhost:8000](http://localhost:8000). `laravel dev` starts the Go server, queue worker, and Vite. Air restarts the server after Go changes, and Vite hot-reloads React and CSS. Run `laravel schedule:work` in a separate terminal when you need to exercise scheduled tasks locally.
+Open the [simulated kiosk](http://localhost:8000/?camera=demo&sensor=demo&printer=off&dev) and the [local server](http://localhost:8001). The camera and sensor are simulated. Uploads, authentication, event assignment, Redis jobs and galleries run locally. Leave `gallery=demo` off to exercise real uploads. The first build needs internet to download dependencies.
 
-After applying migrations, run `laravel admin:create` and follow the prompts to create an administrator. Sign in at [http://localhost:8000/admin/login](http://localhost:8000/admin/login).
+`COMPOSE_PROFILES=kiosk` enables the simulated kiosk and its seeder. PostgreSQL and Redis start before migrations. The server, scheduler and worker share private storage. The kiosk has its own persistent photo queue. The local seeder assigns a 72-hour test event when the kiosk has no current assignment. Rerun `docker compose up -d --build --wait` after it expires or after code changes.
+
+```sh
+docker compose ps
+docker compose logs -f queue
+docker compose exec server ./app admin:create
+docker compose stop server     # Take a photo in the kiosk while the server is offline
+docker compose start server    # The kiosk retries within a minute
+docker compose down            # Keeps data volumes
+```
+
+Sign in at [admin login](http://localhost:8001/admin/login) after creating an administrator. Face search starts off. To try it, run `docker compose exec queue ./app faces:install` and enable face search on the event.
+
+### Reverb
+
+Compose starts Laravel's `reverb:start` service for live admin and kiosk communication. Only the public app key goes to the kiosk and the Echo bundle. The browser uses `ws://localhost:18080`, while containers connect to `reverb:8080`. Check [Reverb health](http://localhost:18080/up) or run `docker compose logs -f reverb kiosk` and look for `Connected as kiosk.` Rerun `docker compose up -d --build --wait` after changing the public key, host or port so Vite rebuilds Echo's configuration.
+
+### Physical kiosk or phone
+
+The default ports are loopback-only. For a trusted LAN, put `SERVER_BIND=0.0.0.0`, `APP_URL=http://192.168.1.20:8001` and `REVERB_HOST=192.168.1.20` in `.env`, substituting your computer's LAN address, then rerun `docker compose up -d --build --wait`. This exposes the admin site and Reverb over unencrypted HTTP and WebSockets. Keep the kiosk UI private. In the local admin panel create a separate kiosk, assign it to the active event and set the device's `SERVER_URL` to that same LAN URL and `KIOSK_TOKEN` to its new token. For remote control set the device’s `REVERB_APP_KEY` to the public key from `.env`, `REVERB_HOST` to the LAN IP, `REVERB_PORT=18080` and `REVERB_SCHEME=http`. On the same computer use `http://localhost:8001` and stop the simulated kiosk with `docker compose stop kiosk` to free port 8000.
+
+### Host development
+
+For live reload instead of the containerized apps, stop the stack with `docker compose down`. Use the same `.env` and run
+
+```sh
+docker compose up -d --wait postgres redis
+npm ci
+laravel migrate
+npm run dev
+```
+
+Run `npm run dev:queue` and `laravel schedule:work` in separate terminals. For host Reverb, run `laravel reverb:start --port=18080`. Host apps use PostgreSQL on 15432 and Redis on 16379. Optional S3 testing uses `docker compose --profile s3 up -d rustfs` with API port 19000 and console port 19001. Create the bucket and set `FILESYSTEM_DISK=s3` in the host app's `.env`.
 
 User email addresses must be unique regardless of case. The migration checks existing rows and stops with the conflicting email and user IDs if it finds duplicates; resolve those accounts before rerunning migrations. It blocks writes to `users` during the check and index creation, and preserves existing email casing.
 
@@ -40,19 +60,17 @@ The `faces` package finds the faces in a photo and turns each into a fingerprint
 laravel faces:install
 ```
 
-They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `FACES_MODELS` in `.env` to keep them somewhere else. The Docker image downloads them at build time into `/opt/faces`; it is built with cgo on Debian, because ONNX Runtime needs glibc.
+They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `FACES_MODELS` in `.env` to keep them somewhere else. The production Docker image downloads them at build time into `/opt/faces`; it is built with cgo on Debian, because ONNX Runtime needs glibc.
 
 Recognition needs cgo, since ONNX Runtime is a C library, and glibc at run time. Build with `CGO_ENABLED=1` on a host with a C compiler, and run `./app faces:install` as part of the build, so the models ship with the app. Without cgo the app still builds and serves photos and galleries, but every recognition fails and nobody can find themselves. CI builds it both ways.
 
-Every stored photo, both photos of a session and standalone ones, queues `RecognizeFaces`, which credits every face to a guest of the photo's event while the event's face search is on (it skips the photo otherwise; turning face search on queues the event's photos, and turning it off or deleting the event deletes its face data), so keep a queue worker running. Run the scheduler too: it deletes the faces of expired visits and catches up on photos and visits a deploy or an outage left behind. Selfie searches have their own `selfies` queue, so a backlog of photos never keeps a waiting guest from their results: start every worker with `queue:work --queue=selfies,default` (locally `npm run dev` does), or selfie searches never run.
+Every stored photo, both photos of a session and standalone ones, queues `RecognizeFaces`, which credits every face to a guest of the photo's event while the event's face search is on (it skips the photo otherwise; turning face search on queues the event's photos, and turning it off or deleting the event deletes its face data), so keep a queue worker running. Run the scheduler too: it deletes the faces of expired visits and catches up on photos and visits a deploy or an outage left behind. Selfie searches have their own `selfies` queue, so a backlog of photos never keeps a waiting guest from their results: start every worker with `queue:work redis --queue=selfies,default --sleep=1` (the Compose worker does this automatically), or selfie searches never run.
 
 Guests use this to find themselves, once an admin turns on face search for the event. A visit (`/s/{share_token}` or `/gallery/{slug}/{number}`) lists the guests recognized in its photos in `people`, each with a face thumbnail as a data URL, posed photo first, left to right; picking one shows that guest's other visits (see "Public gallery"). The selfie search lives on the event's gallery:
 
 - `POST /gallery/{slug}/selfie-searches` takes a multipart `selfie` (JPEG or PNG up to 10 MiB, 120 a minute per IP address, so a venue’s Wi-Fi can share it; the page sends a JPEG of at most 1600 px) and answers `202` with the search's `id`. The `FindSelfie` job refuses a selfie with a second face at least a quarter the size of the largest, matches the face against the event's guests (`faces.SameGuest`) and deletes the file whether it matched or not; a selfie never joins a guest.
 - `GET /gallery/{slug}/selfie-searches/{id}` answers `status` (`pending`, `found`, `not_found`, `no_face`, `many_faces`, `unreadable` or `failed`) and, when found, the `url` of the guest's visits. Searches live in the cache for an hour, and one it no longer holds answers `410`, so the page offers to search again; the page asks every 1.5 s.
 - Both are 404 while the event's face search is off.
-
-To try it with a kiosk, run this app on another port (`SERVER_PORT=8001`, `APP_URL=http://localhost:8001`), create the kiosk and an event that is on now in the admin panel, assign the kiosk to it, and set `SERVER_URL` and `KIOSK_TOKEN` in KioskWebApp's `.env`. The kiosk asks the server which event it is at for each turn, so its photos follow the assignment.
 
 Tests that need the models are skipped unless you point them at the library and test photos. They read the models from `storage/app/private/models` (`faces:install`), whatever `FACES_MODELS` says, and all of them need `ONNXRUNTIME_LIB` as an absolute path (the tests run from `faces/`, so the relative one in `.env` doesn't work): with the models in place it alone runs `TestALoadThatFailsHalfwayCanBeTriedAgain`. Add `FACES_SAMPLES` (a folder with `lena.jpg` and `messi5.jpg`) for `TestSamePersonMatchesAndStrangersDoNot`, `FACES_LFW` (the extracted [LFW](https://vis-www.cs.umass.edu/lfw/) folder) for `TestThresholdSafety`, and `FACES_EVAL` (a folder of `.jpg` photos) for `TestEvalFolder`. Those two only print what they measure (how far the thresholds sit from same-person and stranger pairs, and each photo’s quality and similarities), so read their output with `-v`; they fail only when they can’t run.
 

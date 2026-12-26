@@ -23,7 +23,7 @@ Both web apps are separate **Laravel for Go** applications (`go.laravel.com`) wi
 
 ## Database
 
-The database connection comes only from `DATABASE_URL` in `.env` (Postgres driver). `.env.example` uses `postgres://postgres@127.0.0.1/laravel`, which matches the Postgres in `ServerWebApp/docker-compose.yml` (user and password `postgres`, database `laravel`, port 5432, along with Redis on 6379 and the app on 8000). KioskWebApp has no Docker setup. With a local Homebrew Postgres, the `postgres` role usually doesn't exist; point `DATABASE_URL` at a local role and a separate database (e.g. `postgres://<user>@127.0.0.1/kiosk?sslmode=disable`), then run `go run . migrate`. The Docker Postgres and a local Postgres both want port 5432.
+The database connection comes only from `DATABASE_URL` in `.env` (Postgres driver). `.env.example` uses `postgres://postgres@127.0.0.1/laravel`, which matches the Postgres in `ServerWebApp/compose.yml` (user and password `postgres`, database `laravel`, port 5432, along with Redis on 6379 and the app on 8000). KioskWebApp has no Docker setup. With a local Homebrew Postgres, the `postgres` role usually doesn't exist; point `DATABASE_URL` at a local role and a separate database (e.g. `postgres://<user>@127.0.0.1/kiosk?sslmode=disable`), then run `go run . migrate`. The Docker Postgres and a local Postgres both want port 5432.
 
 ## KioskWebApp architecture
 

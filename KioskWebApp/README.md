@@ -1,5 +1,7 @@
 # Offline photo delivery
 
+For a local kiosk, server and Redis worker, follow the [Compose instructions](../ServerWebApp/README.md#local-development). In Docker, `GALLERY_URL` sets the browser address for offline QR links when the internal `SERVER_URL` is unreachable from a browser. It defaults to `SERVER_URL`.
+
 Set these values in the kiosk environment before the event.
 
 ```dotenv

@@ -72,7 +72,7 @@ func (q *Queue) Submit(ctx context.Context, v Visit, a, b io.Reader) (Completed,
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "Photos saved for retry", "error", err)
-		done = Completed{SessionGalleryURL: q.client.url + "/s/k-" + v.ID.String()}
+		done = Completed{SessionGalleryURL: q.client.galleryURL + "/s/k-" + v.ID.String()}
 	}
 	done.PrintingDisabled = settings.PrintingDisabled
 	return done, nil

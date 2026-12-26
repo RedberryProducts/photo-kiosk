@@ -15,6 +15,8 @@
 *.log
 .DS_Store
 Dockerfile
-docker-compose.yml
-/storage/app/private/models
-/storage/app/private/onnxruntime
+compose.yml
+/storage/app/private/*
+/storage/app/public/*
+!/storage/app/private/.gitignore
+!/storage/app/public/.gitignore
