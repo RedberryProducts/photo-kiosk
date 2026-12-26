@@ -1,6 +1,8 @@
 package routes
 
 import (
+	"runtime/debug"
+
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/middleware"
@@ -32,5 +34,13 @@ func API(route *routing.Router, cfg *config.Config) {
 }
 
 func version(*web.Request) *web.Response {
-	return web.JSON(map[string]string{"laravel": laravel.Version})
+	revision := "unknown"
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, setting := range info.Settings {
+			if setting.Key == "vcs.revision" {
+				revision = setting.Value
+			}
+		}
+	}
+	return web.JSON(map[string]string{"laravel": laravel.Version, "revision": revision})
 }

@@ -3,20 +3,18 @@ set -eu
 cd "$(dirname "$0")"
 dest=/home/kiosk/kiosk-web
 source_env=/home/kiosk/.env
-build=no
-temporary=no
-for option do
-    case "$option" in
-        --build) build=yes ;;
-        --temporary) temporary=yes ;;
-        --help|-h)
-            echo "Usage: $0 [--build] [--temporary]"
-            echo "  --build      Build KioskWebApp from this checkout instead of downloading a release."
-            echo "  --temporary  Update only the running diskless kiosk until reboot. Skip LBU."
-            exit 0 ;;
-        *) echo "Unknown option: $option. See --help." >&2; exit 1 ;;
-    esac
-done
+usage() {
+    echo "Usage: $0 [--build]"
+    echo "Download the latest release or use --build to compile this checkout."
+    echo "Both install the app, save with LBU and reboot."
+}
+if [ "$#" -gt 1 ]; then usage >&2; exit 1; fi
+case "${1:-}" in
+    "") build=no ;;
+    --build) build=yes ;;
+    --help|-h) usage; exit 0 ;;
+    *) usage >&2; exit 1 ;;
+esac
 
 if [ "$build" = yes ]; then
     for file in build-kiosk.sh ../KioskWebApp/go.mod ../KioskWebApp/package-lock.json; do
@@ -25,16 +23,6 @@ if [ "$build" = yes ]; then
             exit 1
         fi
     done
-fi
-if [ "$temporary" = yes ]; then
-    # Keep the running app's configuration, including its actual photo queue path.
-    source_env=$dest/.env
-    if [ ! -x "$dest/app" ] || [ ! -d "$dest/public" ] || [ -L "$dest" ] ||
-        [ "$(stat -c %u "$dest")" != 0 ] || ! rc-service kiosk-web status >/dev/null ||
-        ! rc-service kiosk status >/dev/null; then
-        echo "Temporary installs require a configured, running kiosk." >&2
-        exit 1
-    fi
 fi
 
 # Paths are relative to KioskOS in the checkout and absolute on the Pi.
@@ -65,22 +53,20 @@ case "$(uname -m)" in
     *) echo "Unsupported CPU architecture" >&2; exit 1 ;;
 esac
 
-if [ "$temporary" = no ]; then
-    # Keep the diskless boot cache in sync even when all packages are installed.
-    echo "Installing kiosk dependencies..."
-    apk add doas git curl jq ca-certificates \
-        chromium cage xwayland seatd dbus mesa-dri-gallium font-dejavu \
-        eudev libinput libinput-udev libinput-tools \
-        gphoto2 libusb python3
-    # Restored overlays can have udev installed but no coldplug at boot.
-    for service in sysinit/udev sysinit/udev-trigger sysinit/udev-settle default/udev-postmount; do
-        if [ ! -x "/etc/runlevels/$service" ]; then
-            setup-devd udev
-            break
-        fi
-    done
-    apk cache sync
-fi
+# Keep the diskless boot cache in sync even when all packages are installed.
+echo "Installing kiosk dependencies..."
+apk add doas git curl jq ca-certificates \
+    chromium cage xwayland seatd dbus mesa-dri-gallium font-dejavu \
+    eudev libinput libinput-udev libinput-tools \
+    gphoto2 libusb python3
+# Restored overlays can have udev installed but no coldplug at boot.
+for service in sysinit/udev sysinit/udev-trigger sysinit/udev-settle default/udev-postmount; do
+    if [ ! -x "/etc/runlevels/$service" ]; then
+        setup-devd udev
+        break
+    fi
+done
+apk cache sync
 
 work=$(mktemp -d /home/.kiosk-install.XXXXXX)
 tools=
@@ -98,7 +84,8 @@ download() {
 }
 
 if [ "$build" = yes ]; then
-    echo "Building this checkout for linux-$arch..."
+    revision=$(git rev-parse --verify HEAD 2>/dev/null || echo unknown)
+    echo "Building checkout $revision for linux-$arch..."
     # Keep build tools out of the diskless boot overlay. Prefer the data
     # partition for compiler caches since /tmp lives in RAM on the Pi.
     cache_root=/tmp
@@ -114,6 +101,7 @@ if [ "$build" = yes ]; then
     rm -rf "$scratch"
     scratch=
 else
+    echo "Installing the latest GitHub release. Use --build to compile the current checkout."
     download "$api" "$work/release.json" || {
         echo "Cannot retrieve the latest GitHub release. Check connectivity and release availability." >&2
         exit 1
@@ -140,35 +128,6 @@ fi
 
 chmod 755 "$release/kiosk"
 chmod -R a+rX "$release/public"
-
-if [ "$temporary" = yes ]; then
-    # Both directories are on /home. Keep the old app until the new one is healthy.
-    rollback() {
-        rc-service kiosk-web stop || true
-        if [ -f "$work/old-app" ]; then mv -f "$work/old-app" "$dest/app"; fi
-        if [ -d "$work/old-public" ]; then
-            if [ -d "$dest/public" ]; then mv "$dest/public" "$work/failed-public"; fi
-            mv "$work/old-public" "$dest/public"
-        fi
-        rc-service kiosk-web start
-        rc-service kiosk start
-        cleanup
-    }
-    rc-service kiosk stop
-    trap rollback EXIT
-    rc-service kiosk-web stop
-    mv "$dest/app" "$work/old-app"
-    mv "$dest/public" "$work/old-public"
-    mv "$release/kiosk" "$dest/app"
-    mv "$release/public" "$dest/public"
-    rc-service kiosk-web start
-    curl -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 3 \
-        http://127.0.0.1:8080/up >/dev/null
-    rc-service kiosk start
-    trap cleanup EXIT
-    echo "Temporary installation running. Reboot without lbu commit to restore the saved version."
-    exit 0
-fi
 
 if ! grep -q '^kiosk-sensor:' /etc/group; then
     addgroup -S kiosk-sensor

@@ -1,6 +1,6 @@
 # Photo kiosk on diskless Alpine
 
-For a configured booth, go to [Install or update](#install-or-update) or [Test a branch on the Pi](#test-a-branch-on-the-pi). For a restored SD card, check storage first. For a running booth, see [sensor diagnostics](#fc-22-sensor), [touchscreen recovery](#mouse-cursor-and-touchscreen-recovery), [printing](#usb-receipt-printer) or [remote administration](#deploy-or-reboot-from-the-admin-terminal).
+For a configured booth, go to [Install or update](#install-or-update). For a restored SD card, check storage first. For a running booth, see [sensor diagnostics](#fc-22-sensor), [touchscreen recovery](#mouse-cursor-and-touchscreen-recovery), [printing](#usb-receipt-printer) or [remote administration](#deploy-or-reboot-from-the-admin-terminal).
 
 ## Raspberry Pi 5 setup and recovery
 
@@ -149,11 +149,11 @@ apk add doas git ca-certificates
 git clone https://github.com/RedberryProducts/photo-kiosk.git /tmp/photo-kiosk
 ```
 
-Every persistent deployment runs `apk add` for `doas`, the download tools, browser and graphics stack, input devices, camera and Python sensor service. It then runs `apk cache sync` so the packages are available after a diskless reboot. If either step fails, deployment stops before downloading the release or rebooting.
+Every deployment runs `apk add` for `doas`, the download tools, browser and graphics stack, input devices, camera and Python sensor service. It then runs `apk cache sync` so the packages are available after a diskless reboot. If either step fails, deployment stops before downloading or building the app.
 
 The installer checks for `udev`, `udev-trigger` and `udev-settle` in `sysinit` and `udev-postmount` in `default`. If any registration is missing, it runs Alpine's `setup-devd udev` before syncing packages. This selects udev as the device manager and replaces mdev or mdevd if configured.
 
-Each persistent deployment overwrites the installed OpenRC scripts for `kiosk-sensor`, `kiosk-web`, `kiosk` and `bootsplash`, the Chromium launcher and the managed browser policy from the checkout. Boot splash enablement stays unchanged. If the checkout is missing any of these files, the installer stops before making changes.
+Each deployment overwrites the installed OpenRC scripts for `kiosk-sensor`, `kiosk-web`, `kiosk` and `bootsplash`, the Chromium launcher and the managed browser policy from the checkout. Boot splash enablement stays unchanged. If the checkout is missing any of these files, the installer stops before making changes.
 
 The installer adds `kiosk-web` to the `camera` group and installs the Canon USB rule for udev. After reboot, check `id kiosk-web` and `gphoto2 --auto-detect`. With the booth running, test the preview via `curl -s --max-time 8 http://127.0.0.1:8080/api/camera-preview | head -c 100 | strings`. A working stream starts with a frame header and `Content-Type: image/jpeg`. Avoid a second capture process while the booth holds the USB device.
 
@@ -161,9 +161,9 @@ Before deploying, prepare `/home/kiosk/.env` as root with mode 600. For an exist
 
 The installer uses `/media/mmcblk0p2/photo-queue` for pending visits by default. It creates a private directory for `kiosk-web` on the mounted data partition and adds the path to the deployed environment. To use another disk, set `PHOTO_QUEUE_DIR` in `/home/kiosk/.env` and make the directory writable by `kiosk-web`. Keep it outside the web root and the boot overlay. Use the public gallery origin for `SERVER_URL`, and keep the kiosk clock accurate for offline event assignment.
 
-Every persistent deployment copies `/home/kiosk/.env` over `/home/kiosk/kiosk-web/.env`. Edit the source and rerun the installer to apply changes. A service restart alone reads the deployed copy. The installer stops before downloading if the source is missing, empty or a symlink.
+Every deployment copies `/home/kiosk/.env` over `/home/kiosk/kiosk-web/.env`. Edit the source and rerun the installer to apply changes. A service restart alone reads the deployed copy. The installer stops before downloading if the source is missing, empty or a symlink.
 
-Run as root between sessions. Clone again if a reboot cleared the temporary checkout. With no arguments the installer downloads the matching Linux asset from the [latest GitHub release](https://github.com/RedberryProducts/photo-kiosk/releases/latest), checks GitHub’s SHA-256 digest when supplied, installs the application, runs `lbu commit` and `sync`, then **automatically reboots the Pi**. OpenRC starts the sensor, web app and browser at boot. If saving fails, the script exits without rebooting. No version argument is needed. The installer detects ARM64 on the Pi or AMD64 on an x86_64 VM.
+Run as root between sessions. The installer detects ARM64 on the Pi or AMD64 on an x86_64 VM. Both commands install the app and services, run `lbu commit` and `sync`, then **automatically reboot the Pi**. If saving fails, the installer exits without rebooting.
 
 ```sh
 cd /tmp/photo-kiosk
@@ -172,11 +172,18 @@ lbu status
 
 Review pending changes since LBU saves all of them, including the contents of `/home/kiosk`. Keep the archive private because it includes credentials.
 
-```sh
-git pull --ff-only && sh KioskOS/install-kiosk.sh
-```
+Choose one command from the repository root.
 
-Reconnect after reboot and verify the deployment.
+| Command | App source |
+| --- | --- |
+| `sh KioskOS/install-kiosk.sh` | [Latest GitHub release](https://github.com/RedberryProducts/photo-kiosk/releases/latest), verified against GitHub’s SHA-256 digest when supplied |
+| `sh KioskOS/install-kiosk.sh --build` | Current checkout, compiled on the Pi |
+
+To install a branch, switch to it first with `git switch <branch>` and confirm the commit with `git log -1 --oneline`. Use a trusted checkout because the build runs as root.
+
+The build runs on the Pi using its detected architecture. Use a clean, disposable checkout. The build replaces `KioskWebApp/node_modules` and `public/build`. Alpine needs internet access, recent Node.js/npm and Go 1.27 or a working Go toolchain download. Build dependencies are installed as a temporary APK group and removed after compilation. Go and npm caches use the mounted data partition when available and otherwise use `/tmp`. Check free RAM and disk space before building on diskless Alpine.
+
+Reconnect after reboot and verify the deployment. On builds with revision reporting, compare `curl -fsS http://127.0.0.1:8080/api/version` with the expected Git commit.
 
 ```sh
 rc-status
@@ -430,37 +437,6 @@ mv "$rule" "$rule.disabled" &&
 ```
 
 Reconnect the touchscreen's USB data cable and test a tap on the booth page. If touch works, review `lbu status` and run `lbu commit && sync` to keep the workaround across reboots. The next deployment from an updated checkout restores the HDMI-only rule. If taps still fail, check the cable and run `libinput list-devices` again. Look for both touch and pointer devices.
-
-## Test a branch on the Pi
-
-Use a root shell on the configured diskless Pi over SSH or a local console, between sessions. The web service restarts, which disconnects the browser-based admin terminal. Only build a trusted checkout. The installer runs the checkout’s build scripts as root.
-
-```sh
-(
-    set -eu
-    work=$(mktemp -d /tmp/kiosk-test.XXXXXX)
-    trap 'rm -rf "$work"' EXIT
-    git clone --depth 1 --single-branch --branch add-functionality-to-upload-images-after-being-offline \
-        https://github.com/RedberryProducts/photo-kiosk.git "$work/repo"
-    cd "$work/repo"
-    git log -1 --oneline
-    grep -q -- '--temporary)' KioskOS/install-kiosk.sh || { echo 'Update the branch installer first'; exit 1; }
-    sh KioskOS/install-kiosk.sh --build --temporary
-)
-```
-
-The check prevents older installers from silently ignoring the options and rebooting. With the updated checkout already on the Pi, just run the final installer command from the repository root.
-
-| Command from the checkout | App source | Result |
-| --- | --- | --- |
-| `sh KioskOS/install-kiosk.sh` | Latest GitHub release | Save with LBU and reboot |
-| `sh KioskOS/install-kiosk.sh --build` | Current checkout | Save with LBU and reboot |
-| `sh KioskOS/install-kiosk.sh --build --temporary` | Current checkout | Restart the running app and browser only |
-| `sh KioskOS/install-kiosk.sh --temporary` | Latest GitHub release | Restart the running app and browser only |
-
-The build runs on the Pi using its detected architecture. Use a clean, disposable checkout. The build replaces `KioskWebApp/node_modules` and `public/build`. Alpine needs internet access, recent Node.js/npm and Go 1.27 or a working Go toolchain download. Build dependencies are installed as a temporary APK group and removed after compilation. Go and npm caches use the mounted data partition when available and otherwise use `/tmp`. Check free RAM and disk space before building on diskless Alpine.
-
-Temporary mode leaves the installed `.env`, queued photos, OpenRC scripts and sensor service in place. It checks `http://127.0.0.1:8080/up` before starting the browser and restores the previous files if startup fails. **Reboot without running `lbu commit` to return to the saved installation.** An intervening LBU commit can persist the test build. Use a persistent install for OS changes.
 
 ## Build a release asset
 
