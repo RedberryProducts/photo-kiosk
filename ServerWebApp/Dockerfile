@@ -19,4 +19,9 @@ RUN go install github.com/air-verse/air@v1.67.4
 
 COPY --from=node /usr/local/ /usr/local/
 ENV APP_ENV=local SERVER_HOST=0.0.0.0 SERVER_PORT=8000
-CMD npm ci --prefer-offline --no-audit --no-fund && exec laravel dev
+CMD set -e; \
+    if ! sha256sum -c node_modules/.docker-deps >/dev/null 2>&1; then \
+        npm ci --prefer-offline --no-audit --no-fund; \
+        sha256sum package.json package-lock.json > node_modules/.docker-deps; \
+    fi; \
+    exec laravel dev

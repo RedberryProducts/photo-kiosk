@@ -3,8 +3,7 @@ x-dev: &dev
     pull_policy: never
     init: true
     stop_grace_period: 25s
-    # Keep Linux packages off the host's source mount.
-    tmpfs: ['/app/storage/framework:exec', '/app/node_modules:exec']
+    tmpfs: ['/app/storage/framework:exec']
     restart: unless-stopped
 
 x-server: &server
