@@ -70,10 +70,11 @@ function booth({ still = true } = {}) {
     }
     const play = vi.fn();
     const assets = { image: () => bitmap(), play } as unknown as Assets;
+    const deliver = vi.fn<Devices['deliver']>(() => new Promise(() => {}));
     const devices = {
         sensorAvailable: true,
         roast: async () => ROAST,
-        deliver: () => new Promise(() => {}),
+        deliver,
     } as unknown as Devices;
     const engine = new Kiosk(fakeContext(texts), assets, camera, devices, {
         reduced: true,
@@ -92,6 +93,7 @@ function booth({ still = true } = {}) {
 
     return {
         engine,
+        deliver,
         run,
         shutters: () => play.mock.calls.filter(([sound]) => sound === 'shutter').length,
         shows: (text: string) => texts.some((drawn) => drawn.toUpperCase() === text.toUpperCase()),
@@ -124,6 +126,17 @@ describe('the hold screen', () => {
     afterEach(() => {
         vi.unstubAllGlobals();
         vi.useRealTimers();
+    });
+
+    it('sends the first capture time even when delivery starts much later', async () => {
+        const kiosk = booth();
+        const start = Date.now();
+        await untilPortrait(kiosk);
+        await kiosk.run(3);
+        kiosk.shot(1).finish();
+        await kiosk.run(0.2);
+        expect(kiosk.deliver).toHaveBeenCalledOnce();
+        expect(kiosk.deliver.mock.calls[0][0].capturedAt).toBe(new Date(start + TIMING.candid * 1000).toISOString());
     });
 
     it('covers the preview from the moment the candid is asked for', async () => {

@@ -2,15 +2,18 @@ package completion
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"uuid"
 
 	"go.laravel.com/model"
+	"go.laravel.com/queue"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/jobs"
 	"app/models"
 )
 
@@ -63,6 +66,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Abortf(http.StatusForbidden, "This photo session belongs to another kiosk.")
 	}
 
+	wasComplete := session.Status == models.PhotoSessionCompleted
 	session, err = actions.CompletePhotoSession(r, session.ID, form.Roast, (*models.Damage)(form.Damage))
 	if errors.Is(err, actions.ErrPhotoSessionIncomplete) {
 		return web.Abortf(http.StatusConflict, "Both photos must be uploaded before the session is completed.")
@@ -78,6 +82,17 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	if !wasComplete && event.FaceSearch && event.DeletedAt == nil && session.CompletedAt != nil && actions.OfflineFacesExpired(session, *session.CompletedAt) {
+		ids, err := model.Query[models.Photo]().WhereEq("photo_session_id", session.ID).WhereNull("recognized_at").Pluck[int64](r, "id")
+		if err != nil {
+			return web.Fail(err)
+		}
+		for _, id := range ids {
+			if _, err := queue.Dispatch(r, jobs.RecognizeFaces{PhotoID: id}); err != nil {
+				slog.WarnContext(r, "Recognition deferred to the missed-photo scan", "photo", id, "error", err)
+			}
+		}
+	}
 	return web.JSON(completedSession{
 		SessionID:         session.ID,
 		Status:            session.Status,

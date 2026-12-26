@@ -370,3 +370,26 @@ func TestAGuestWithNoListedVisitShowsNoFace(t *testing.T) {
 	client.Get(fmt.Sprintf("%s?guest=%d", gallery, seen)).AssertOK().AssertProp("search", nil)
 	client.GetJSON(fmt.Sprintf("%s/guests/%d/visits", gallery, seen)).AssertNotFound()
 }
+
+func TestResumedOfflineVisitRestoresExpiredFaces(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	enableFaceSearch(t, client, assignment.EventID)
+	tests.FakeFaces(client, []faces.Face{faceAt(2, fingerprint(1))}, nil)
+	id := uuid.NewV4()
+	client.PostJSON("/api/v1/offline-photo-sessions", map[string]any{"session_id": id, "captured_at": client.Now().UTC()}).AssertCreated()
+	uploadSessionPhotos(t, client, id, 1, 2)
+	assertFaceData(t, client, 1, 1, 0)
+	ctx := client.Context()
+	if _, err := model.Query[models.PhotoSession]().WhereEq("id", id).Update(ctx, db.Values{"created_at": client.Now().UTC().Add(-25 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.ForgetExpiredFaces(ctx); err != nil {
+		t.Fatal(err)
+	}
+	assertFaceData(t, client, 0, 0, 0)
+	tests.FakeFaces(client, []faces.Face{faceAt(2, fingerprint(1))}, nil)
+	completeSession(client, id).AssertOK()
+	assertFaceData(t, client, 1, 1, 0)
+	completeSession(client, id).AssertOK()
+	assertFaceData(t, client, 1, 1, 0)
+}

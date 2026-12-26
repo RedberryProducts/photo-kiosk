@@ -1,5 +1,5 @@
 import '../gallery/gallery.css';
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { DamageReport } from '../components/gallery/DamageReport';
@@ -42,11 +42,11 @@ export default function Gallery(props: GalleryProps) {
                 <header className="wb-header">
                     {galleryUrl ? (
                         <div className="wb-headlinks">
-                            <a href={galleryUrl}>
+                            <Link href={galleryUrl}>
                                 <Icon name="prev" />
                                 {fullGalleryUrl ? GALLERY_COPY.backToResults : GALLERY_COPY.fullGallery}
-                            </a>
-                            {fullGalleryUrl && <a href={fullGalleryUrl}>{GALLERY_COPY.fullGallery}</a>}
+                            </Link>
+                            {fullGalleryUrl && <Link href={fullGalleryUrl}>{GALLERY_COPY.fullGallery}</Link>}
                         </div>
                     ) : (
                         <span />
@@ -168,14 +168,14 @@ export default function Gallery(props: GalleryProps) {
                                 <summary>{GALLERY_COPY.downloadBoth}</summary>
                                 <button
                                     type="button"
-                                    disabled={!gallery.ready}
+                                    disabled={!gallery.singles.before}
                                     onClick={() => gallery.saveSingle('before')}
                                 >
                                     {GALLERY_COPY.saveBefore}
                                 </button>
                                 <button
                                     type="button"
-                                    disabled={!gallery.ready}
+                                    disabled={!gallery.singles.after}
                                     onClick={() => gallery.saveSingle('after')}
                                 >
                                     {GALLERY_COPY.saveAfter}
@@ -187,18 +187,18 @@ export default function Gallery(props: GalleryProps) {
                         {(previousUrl || nextUrl) && (
                             <nav className="wb-nav" aria-label={GALLERY_COPY.reportNav}>
                                 {previousUrl ? (
-                                    <a href={previousUrl}>
+                                    <Link href={previousUrl}>
                                         <Icon name="prev" />
                                         {GALLERY_COPY.previous}
-                                    </a>
+                                    </Link>
                                 ) : (
                                     <span />
                                 )}
                                 {nextUrl && (
-                                    <a href={nextUrl}>
+                                    <Link href={nextUrl}>
                                         {GALLERY_COPY.next}
                                         <Icon name="next" />
-                                    </a>
+                                    </Link>
                                 )}
                             </nav>
                         )}

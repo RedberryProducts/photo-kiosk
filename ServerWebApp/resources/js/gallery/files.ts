@@ -1,12 +1,18 @@
 const JPEG_QUALITY = 0.94;
 const DOWNLOAD_URL_LIFETIME_MS = 1000;
 
-export function loadImage(url: string): Promise<HTMLImageElement> {
+export function loadImage(url: string, signal?: AbortSignal): Promise<HTMLImageElement> {
+    signal?.throwIfAborted();
     const image = new Image();
+    const cancel = () => image.removeAttribute('src');
+    signal?.addEventListener('abort', cancel, { once: true });
     image.crossOrigin = 'anonymous';
     image.src = url;
 
-    return image.decode().then(() => image);
+    return image
+        .decode()
+        .then(() => image)
+        .finally(() => signal?.removeEventListener('abort', cancel));
 }
 
 export function canvasFile(canvas: HTMLCanvasElement, name: string, quality = JPEG_QUALITY): Promise<File> {

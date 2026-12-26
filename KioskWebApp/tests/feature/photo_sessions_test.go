@@ -34,7 +34,7 @@ func TestTheRelayStoresTheRoastWithPlainLineBreaks(t *testing.T) {
 }
 
 func deliverPhotos(roast string) url.Values {
-	return url.Values{"session_id": {sessionID}, "roast": {roast}}
+	return url.Values{"session_id": {sessionID}, "captured_at": {"2025-01-01T00:00:00Z"}, "roast": {roast}}
 }
 
 func photos() []webtest.File {
@@ -94,7 +94,7 @@ func TestTheBoothDeliversASessionToTheServer(t *testing.T) {
 		return req.Method == http.MethodPost &&
 			req.URL == "https://server.test/api/v1/offline-photo-sessions" &&
 			req.Data()["session_id"] == sessionID &&
-			req.Data()["captured_at"] != nil
+			req.Data()["captured_at"] == "2025-01-01T00:00:00Z"
 	})
 	server.AssertSent(sentPhoto("1"))
 	server.AssertSent(sentPhoto("2"))
@@ -271,6 +271,14 @@ func TestPendingVisitSurvivesRestartAndRequiresMatchingCompletion(t *testing.T) 
 		}
 	}
 	check()
+	replay := deliverPhotos("changed")
+	replay.Set("captured_at", "2025-01-02T00:00:00Z")
+	first.Upload("/api/photo-sessions", replay, photos()...).AssertOK().AssertJSONPath("url", galleryURL)
+	check()
+	data, err := os.ReadFile(filepath.Join(dir, "data.json"))
+	if err != nil || !bytes.Contains(data, []byte("2025-01-01T00:00:00Z")) || !bytes.Contains(data, []byte("remember me")) {
+		t.Fatal("retry replaced pending manifest", err)
+	}
 	retry := func(client *laraveltest.Client) {
 		t.Helper()
 		ctx := client.Context()
@@ -314,4 +322,66 @@ func TestLocalSaveFailureDoesNotIssueADeadLink(t *testing.T) {
 	server := httpclienttest.New(client)
 	client.Upload("/api/photo-sessions", deliverPhotos("roast"), photos()...).AssertStatus(http.StatusServiceUnavailable)
 	server.AssertNothingSent()
+}
+
+func TestNoActiveEventDoesNotIssueLink(t *testing.T) {
+	client := connected(t)
+	httpclienttest.New(client).Respond("server.test/api/v1/kiosk/me", httpclienttest.JSON(map[string]any{"event_id": nil}))
+	client.Upload("/api/photo-sessions", deliverPhotos("test"), photos()...).AssertStatus(http.StatusServiceUnavailable)
+}
+
+func TestCaptureTimeRequiredAndNotInFuture(t *testing.T) {
+	client := connected(t)
+	for _, value := range []string{"", "wrong", "2999-01-01T00:00:00Z"} {
+		form := deliverPhotos("test")
+		form.Set("captured_at", value)
+		client.Upload("/api/photo-sessions", form, photos()...).AssertUnprocessable()
+	}
+}
+
+func TestRetryRemovesOnlyAbandonedStaging(t *testing.T) {
+	root := t.TempDir()
+	dir, err := os.MkdirTemp(root, ".saving-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "photo-1.jpg"), []byte("private"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx := tests.New(t, laraveltest.Env(map[string]string{"PHOTO_QUEUE_DIR": root})).Context()
+	if err := services.From(ctx).Photos.Retry(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("staging was left behind")
+	}
+}
+
+func TestOutageStopsScanButRejectedVisitsDoNot(t *testing.T) {
+	root := t.TempDir()
+	booth := func() *laraveltest.Client {
+		return tests.New(t, laraveltest.Env(map[string]string{"PHOTO_QUEUE_DIR": root, "SERVER_URL": "https://server.test", "KIOSK_TOKEN": "kiosk-secret"}))
+	}
+	first := booth()
+	httpclienttest.New(first).Respond("server.test/*", httpclienttest.FailedConnection())
+	for _, id := range []string{sessionID, "abc12345-1111-4444-8888-123456789abc"} {
+		form := deliverPhotos("test")
+		form.Set("session_id", id)
+		first.Upload("/api/photo-sessions", form, photos()...).AssertOK()
+	}
+	for _, tc := range []struct {
+		answer httpclienttest.Answer
+		count  int
+	}{
+		{httpclienttest.FailedConnection(), 1},
+		{httpclienttest.Status(http.StatusForbidden), 2},
+	} {
+		client := booth()
+		server := httpclienttest.New(client).Respond("server.test/*", tc.answer)
+		ctx := client.Context()
+		if err := services.From(ctx).Photos.Retry(ctx); err != nil {
+			t.Fatal(err)
+		}
+		server.AssertSentCount(tc.count)
+	}
 }

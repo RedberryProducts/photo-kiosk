@@ -50,6 +50,7 @@ interface Session {
     failed: 'a' | 'b' | null;
     hold: 'a' | 'b' | null;
     photoAt: number | null;
+    capturedAt: string;
     released: boolean;
     abort: AbortController;
     url?: string;
@@ -159,6 +160,7 @@ export class Kiosk {
             failed: null,
             hold: null,
             photoAt: null,
+            capturedAt: '',
             released: false,
             abort: new AbortController(),
             code:
@@ -291,8 +293,10 @@ export class Kiosk {
                 this.options.sim.failNextCapture = false;
                 throw new Error('Simulated capture failure');
             }
+            const capturedAt = new Date().toISOString();
             const photo = await capture(this.camera, moment, s.abort.signal);
             if (this.session !== s) return photo.bitmap.close();
+            if (slot === 'a') s.capturedAt = capturedAt;
             s.photos[slot] = photo;
             s.photoAt = performance.now();
             this.assets.play('shutter');
@@ -320,10 +324,15 @@ export class Kiosk {
             }, BUDGET.galleryMs),
         );
         const delivered = await Promise.race([
-            this.devices.deliver({ a: a.blob, b: b.blob, packet }, s.abort.signal).catch((error: unknown) => {
-                this.lastFailure = failureText(error);
-                return null;
-            }),
+            this.devices
+                .deliver(
+                    { a: a.blob, b: b.blob, packet, capturedAt: s.capturedAt, sessionId: crypto.randomUUID() },
+                    s.abort.signal,
+                )
+                .catch((error: unknown) => {
+                    this.lastFailure = failureText(error);
+                    return null;
+                }),
             timeout,
         ]);
         if (!delivered) {

@@ -44,6 +44,11 @@ func OfflineVisit(session models.PhotoSession) bool {
 	return session.ShareToken != nil && *session.ShareToken == "k-"+session.ID.String()
 }
 
+// OfflineFacesExpired identifies visits whose unfinished face data may have been purged.
+func OfflineFacesExpired(session models.PhotoSession, now time.Time) bool {
+	return OfflineVisit(session) && !session.CreatedAt.After(now.Add(-unfinishedFor))
+}
+
 func PhotoSessionAbandoned(ctx context.Context, session models.PhotoSession) bool {
 	return session.Status != models.PhotoSessionCompleted && !OfflineVisit(session) &&
 		!session.CreatedAt.After(date.Now(ctx).UTC().Add(-unfinishedFor))
@@ -88,6 +93,16 @@ func CompletePhotoSession(ctx context.Context, id uuid.UUID, roast string, damag
 		}
 
 		now := date.Now(ctx).UTC()
+		if OfflineFacesExpired(session, now) {
+			// Serialize with expiry. Photos with retained faces must not be recognized twice.
+			if _, err := db.Exec(ctx, "select pg_advisory_xact_lock(?)", eventID); err != nil {
+				return session, err
+			}
+			retained := model.Query[models.PhotoFace]().WhereEq("event_id", eventID).Select("photo_id")
+			if _, err := model.Query[models.Photo]().WhereEq("photo_session_id", id).WhereNotIn("id", retained).Update(ctx, db.Values{"recognized_at": nil, "recognition_requeues": 0}); err != nil {
+				return session, err
+			}
+		}
 		expiresAt := now.Add(sessionGalleryLifetime)
 		if session.ShareToken == nil {
 			token := rand.Text()

@@ -4,6 +4,8 @@ import { deliverSession } from './devices';
 import { TEST_ROAST } from './roast.fixture';
 
 const delivery = {
+    sessionId: crypto.randomUUID(),
+    capturedAt: '2026-12-25T12:34:56.000Z',
     a: new Blob(['a'], { type: 'image/jpeg' }),
     b: new Blob(['b'], { type: 'image/jpeg' }),
     packet: TEST_ROAST,
@@ -34,7 +36,8 @@ describe('deliverSession', () => {
         const form = init.body as FormData;
         expect(path).toBe('/api/photo-sessions');
         expect(init.signal).toBe(signal);
-        expect(form.get('session_id')).toMatch(/^[0-9a-f-]{36}$/);
+        expect(form.get('session_id')).toBe(delivery.sessionId);
+        expect(form.get('captured_at')).toBe(delivery.capturedAt);
         expect((form.get('photo_a') as File).name).toBe('a.jpg');
         expect((form.get('photo_b') as File).name).toBe('b.jpg');
         expect(form.get('roast')).toBe('You said one thing.\nThen you did another.\nIn a test.');

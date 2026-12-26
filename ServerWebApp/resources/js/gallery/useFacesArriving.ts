@@ -1,6 +1,8 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
+import { useNavigating } from './useNavigating';
+
 /** How often, and for how long, a visit whose photos are still being recognized checks for its faces. */
 const CHECK_MS = 3000;
 const GIVE_UP_MS = 2 * 60 * 1000;
@@ -11,15 +13,26 @@ const GIVE_UP_MS = 2 * 60 * 1000;
  * may still arrive: false once recognition is done, or after two minutes of checking.
  */
 export function useFacesArriving(recognizing: boolean): boolean {
+    const navigating = useNavigating();
     const [gaveUp, setGaveUp] = useState(false);
 
     useEffect(() => {
         if (!recognizing) {
             return;
         }
+        let checking = false;
+        let cancel: (() => void) | undefined;
         const timer = window.setInterval(() => {
-            if (document.visibilityState === 'visible') {
+            if (document.visibilityState === 'visible' && !navigating.current && !checking) {
+                checking = true;
                 router.reload({
+                    onCancelToken: (token) => {
+                        cancel = () => token.cancel();
+                    },
+                    onFinish: () => {
+                        checking = false;
+                        cancel = undefined;
+                    },
                     only: ['people', 'faces'],
                     // A check in the background that can't get through, or gets an error page, just tries again later.
                     onNetworkError: () => false,
@@ -35,8 +48,9 @@ export function useFacesArriving(recognizing: boolean): boolean {
         return () => {
             window.clearInterval(timer);
             window.clearTimeout(stop);
+            cancel?.();
         };
-    }, [recognizing]);
+    }, [recognizing, navigating]);
 
     return recognizing && !gaveUp;
 }

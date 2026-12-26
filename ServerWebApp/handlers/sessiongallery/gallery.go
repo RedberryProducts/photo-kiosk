@@ -72,6 +72,7 @@ func Render(r *web.Request, session models.PhotoSession, list gallerylist.List) 
 		}
 	}
 
+	jsonResponse := r.ExpectsJSON()
 	lifetime := actions.SharedLinkLifetime(r, session)
 	response := gallery{
 		SessionID:       session.ID,
@@ -84,16 +85,20 @@ func Render(r *web.Request, session models.PhotoSession, list gallerylist.List) 
 		People:          people,
 	}
 	for _, photo := range photos {
-		link, err := storage.TemporaryURL(r, photo.StoragePath, lifetime)
-		if err != nil {
-			return web.Fail(err)
+		// The Inertia page uses same-origin photo routes. Only the JSON API needs signed storage URLs.
+		var link string
+		if jsonResponse {
+			link, err = storage.TemporaryURL(r, photo.StoragePath, lifetime)
+			if err != nil {
+				return web.Fail(err)
+			}
 		}
 		response.Photos = append(response.Photos, galleryPhoto{
 			ID: photo.ID, Position: *photo.Position, URL: link, CapturedAt: photo.CapturedAt,
 		})
 	}
 
-	if r.ExpectsJSON() {
+	if jsonResponse {
 		return web.JSON(response)
 	}
 

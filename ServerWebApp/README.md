@@ -29,7 +29,7 @@ docker compose up -d --wait
 npm run dev
 ```
 
-This starts the server, Redis queue worker, scheduler, Reverb and Vite. In another terminal run `npm run dev` from `KioskWebApp` to start the kiosk and its Vite server. Air reloads Go processes on source changes. Vite uses ports 5174 and 5175. Stop each dev command with Ctrl+C. Neither command runs migrations or seeders.
+This starts the server, the worker for `QUEUE_CONNECTION`, scheduler, Reverb and Vite. In another terminal run `npm run dev` from `KioskWebApp` to start the kiosk and its Vite server. Air reloads Go processes on source changes. Vite uses ports 5174 and 5175. Stop each dev command with Ctrl+C. Neither command runs migrations or seeders.
 
 Open the [simulated kiosk](http://localhost:8000/?camera=demo&sensor=demo&printer=off&dev) and [admin login](http://localhost:8001/admin/login). Adjust the server port to match `SERVER_PORT`. Use localhost or HTTPS for encrypted admin history. For offline testing, stop the server dev command, capture photos, then restart it. The kiosk retries within a minute.
 
@@ -55,7 +55,7 @@ They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `
 
 Recognition needs cgo, since ONNX Runtime is a C library, and glibc at run time. Build with `CGO_ENABLED=1` on a host with a C compiler, and run `./app faces:install` as part of the build, so the models ship with the app. Without cgo the app still builds and serves photos and galleries, but every recognition fails and nobody can find themselves. CI builds it both ways.
 
-Every stored photo, both photos of a session and standalone ones, queues `RecognizeFaces`, which credits every face to a guest of the photo's event while the event's face search is on (it skips the photo otherwise; turning face search on queues the event's photos, and turning it off or deleting the event deletes its face data), so keep a queue worker running. Run the scheduler too: it deletes the faces of expired visits and catches up on photos and visits a deploy or an outage left behind. Selfie searches have their own `selfies` queue, so a backlog of photos never keeps a waiting guest from their results: start every worker with `queue:work redis --queue=selfies,default --sleep=1` (the server’s `dev:queue` script does this automatically), or selfie searches never run.
+Every stored photo, both photos of a session and standalone ones, queues `RecognizeFaces`, which credits every face to a guest of the photo's event while the event's face search is on (it skips the photo otherwise; turning face search on queues the event's photos, and turning it off or deleting the event deletes its face data), so keep a queue worker running. Run the scheduler too: it deletes the faces of expired visits and catches up on photos and visits a deploy or an outage left behind. Selfie searches have their own `selfies` queue, so a backlog of photos never keeps a waiting guest from their results: start every worker with `queue:work --queue=selfies,default --sleep=1` (the server’s `dev:queue` script does this automatically), or selfie searches never run.
 
 Guests use this to find themselves, once an admin turns on face search for the event. A visit (`/s/{share_token}` or `/gallery/{slug}/{number}`) lists the guests recognized in its photos in `people`, each with a face thumbnail as a data URL, posed photo first, left to right; picking one shows that guest's other visits (see "Public gallery"). The selfie search lives on the event's gallery:
 
