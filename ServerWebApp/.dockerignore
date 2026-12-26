@@ -1,22 +1,2 @@
-.git
-.idea
-.agents
-.env
-.env.*
-!.env.example
-/app
-/node_modules
-/public/build
-/public/hot
-/bootstrap/ssr
-/storage/framework/air
-/storage/framework/air-queue
-/storage/logs/*
-*.log
-.DS_Store
-Dockerfile
-compose.yml
-/storage/app/private/*
-/storage/app/public/*
-!/storage/app/private/.gitignore
-!/storage/app/public/.gitignore
+# Compose mounts the source at runtime. The image only installs development tools.
+*

@@ -10,41 +10,48 @@ docker compose up -d --build --wait
 
 On a fresh checkout only, copy `.env.example` to `.env` and run `go run . key:generate` before starting Compose. Set `KIOSK_APP_KEY` to a separate key from `go run . key:generate --show`. Generate independent values for `LOCAL_KIOSK_TOKEN`, `REVERB_APP_KEY` and `REVERB_APP_SECRET` with `openssl rand -hex 32` for each. Keep the ignored `.env` across restarts, especially while photos are pending.
 
-Open the [simulated kiosk](http://localhost:8000/?camera=demo&sensor=demo&printer=off&dev) and the [local server](http://localhost:8001). The camera and sensor are simulated. Uploads, authentication, event assignment, Redis jobs and galleries run locally. Leave `gallery=demo` off to exercise real uploads. The first build needs internet to download dependencies.
+Open the [simulated kiosk](http://localhost:8000/?camera=demo&sensor=demo&printer=off&dev) and the [local server](http://localhost:8001). The camera and sensor are simulated. Uploads, authentication, event assignment, Redis jobs and galleries run locally. Leave `gallery=demo` off to exercise real uploads. These links use the example ports. If you changed `APP_URL` and `SERVER_PORT`, open your configured server address. Recreating containers can require internet access to fetch dependencies. Go caches live inside each container. The server and kiosk install Linux packages into temporary memory on startup so the host’s `node_modules` stays untouched.
 
-`COMPOSE_PROFILES=kiosk` enables the simulated kiosk and its seeder. PostgreSQL and Redis start before migrations. The server, scheduler and worker share private storage. The kiosk has its own persistent photo queue. The local seeder assigns a 72-hour test event when the kiosk has no current assignment. Rerun `docker compose up -d --build --wait` after it expires or after code changes.
+Both apps run `laravel dev` from mounted source. The server runs HTTP, the Redis worker and Vite together. The kiosk runs HTTP and Vite. Air reloads Go code, including the separate scheduler and Reverb processes. Vite hot reloads the server frontend on 5174 and the kiosk on 5175.
+
+- Follow restarts with `docker compose logs -f server scheduler reverb kiosk`.
+- After changing Compose environment values run `docker compose up -d --wait`. After changing a package lockfile restart the corresponding `server` or `kiosk` service.
+- Run new migrations with `docker compose exec server laravel migrate`.
+- Rebuild with `--build` when changing the development tools in `Dockerfile`. Source edits reload automatically.
+
+`COMPOSE_PROFILES=kiosk` enables the simulated kiosk and its seeder. PostgreSQL and Redis start before migrations. The server, scheduler and worker share private storage. The kiosk has its own persistent photo queue. The local seeder assigns a 72-hour test event when the kiosk has no current assignment. Rerun `docker compose up -d --wait` when the assignment expires.
 
 ```sh
 docker compose ps
-docker compose logs -f queue
-docker compose exec server ./app admin:create
+docker compose logs -f server
+docker compose exec server laravel admin:create
 docker compose stop server     # Take a photo in the kiosk while the server is offline
 docker compose start server    # The kiosk retries within a minute
 docker compose down            # Keeps data volumes
 ```
 
-Sign in at [admin login](http://localhost:8001/admin/login) after creating an administrator. Face search starts off. To try it, run `docker compose exec queue ./app faces:install` and enable face search on the event.
+Sign in at [admin login](http://localhost:8001/admin/login) after creating an administrator. Face search starts off. To try it, run `docker compose exec server laravel faces:install` and enable face search on the event.
 
 ### Reverb
 
-Compose starts Laravel's `reverb:start` service for live admin and kiosk communication. Only the public app key goes to the kiosk and the Echo bundle. The browser uses `ws://localhost:18080`, while containers connect to `reverb:8080`. Check [Reverb health](http://localhost:18080/up) or run `docker compose logs -f reverb kiosk` and look for `Connected as kiosk.` Rerun `docker compose up -d --build --wait` after changing the public key, host or port so Vite rebuilds Echo's configuration.
+Compose starts Laravel's `reverb:start` service for live admin and kiosk communication. Only the public app key goes to the kiosk and the Echo bundle. The browser uses `ws://localhost:18080`, while containers connect to `reverb:8080`. Check [Reverb health](http://localhost:18080/up) or run `docker compose logs -f reverb kiosk` and look for `Connected as kiosk.` After changing Reverb settings in `.env`, run `docker compose up -d --wait` and restart Vite with `docker compose restart server`.
 
 ### Physical kiosk or phone
 
-The default ports are loopback-only. For a trusted LAN, put `SERVER_BIND=0.0.0.0`, `APP_URL=http://192.168.1.20:8001` and `REVERB_HOST=192.168.1.20` in `.env`, substituting your computer's LAN address, then rerun `docker compose up -d --build --wait`. This exposes the admin site and Reverb over unencrypted HTTP and WebSockets. Keep the kiosk UI private. In the local admin panel create a separate kiosk, assign it to the active event and set the device's `SERVER_URL` to that same LAN URL and `KIOSK_TOKEN` to its new token. For remote control set the device’s `REVERB_APP_KEY` to the public key from `.env`, `REVERB_HOST` to the LAN IP, `REVERB_PORT=18080` and `REVERB_SCHEME=http`. On the same computer use `http://localhost:8001` and stop the simulated kiosk with `docker compose stop kiosk` to free port 8000.
+The default ports are loopback-only. For a trusted LAN, put `SERVER_BIND=0.0.0.0`, `APP_URL=http://192.168.1.20:8001`, `REVERB_HOST=192.168.1.20` and `VITE_HOST=192.168.1.20` in `.env`, substituting your computer's LAN address, then rerun `docker compose up -d --wait`. This exposes the admin site, Vite development server and Reverb over unencrypted HTTP and WebSockets. Keep the kiosk UI private. In the local admin panel create a separate kiosk, assign it to the active event and set the device's `SERVER_URL` to that same LAN URL and `KIOSK_TOKEN` to its new token. For remote control set the device’s `REVERB_APP_KEY` to the public key from `.env`, `REVERB_HOST` to the LAN IP, `REVERB_PORT=18080` and `REVERB_SCHEME=http`. On the same computer use `http://localhost:8001` and stop the simulated kiosk with `docker compose stop kiosk` to free port 8000.
 
 ### Host development
 
-For live reload instead of the containerized apps, stop the stack with `docker compose down`. Use the same `.env` and run
+To run the development processes on the host, stop the stack with `docker compose down`. Use the same `.env` and run
 
 ```sh
 docker compose up -d --wait postgres redis
 npm ci
 laravel migrate
-npm run dev
+laravel dev
 ```
 
-Run `npm run dev:queue` and `laravel schedule:work` in separate terminals. For host Reverb, run `laravel reverb:start --port=18080`. Host apps use PostgreSQL on 15432 and Redis on 16379. Optional S3 testing uses `docker compose --profile s3 up -d rustfs` with API port 19000 and console port 19001. Create the bucket and set `FILESYSTEM_DISK=s3` in the host app's `.env`.
+Run `laravel schedule:work` in another terminal. For host Reverb, run `laravel reverb:start --port=18080`. Host apps use PostgreSQL on 15432 and Redis on 16379. Optional S3 testing uses `docker compose --profile s3 up -d rustfs` with API port 19000 and console port 19001. Create the bucket and set `FILESYSTEM_DISK=s3` in the host app's `.env`.
 
 User email addresses must be unique regardless of case. The migration checks existing rows and stops with the conflicting email and user IDs if it finds duplicates; resolve those accounts before rerunning migrations. It blocks writes to `users` during the check and index creation, and preserves existing email casing.
 
@@ -60,11 +67,11 @@ The `faces` package finds the faces in a photo and turns each into a fingerprint
 laravel faces:install
 ```
 
-They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `FACES_MODELS` in `.env` to keep them somewhere else. The production Docker image downloads them at build time into `/opt/faces`; it is built with cgo on Debian, because ONNX Runtime needs glibc.
+They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `FACES_MODELS` in `.env` to keep them somewhere else. In Compose, run `docker compose exec server laravel faces:install` once per storage volume.
 
 Recognition needs cgo, since ONNX Runtime is a C library, and glibc at run time. Build with `CGO_ENABLED=1` on a host with a C compiler, and run `./app faces:install` as part of the build, so the models ship with the app. Without cgo the app still builds and serves photos and galleries, but every recognition fails and nobody can find themselves. CI builds it both ways.
 
-Every stored photo, both photos of a session and standalone ones, queues `RecognizeFaces`, which credits every face to a guest of the photo's event while the event's face search is on (it skips the photo otherwise; turning face search on queues the event's photos, and turning it off or deleting the event deletes its face data), so keep a queue worker running. Run the scheduler too: it deletes the faces of expired visits and catches up on photos and visits a deploy or an outage left behind. Selfie searches have their own `selfies` queue, so a backlog of photos never keeps a waiting guest from their results: start every worker with `queue:work redis --queue=selfies,default --sleep=1` (the Compose worker does this automatically), or selfie searches never run.
+Every stored photo, both photos of a session and standalone ones, queues `RecognizeFaces`, which credits every face to a guest of the photo's event while the event's face search is on (it skips the photo otherwise; turning face search on queues the event's photos, and turning it off or deleting the event deletes its face data), so keep a queue worker running. Run the scheduler too: it deletes the faces of expired visits and catches up on photos and visits a deploy or an outage left behind. Selfie searches have their own `selfies` queue, so a backlog of photos never keeps a waiting guest from their results: start every worker with `queue:work redis --queue=selfies,default --sleep=1` (the server’s `dev:queue` script does this automatically), or selfie searches never run.
 
 Guests use this to find themselves, once an admin turns on face search for the event. A visit (`/s/{share_token}` or `/gallery/{slug}/{number}`) lists the guests recognized in its photos in `people`, each with a face thumbnail as a data URL, posed photo first, left to right; picking one shows that guest's other visits (see "Public gallery"). The selfie search lives on the event's gallery:
 

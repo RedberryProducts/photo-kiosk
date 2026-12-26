@@ -30,7 +30,10 @@ export default defineConfig({
         tailwindcss(),
     ]),
     server: {
-        host: 'localhost',
+        host: process.env.DEV_SERVER_HOST ? '0.0.0.0' : 'localhost',
+        port: Number(process.env.VITE_PORT || 5173),
+        strictPort: true,
+        hmr: process.env.DEV_SERVER_HOST ? { host: process.env.DEV_SERVER_HOST } : undefined,
         watch: { ignored: ['**/storage/**'] },
     },
 });
