@@ -3,7 +3,6 @@ package seeders
 import (
 	"context"
 	"errors"
-	"os"
 	"time"
 
 	"go.laravel.com/config"
@@ -13,11 +12,12 @@ import (
 
 	"app/actions"
 	"app/models"
+	"app/services"
 )
 
-// The local Compose kiosk uses the same authentication and assignment checks as a physical kiosk.
+// The local kiosk uses the same authentication and assignment checks as a physical kiosk.
 func localKiosk(ctx context.Context) error {
-	token := os.Getenv("LOCAL_KIOSK_TOKEN")
+	token := services.From(ctx).LocalKioskToken
 	if config.From(ctx).App.Env != config.Local || token == "" {
 		return nil
 	}

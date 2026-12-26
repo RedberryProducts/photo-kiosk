@@ -40,3 +40,8 @@ func HashKioskToken(token string) string {
 func (k Kiosk) AuthIdentifier() string  { return strconv.FormatInt(k.ID, 10) }
 func (Kiosk) AuthPassword() string      { return "" }
 func (Kiosk) AuthRememberToken() string { return "" }
+
+// KioskChannel is the private channel a kiosk and its web terminal talk on.
+func KioskChannel(kioskID int64) string {
+	return "kiosk." + strconv.FormatInt(kioskID, 10)
+}

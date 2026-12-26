@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"uuid"
@@ -80,6 +82,9 @@ type Client struct {
 	galleryURL       string
 	token            string
 	printingDisabled atomic.Bool
+	unassigned       atomic.Bool
+	changesMu        sync.Mutex
+	changes          chan struct{}
 }
 
 func NewClient(url, token, galleryURL string) *Client {
@@ -113,6 +118,42 @@ func (c *Client) Roast(ctx context.Context, seed Seed) (json.RawMessage, error) 
 	}
 
 	return json.RawMessage(res.Text()), nil
+}
+
+// Assigned keeps the last answer during outages. A cold offline start can still
+// take photos, but a known unassigned kiosk stays blocked until confirmed active.
+func (c *Client) Assigned(ctx context.Context) bool {
+	settings, err := c.Kiosk(ctx)
+	if err == nil {
+		c.unassigned.Store(settings.EventID == nil)
+	} else if errors.Is(err, errNotConfigured) {
+		c.unassigned.Store(true)
+	} else if status, ok := errors.AsType[*httpclient.StatusError](err); ok {
+		if status.Response.Status == http.StatusUnauthorized || status.Response.Status == http.StatusForbidden {
+			c.unassigned.Store(true)
+		}
+	}
+	return !c.unassigned.Load()
+}
+
+// Each open browser waits on the same channel. A notification invalidates the
+// current answer and wakes them all, including a check already in flight.
+func (c *Client) AssignmentChanges() <-chan struct{} {
+	c.changesMu.Lock()
+	defer c.changesMu.Unlock()
+	if c.changes == nil {
+		c.changes = make(chan struct{})
+	}
+	return c.changes
+}
+
+func (c *Client) AssignmentChanged() {
+	c.changesMu.Lock()
+	defer c.changesMu.Unlock()
+	if c.changes != nil {
+		close(c.changes)
+		c.changes = nil
+	}
 }
 
 type Kiosk struct {

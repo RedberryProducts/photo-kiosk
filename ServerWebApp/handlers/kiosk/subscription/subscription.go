@@ -9,7 +9,6 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
-	"app/handlers/kiosk"
 	"app/models"
 )
 
@@ -33,7 +32,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	channel := kiosk.Channel(r.User[models.Kiosk]().ID)
+	channel := models.KioskChannel(r.User[models.Kiosk]().ID)
 	if input.ChannelName != "private-"+channel {
 		return web.Abort(http.StatusForbidden)
 	}

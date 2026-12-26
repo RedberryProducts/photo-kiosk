@@ -4,7 +4,6 @@ package kiosk
 import (
 	"errors"
 	"net/http"
-	"strconv"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
@@ -46,9 +45,4 @@ func Show(r *web.Request) *web.Response {
 		"name":              kiosk.Name,
 		"event_id":          eventID,
 	})
-}
-
-// Channel is the private channel a kiosk and its web terminal talk on.
-func Channel(kioskID int64) string {
-	return "kiosk." + strconv.FormatInt(kioskID, 10)
 }

@@ -3,8 +3,10 @@ package actions
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
+	"go.laravel.com/broadcast"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -93,11 +95,35 @@ func AssignKiosks(ctx context.Context, event models.Event, kioskIDs []int64) err
 		}
 	}
 
-	return nil
+	return NotifyAssignmentChange(ctx, kioskIDs...)
+}
+
+// Notifications only prompt a fresh check. A missed broadcast must not undo an assignment.
+func NotifyAssignmentChange(ctx context.Context, ids ...int64) error {
+	return db.AfterCommit(ctx, func(ctx context.Context) error {
+		for _, id := range ids {
+			if err := broadcast.Send(ctx, broadcast.Private(models.KioskChannel(id)), "kiosk.assignment.changed", map[string]any{}); err != nil {
+				slog.WarnContext(ctx, "Could not notify kiosk of assignment change", "kiosk_id", id, "error", err)
+			}
+		}
+		return nil
+	})
+}
+
+// Notify before changing the dates or detaching rows so newly inactive kiosks also hear about it.
+func NotifyAssignedKiosks(ctx context.Context, eventID int64) error {
+	ids, err := models.CurrentKioskAssignments(date.Now(ctx).UTC()).WhereEq("event_id", eventID).Pluck[int64](ctx, "kiosk_id")
+	if err != nil {
+		return err
+	}
+	return NotifyAssignmentChange(ctx, ids...)
 }
 
 // RescheduleKioskAssignments runs inside the caller's transaction with the event locked.
 func RescheduleKioskAssignments(ctx context.Context, event models.Event, startsAt, endsAt time.Time) error {
+	if startsAt.Equal(event.StartsAt) && endsAt.Equal(event.EndsAt) {
+		return nil
+	}
 	now := date.Now(ctx).UTC()
 	if !startsAt.Equal(event.StartsAt) {
 		expiresBeforeStart, err := models.CurrentKioskAssignments(now).WhereEq("event_id", event.ID).
@@ -110,6 +136,9 @@ func RescheduleKioskAssignments(ctx context.Context, event models.Event, startsA
 		}
 	}
 
+	if err := NotifyAssignedKiosks(ctx, event.ID); err != nil {
+		return err
+	}
 	// Only current assignments follow a changed end date. History must not reopen.
 	_, err := models.CurrentKioskAssignments(now).WhereEq("event_id", event.ID).
 		Update(ctx, db.Values{"expires_at": db.Raw(

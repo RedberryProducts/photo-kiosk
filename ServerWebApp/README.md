@@ -2,56 +2,40 @@
 
 ## Local development
 
-From `ServerWebApp`, start the stack using the local `.env`.
+Run both Go apps on the host. Compose manages PostgreSQL (15432), Redis (16379) and RustFS (API 19000, console 19001). Use Go and Node.js as specified below, plus Docker Compose.
+
+### First checkout
+
+In each app directory, copy `.env.example` to `.env` if missing, run `go run . key:generate` for a new key, then run `npm ci`. Reinstall npm dependencies when switching from Linux containers to macOS.
+
+In `ServerWebApp/.env`, generate separate random values for `REVERB_APP_KEY` and `REVERB_APP_SECRET` with `openssl rand -hex 32`. Copy only the public Reverb key to `KioskWebApp/.env`. Both apps use Reverb’s default port 8080.
+
+From `ServerWebApp`, start the infrastructure and apply pending migrations manually.
 
 ```sh
-docker compose up -d --build --wait
+docker compose up -d --wait
+go run . migrate
+go run . admin:create
 ```
 
-On a fresh checkout only, copy `.env.example` to `.env` and run `go run . key:generate` before starting Compose. Set `KIOSK_APP_KEY` to a separate key from `go run . key:generate --show`. Generate independent values for `LOCAL_KIOSK_TOKEN`, `REVERB_APP_KEY` and `REVERB_APP_SECRET` with `openssl rand -hex 32` for each. Keep the ignored `.env` across restarts, especially while photos are pending.
+To simulate a kiosk, set the same random token in the server’s `LOCAL_KIOSK_TOKEN` and the kiosk’s `KIOSK_TOKEN`. Run `go run . db:seed local-kiosk` from `ServerWebApp` to assign a 72-hour test event. Repeat after expiry. Existing active assignments are preserved. Keep the kiosk identity and its private photo queue directory while deliveries are pending.
 
-Open the [simulated kiosk](http://localhost:8000/?camera=demo&sensor=demo&printer=off&dev) and the [local server](http://localhost:8001). The camera and sensor are simulated. Uploads, authentication, event assignment, Redis jobs and galleries run locally. Leave `gallery=demo` off to exercise real uploads. These links use the example ports. If you changed `APP_URL` and `SERVER_PORT`, open your configured server address. Recreating containers can require internet access to fetch dependencies. Go caches live inside each container. Each project mounts directly at `/app`, including its `node_modules`. On first startup or after package changes, Docker runs `npm ci` in that shared folder. Run `npm ci` on the host when switching back to native macOS development.
+### Daily development
 
-Both apps run `laravel dev` from mounted source. The server runs HTTP, the Redis worker and Vite together. The kiosk runs HTTP and Vite. Air reloads Go code, including the separate scheduler and Reverb processes. Vite hot reloads the server frontend on 5174 and the kiosk on 5175.
-
-- Follow restarts with `docker compose logs -f server scheduler reverb kiosk`.
-- After changing Compose environment values run `docker compose up -d --wait`. After changing a package lockfile restart the corresponding `server` or `kiosk` service.
-- Run new migrations with `docker compose exec server laravel migrate`.
-- Rebuild with `--build` when changing the development tools in `Dockerfile`. Source edits reload automatically.
-
-`COMPOSE_PROFILES=kiosk` enables the simulated kiosk and its seeder. PostgreSQL and Redis start before migrations. The server, scheduler and worker share private storage. The kiosk has its own persistent photo queue. The local seeder assigns a 72-hour test event when the kiosk has no current assignment. Rerun `docker compose up -d --wait` when the assignment expires.
+From `ServerWebApp` run
 
 ```sh
-docker compose ps
-docker compose logs -f server
-docker compose exec server laravel admin:create
-docker compose stop server     # Take a photo in the kiosk while the server is offline
-docker compose start server    # The kiosk retries within a minute
-docker compose down            # Keeps data volumes
+docker compose up -d --wait
+npm run dev
 ```
 
-Sign in at [admin login](http://localhost:8001/admin/login) after creating an administrator. Face search starts off. To try it, run `docker compose exec server laravel faces:install` and enable face search on the event.
+This starts the server, Redis queue worker, scheduler, Reverb and Vite. In another terminal run `npm run dev` from `KioskWebApp` to start the kiosk and its Vite server. Air reloads Go processes on source changes. Vite uses ports 5174 and 5175. Stop each dev command with Ctrl+C. Neither command runs migrations or seeders.
 
-### Reverb
+Open the [simulated kiosk](http://localhost:8000/?camera=demo&sensor=demo&printer=off&dev) and [admin login](http://localhost:8001/admin/login). Adjust the server port to match `SERVER_PORT`. Use localhost or HTTPS for encrypted admin history. For offline testing, stop the server dev command, capture photos, then restart it. The kiosk retries within a minute.
 
-Compose starts Laravel's `reverb:start` service for live admin and kiosk communication. Only the public app key goes to the kiosk and the Echo bundle. The browser uses `ws://localhost:18080`, while containers connect to `reverb:8080`. Check [Reverb health](http://localhost:18080/up) or run `docker compose logs -f reverb kiosk` and look for `Connected as kiosk.` After changing Reverb settings in `.env`, run `docker compose up -d --wait` and restart Vite with `docker compose restart server`.
+The development examples bind HTTP, Vite and Reverb to all interfaces. Use a trusted network. Set `APP_URL` for each app to its browser-facing URL and `REVERB_HOST` in both apps to the server’s reachable hostname or IP address. Set the kiosk’s `SERVER_URL` to the reachable server origin. If guests need a different address for QR links, set the kiosk’s `GALLERY_URL` and server’s `APP_URL` to the same public origin. For a physical kiosk, create a separate token in the admin panel and assign the kiosk to an active event.
 
-### Physical kiosk or phone
-
-The default ports are loopback-only. For a trusted LAN, put `SERVER_BIND=0.0.0.0`, `APP_URL=http://192.168.1.20:8001`, `REVERB_HOST=192.168.1.20` and `VITE_HOST=192.168.1.20` in `.env`, substituting your computer's LAN address, then rerun `docker compose up -d --wait`. This exposes the admin site, Vite development server and Reverb over unencrypted HTTP and WebSockets. Keep the kiosk UI private. In the local admin panel create a separate kiosk, assign it to the active event and set the device's `SERVER_URL` to that same LAN URL and `KIOSK_TOKEN` to its new token. For remote control set the device’s `REVERB_APP_KEY` to the public key from `.env`, `REVERB_HOST` to the LAN IP, `REVERB_PORT=18080` and `REVERB_SCHEME=http`. On the same computer use `http://localhost:8001` and stop the simulated kiosk with `docker compose stop kiosk` to free port 8000.
-
-### Host development
-
-To run the development processes on the host, stop the stack with `docker compose down`. Use the same `.env` and run
-
-```sh
-docker compose up -d --wait postgres redis
-npm ci
-laravel migrate
-laravel dev
-```
-
-Run `laravel schedule:work` in another terminal. For host Reverb, run `laravel reverb:start --port=18080`. Host apps use PostgreSQL on 15432 and Redis on 16379. Optional S3 testing uses `docker compose --profile s3 up -d rustfs` with API port 19000 and console port 19001. Create the bucket and set `FILESYSTEM_DISK=s3` in the host app's `.env`.
+Files use local storage by default. To test S3, create the configured bucket in the RustFS console and set `FILESYSTEM_DISK=s3`.
 
 User email addresses must be unique regardless of case. The migration checks existing rows and stops with the conflicting email and user IDs if it finds duplicates; resolve those accounts before rerunning migrations. It blocks writes to `users` during the check and index creation, and preserves existing email casing.
 
@@ -67,7 +51,7 @@ The `faces` package finds the faces in a photo and turns each into a fingerprint
 laravel faces:install
 ```
 
-They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `FACES_MODELS` in `.env` to keep them somewhere else. In Compose, run `docker compose exec server laravel faces:install` once per storage volume.
+They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `FACES_MODELS` in `.env` to keep them somewhere else.
 
 Recognition needs cgo, since ONNX Runtime is a C library, and glibc at run time. Build with `CGO_ENABLED=1` on a host with a C compiler, and run `./app faces:install` as part of the build, so the models ship with the app. Without cgo the app still builds and serves photos and galleries, but every recognition fails and nobody can find themselves. CI builds it both ways.
 

@@ -130,9 +130,9 @@ func TestTheBoothKeepsItsLinkWhenTheServerFails(t *testing.T) {
 
 func TestTheBoothKeepsItsLinkWhenTheServerIsUnreachable(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{
-		"PHOTO_QUEUE_DIR": t.TempDir(), "SERVER_URL": "http://server:8000", "GALLERY_URL": "https://server.test/", "KIOSK_TOKEN": "kiosk-secret",
+		"PHOTO_QUEUE_DIR": t.TempDir(), "SERVER_URL": "http://127.0.0.1:8001", "GALLERY_URL": "https://server.test/", "KIOSK_TOKEN": "kiosk-secret",
 	}))
-	httpclienttest.New(client).Respond("server:8000/*", httpclienttest.FailedConnection())
+	httpclienttest.New(client).Respond("127.0.0.1:8001/*", httpclienttest.FailedConnection())
 
 	client.Upload("/api/photo-sessions", deliverPhotos("roast"), photos()...).
 		AssertOK().AssertJSONPath("url", galleryURL)

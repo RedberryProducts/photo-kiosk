@@ -14,6 +14,8 @@ import (
 )
 
 type Services struct {
+	LocalKioskToken string
+
 	// Faces loads the face models the first time it is called, since they
 	// take a second and a few hundred megabytes; it returns the same
 	// recognizer after that. A load that fails is tried again on the next
@@ -36,8 +38,9 @@ func New(env *config.Env, app *laravel.App) Services {
 	prefix := strings.ToUpper(string(provider))
 	apiKey := cmp.Or(env.String(prefix+"_API_KEY"), env.String("AI_API_KEY"))
 	return Services{
-		Faces:     loadOnce(func() (faces.Finder, error) { return faces.New(files.Library, files.Models) }),
-		FaceFiles: files,
+		LocalKioskToken: env.String("LOCAL_KIOSK_TOKEN"),
+		Faces:           loadOnce(func() (faces.Finder, error) { return faces.New(files.Library, files.Models) }),
+		FaceFiles:       files,
 		Roasts: roast.NewWriter(roast.Config{
 			Provider:  provider,
 			APIKey:    apiKey,

@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"golang.org/x/net/websocket"
 
+	"app/services"
 	"app/terminal"
 	"app/tests"
 )
@@ -122,13 +123,17 @@ func TestListenObeysOnlyTheServerAndOnlyForThisKiosk(t *testing.T) {
 	cases := map[string]struct {
 		event            reverbEvent
 		reboots, deploys int
+		changed          bool
 	}{
-		"reboot on its own channel": {reverbEvent{"kiosk.reboot", "private-kiosk.2"}, 1, 0},
-		"reboot from a browser":     {reverbEvent{"client-kiosk.reboot", "private-kiosk.2"}, 0, 0},
-		"reboot for another kiosk":  {reverbEvent{"kiosk.reboot", "private-kiosk.3"}, 0, 0},
-		"deploy on its own channel": {reverbEvent{"kiosk.deploy", "private-kiosk.2"}, 0, 1},
-		"deploy from a browser":     {reverbEvent{"client-kiosk.deploy", "private-kiosk.2"}, 0, 0},
-		"deploy for another kiosk":  {reverbEvent{"kiosk.deploy", "private-kiosk.3"}, 0, 0},
+		"assignment on its own channel": {reverbEvent{"kiosk.assignment.changed", "private-kiosk.2"}, 0, 0, true},
+		"assignment from a browser":     {reverbEvent{"client-kiosk.assignment.changed", "private-kiosk.2"}, 0, 0, false},
+		"assignment for another kiosk":  {reverbEvent{"kiosk.assignment.changed", "private-kiosk.3"}, 0, 0, false},
+		"reboot on its own channel":     {reverbEvent{"kiosk.reboot", "private-kiosk.2"}, 1, 0, false},
+		"reboot from a browser":         {reverbEvent{"client-kiosk.reboot", "private-kiosk.2"}, 0, 0, false},
+		"reboot for another kiosk":      {reverbEvent{"kiosk.reboot", "private-kiosk.3"}, 0, 0, false},
+		"deploy on its own channel":     {reverbEvent{"kiosk.deploy", "private-kiosk.2"}, 0, 1, false},
+		"deploy from a browser":         {reverbEvent{"client-kiosk.deploy", "private-kiosk.2"}, 0, 0, false},
+		"deploy for another kiosk":      {reverbEvent{"kiosk.deploy", "private-kiosk.3"}, 0, 0, false},
 	}
 
 	for name, tc := range cases {
@@ -149,7 +154,17 @@ func TestListenObeysOnlyTheServerAndOnlyForThisKiosk(t *testing.T) {
 			defer cancel()
 
 			reboots, deploys := 0, 0
-			err := terminal.Listen(ctx, func(int64) {}, func() { reboots++ }, func() { deploys++ })
+			var changes <-chan struct{}
+			err := terminal.Listen(ctx, func(int64) { changes = services.From(ctx).Cloud.AssignmentChanges() }, func() { reboots++ }, func() { deploys++ })
+			changed := false
+			select {
+			case <-changes:
+				changed = true
+			default:
+			}
+			if changed != tc.changed {
+				t.Errorf("assignment refresh = %t, want %t", changed, tc.changed)
+			}
 
 			if err == nil || !strings.Contains(err.Error(), "reverb refused") {
 				t.Fatalf("Listen ended with %v", err)

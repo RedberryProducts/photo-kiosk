@@ -1,8 +1,8 @@
 # Offline photo delivery
 
-For a local kiosk, server and Redis worker, follow the [Compose instructions](../ServerWebApp/README.md#local-development). In Docker, `GALLERY_URL` sets the browser address for offline QR links when the internal `SERVER_URL` is unreachable from a browser. It defaults to `SERVER_URL`.
+For a local kiosk, server and Redis worker, follow the [local development instructions](../ServerWebApp/README.md#local-development). `GALLERY_URL` sets the browser address for offline QR links when the internal `SERVER_URL` is unreachable from a browser. It defaults to `SERVER_URL`.
 
-Set these values in the kiosk environment before the event.
+The development example exposes the kiosk UI on all interfaces. Keep the deployed kiosk on loopback. It uses the kiosk token to relay requests. Set these values in the kiosk environment before the event.
 
 ```dotenv
 SERVER_URL=https://gallery.example.com
@@ -14,6 +14,10 @@ QUEUE_CONNECTION=sync
 ```
 
 Use the server’s public `APP_URL` for `SERVER_URL`. Give each kiosk its own persistent directory outside the public web root. The default is `storage/photo-queue` relative to the working directory. The app creates it if its parent is writable. No local database, worker or cron job is needed. Remove any old `DATABASE_URL` from the kiosk environment.
+
+The live booth checks `/api/v1/kiosk/me` before opening the camera. With no active event it shows “No event assigned”. Private Reverb notifications and reconnections trigger a fresh check. The kiosk also checks every 15 seconds for scheduled changes or missed notifications. The local browser receives the result through `/api/assignment` without needing the token. Use `?gallery=demo` only for the simulated gallery, which skips this check.
+
+During outages the kiosk process keeps the last known assignment status. A configured kiosk starting offline without a previous answer can still capture. The server validates capture and upload times when delivery resumes.
 
 Before each visit is sent, the kiosk saves both original images and `data.json` in a folder named after the visit UUID. The manifest holds the timestamp, media types, roast and damage report. The browser generates a random UUIDv4 locally, so both the screen and paper receipt can use `/s/k-<uuid>` immediately. A receipt printed offline omits the server-assigned report number. Printing follows the last setting received during this run and defaults to enabled on a fresh offline boot.
 

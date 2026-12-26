@@ -213,6 +213,9 @@ func Destroy(r *web.Request) *web.Response {
 			return err
 		}
 
+		if err := actions.NotifyAssignedKiosks(ctx, event.ID); err != nil {
+			return err
+		}
 		_, err = models.OpenKioskAssignments().WhereEq("event_id", event.ID).
 			Update(ctx, db.Values{"detached_at": db.Raw("least(expires_at, ?::timestamp)", now)})
 		return err

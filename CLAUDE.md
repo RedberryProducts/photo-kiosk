@@ -11,11 +11,11 @@ RDBR Photo Kiosk is a monorepo with three modules and one reference folder:
 - `KioskOS/` — OS-level configuration: the committed `lbu` `.tar.gz` (Alpine), GPIO config for the alcohol sensor, etc. Empty for now.
 - `KioskBody/` — Materials and notes for the physical enclosure. Empty for now.
 
-Both web apps are separate **Laravel for Go** applications (`go.laravel.com`) with Inertia v3 + React + TypeScript + Tailwind v4, built with Vite Plus (`vp`). Each has its own `go.mod`, `package.json`, `.env` and database. Each app has its own `CLAUDE.md` → `AGENTS.md` (project layout, commands, conventions) and skills in `.agents/skills/`. Read those before working in an app. Never guess Laravel for Go APIs from Laravel PHP; use the `writing-laravel-go-apps` skill to find the docs for the installed version.
+Both web apps are separate **Laravel for Go** applications (`go.laravel.com`) with Inertia v3 + React + TypeScript + Tailwind v4, built with Vite Plus (`vp`). Each has its own `go.mod`, `package.json` and `.env`. Only the server uses PostgreSQL. Each app has its own `CLAUDE.md` → `AGENTS.md` (project layout, commands, conventions) and skills in `.agents/skills/`. Read those before working in an app. Never guess Laravel for Go APIs from Laravel PHP; use the `writing-laravel-go-apps` skill to find the docs for the installed version.
 
 ## Commands (run inside `KioskWebApp/` or `ServerWebApp/`)
 
-- Dev (Go server via `air` + queue worker + Vite): `npm run dev`, then open `APP_URL` (http://localhost:8000), not Vite's port
+- Run `npm run dev` in each app for Air and Vite. The server also starts its Redis worker, scheduler and Reverb. Open the app’s `APP_URL`.
 - Go tests: `go test ./...`; one test: `go test ./tests/feature -run TestTheKioskScreenRenders`
 - Frontend tests (Vitest via Vite Plus): `npm test`; one file: `npx vp test run resources/js/kiosk/flow.test.ts`
 - Lint + format + typecheck frontend: `npm run check` (`npm run check:fix` to fix). Lint denies warnings; the formatter uses 4 spaces, single quotes and 120 columns
@@ -23,7 +23,7 @@ Both web apps are separate **Laravel for Go** applications (`go.laravel.com`) wi
 
 ## Database
 
-The database connection comes only from `DATABASE_URL` in `.env` (Postgres driver). `.env.example` uses `postgres://postgres@127.0.0.1/laravel`, which matches the Postgres in `ServerWebApp/compose.yml` (user and password `postgres`, database `laravel`, port 5432, along with Redis on 6379 and the app on 8000). KioskWebApp has no Docker setup. With a local Homebrew Postgres, the `postgres` role usually doesn't exist; point `DATABASE_URL` at a local role and a separate database (e.g. `postgres://<user>@127.0.0.1/kiosk?sslmode=disable`), then run `go run . migrate`. The Docker Postgres and a local Postgres both want port 5432.
+Run `docker compose up -d --wait` in `ServerWebApp` for PostgreSQL (15432), Redis (16379) and RustFS (19000, console 19001). Both Go apps run on the host. The server reads `DATABASE_URL` from its `.env`. Run `go run . migrate` manually when needed. The kiosk keeps pending uploads on its filesystem.
 
 ## KioskWebApp architecture
 
