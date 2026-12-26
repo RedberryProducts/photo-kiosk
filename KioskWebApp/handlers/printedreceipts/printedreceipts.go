@@ -62,8 +62,7 @@ func Store(r *web.Request) *web.Response {
 	if svc.Server.URL != "" || svc.Server.Token != "" {
 		kiosk, err := svc.Cloud.Kiosk(r)
 		if err != nil {
-			slog.WarnContext(r, "Skipping paper receipt because printing settings are unavailable.", "error", err)
-			return web.NoContent()
+			slog.WarnContext(r, "Using local printing settings while offline.", "error", err)
 		}
 		if kiosk.PrintingDisabled {
 			return web.NoContent()

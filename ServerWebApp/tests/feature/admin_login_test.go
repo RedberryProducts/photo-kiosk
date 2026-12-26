@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/webtest"
 
 	"app/database/factories"
 	"app/models"
@@ -278,4 +279,19 @@ func TestRejectedAdminLoginPreservesTheEmailRateLimit(t *testing.T) {
 			client.Get("/admin").AssertRedirect("/admin/login")
 		})
 	}
+}
+
+func TestAdminLoginGroupsIPv6AddressesByNetwork(t *testing.T) {
+	client := tests.New(t).Freeze()
+	attempt := func(ip string, n int) *webtest.Response {
+		return client.WithIP(ip).From("/admin/login").Post("/admin/login", url.Values{
+			"email":    {fmt.Sprintf("visitor-%d@example.com", n)},
+			"password": {"invalid password"},
+		})
+	}
+	for i := range 30 {
+		attempt("2001:db8:1::1", i).AssertRedirectBackWithErrors("credentials")
+	}
+	attempt("2001:db8:1::2", 30).AssertInertia("Admin/Login").AssertProp("errors.credentials", "Too many sign-in attempts. Try again in 2 seconds.")
+	attempt("2001:db8:2::1", 31).AssertInertia("Admin/Login").AssertProp("errors.credentials", "The email address or password is incorrect.")
 }

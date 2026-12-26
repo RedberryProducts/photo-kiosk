@@ -2,31 +2,46 @@
 
 ## Local development
 
-Run these commands from `ServerWebApp` with Docker Compose, Go, Node.js, and the Laravel for Go CLI installed. On a fresh checkout, copy `.env.example` to `.env` and run `npm ci`.
+Run both Go apps on the host. Compose manages PostgreSQL (15432), Redis (16379) and RustFS (API 19000, console 19001). Use Go and Node.js as specified below, plus Docker Compose.
 
-Set `DATABASE_URL` to match the PostgreSQL credentials and published port. This value matches the Compose defaults.
+### First checkout
 
-```dotenv
-DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/laravel?sslmode=disable
-```
+In each app directory, copy `.env.example` to `.env` if missing, run `go run . key:generate` for a new key, then run `npm ci`. Reinstall npm dependencies when switching from Linux containers to macOS.
 
-The `.env` template sets the local Redis port to `6379`. `REDIS_URL` follows `FORWARD_REDIS_PORT`, and `AWS_ENDPOINT` follows `FORWARD_RUSTFS_PORT`.
+In `ServerWebApp/.env`, generate separate random values for `REVERB_APP_KEY` and `REVERB_APP_SECRET` with `openssl rand -hex 32`. Copy only the public Reverb key to `KioskWebApp/.env`. Both apps use Reverb’s default port 8080.
 
-Run `laravel key:generate` once if `APP_KEY` is empty. Then start PostgreSQL, Redis, and RustFS, apply migrations, and run the app.
+From `ServerWebApp`, start the infrastructure and apply pending migrations manually.
 
 ```sh
 docker compose up -d --wait
-laravel migrate
-laravel dev
+go run . migrate
+go run . admin:create
 ```
 
-If you're switching from an older checkout that ran the app, queue, and scheduler in Docker, add `--remove-orphans` to the `docker compose up` command to retire those containers.
+To simulate a kiosk, set the same random token in the server’s `LOCAL_KIOSK_TOKEN` and the kiosk’s `KIOSK_TOKEN`. Run `go run . db:seed local-kiosk` from `ServerWebApp` to assign a 72-hour test event. Repeat after expiry. Existing active assignments are preserved. Keep the kiosk identity and its private photo queue directory while deliveries are pending.
 
-Open [http://localhost:8000](http://localhost:8000). `laravel dev` starts the Go server, queue worker, and Vite. Air restarts the server after Go changes, and Vite hot-reloads React and CSS. Run `laravel schedule:work` in a separate terminal when you need to exercise scheduled tasks locally.
+### Daily development
 
-After applying migrations, run `laravel admin:create` and follow the prompts to create an administrator. Sign in at [http://localhost:8000/admin/login](http://localhost:8000/admin/login).
+From `ServerWebApp` run
+
+```sh
+docker compose up -d --wait
+npm run dev
+```
+
+This starts the server, Redis queue worker, scheduler, Reverb and Vite. In another terminal run `npm run dev` from `KioskWebApp` to start the kiosk and its Vite server. Air reloads Go processes on source changes. Vite uses ports 5174 and 5175. Stop each dev command with Ctrl+C. Neither command runs migrations or seeders.
+
+Open the [simulated kiosk](http://localhost:8000/?camera=demo&sensor=demo&printer=off&dev) and [admin login](http://localhost:8001/admin/login). Adjust the server port to match `SERVER_PORT`. Use localhost or HTTPS for encrypted admin history. For offline testing, stop the server dev command, capture photos, then restart it. The kiosk retries within a minute.
+
+The development examples bind HTTP, Vite and Reverb to all interfaces. Use a trusted network. Set `APP_URL` for each app to its browser-facing URL and `REVERB_HOST` in both apps to the server’s reachable hostname or IP address. Set the kiosk’s `SERVER_URL` to the reachable server origin. If guests need a different address for QR links, set the kiosk’s `GALLERY_URL` and server’s `APP_URL` to the same public origin. For a physical kiosk, create a separate token in the admin panel and assign the kiosk to an active event.
+
+Files use local storage by default. To test S3, create the configured bucket in the RustFS console and set `FILESYSTEM_DISK=s3`.
 
 User email addresses must be unique regardless of case. The migration checks existing rows and stops with the conflicting email and user IDs if it finds duplicates; resolve those accounts before rerunning migrations. It blocks writes to `users` during the check and index creation, and preserves existing email casing.
+
+### AI captions
+
+Laravel Go v0.5.0 generates structured captions with its AI SDK. Set `AI_PROVIDER=gemini` and `GEMINI_API_KEY`, or `AI_PROVIDER=openai` and `OPENAI_API_KEY`. The previous `AI_PROVIDER=google` and `AI_API_KEY` settings still work. The provider-specific key takes precedence. Set `AI_MODEL` to override the provider model and `AI_REASONING` to override the default effort. Without a key the kiosk uses its built-in captions. Provider tests use local HTTP endpoints.
 
 ### Face recognition
 
@@ -36,19 +51,17 @@ The `faces` package finds the faces in a photo and turns each into a fingerprint
 laravel faces:install
 ```
 
-They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `FACES_MODELS` in `.env` to keep them somewhere else. The Docker image downloads them at build time into `/opt/faces`; it is built with cgo on Debian, because ONNX Runtime needs glibc.
+They go to `storage/app/private`, which git ignores. Set `ONNXRUNTIME_LIB` and `FACES_MODELS` in `.env` to keep them somewhere else.
 
 Recognition needs cgo, since ONNX Runtime is a C library, and glibc at run time. Build with `CGO_ENABLED=1` on a host with a C compiler, and run `./app faces:install` as part of the build, so the models ship with the app. Without cgo the app still builds and serves photos and galleries, but every recognition fails and nobody can find themselves. CI builds it both ways.
 
-Every stored photo, both photos of a session and standalone ones, queues `RecognizeFaces`, which credits every face to a guest of the photo's event while the event's face search is on (it skips the photo otherwise; turning face search on queues the event's photos, and turning it off or deleting the event deletes its face data), so keep a queue worker running. Run the scheduler too: it deletes the faces of expired visits and catches up on photos and visits a deploy or an outage left behind. Selfie searches have their own `selfies` queue, so a backlog of photos never keeps a waiting guest from their results: start every worker with `queue:work --queue=selfies,default` (locally `npm run dev` does), or selfie searches never run.
+Every stored photo, both photos of a session and standalone ones, queues `RecognizeFaces`, which credits every face to a guest of the photo's event while the event's face search is on (it skips the photo otherwise; turning face search on queues the event's photos, and turning it off or deleting the event deletes its face data), so keep a queue worker running. Run the scheduler too: it deletes the faces of expired visits and catches up on photos and visits a deploy or an outage left behind. Selfie searches have their own `selfies` queue, so a backlog of photos never keeps a waiting guest from their results: start every worker with `queue:work redis --queue=selfies,default --sleep=1` (the server’s `dev:queue` script does this automatically), or selfie searches never run.
 
 Guests use this to find themselves, once an admin turns on face search for the event. A visit (`/s/{share_token}` or `/gallery/{slug}/{number}`) lists the guests recognized in its photos in `people`, each with a face thumbnail as a data URL, posed photo first, left to right; picking one shows that guest's other visits (see "Public gallery"). The selfie search lives on the event's gallery:
 
 - `POST /gallery/{slug}/selfie-searches` takes a multipart `selfie` (JPEG or PNG up to 10 MiB, 120 a minute per IP address, so a venue’s Wi-Fi can share it; the page sends a JPEG of at most 1600 px) and answers `202` with the search's `id`. The `FindSelfie` job refuses a selfie with a second face at least a quarter the size of the largest, matches the face against the event's guests (`faces.SameGuest`) and deletes the file whether it matched or not; a selfie never joins a guest.
 - `GET /gallery/{slug}/selfie-searches/{id}` answers `status` (`pending`, `found`, `not_found`, `no_face`, `many_faces`, `unreadable` or `failed`) and, when found, the `url` of the guest's visits. Searches live in the cache for an hour, and one it no longer holds answers `410`, so the page offers to search again; the page asks every 1.5 s.
 - Both are 404 while the event's face search is off.
-
-To try it with a kiosk, run this app on another port (`SERVER_PORT=8001`, `APP_URL=http://localhost:8001`), create the kiosk and an event that is on now in the admin panel, assign the kiosk to it, and set `SERVER_URL` and `KIOSK_TOKEN` in KioskWebApp's `.env`. The kiosk asks the server which event it is at for each turn, so its photos follow the assignment.
 
 Tests that need the models are skipped unless you point them at the library and test photos. They read the models from `storage/app/private/models` (`faces:install`), whatever `FACES_MODELS` says, and all of them need `ONNXRUNTIME_LIB` as an absolute path (the tests run from `faces/`, so the relative one in `.env` doesn't work): with the models in place it alone runs `TestALoadThatFailsHalfwayCanBeTriedAgain`. Add `FACES_SAMPLES` (a folder with `lena.jpg` and `messi5.jpg`) for `TestSamePersonMatchesAndStrangersDoNot`, `FACES_LFW` (the extracted [LFW](https://vis-www.cs.umass.edu/lfw/) folder) for `TestThresholdSafety`, and `FACES_EVAL` (a folder of `.jpg` photos) for `TestEvalFolder`. Those two only print what they measure (how far the thresholds sit from same-person and stranger pairs, and each photo’s quality and similarities), so read their output with `-v`; they fail only when they can’t run.
 
@@ -97,6 +110,8 @@ A successful upload or retry returns HTTP 200 with the photo record in `data`. M
 
 A booth visit groups two photos into one session. The kiosk generates the session UUID, so it can repeat any request after a lost response. All of its routes use the kiosk token.
 
+Offline-capable kiosks use `POST /api/v1/offline-photo-sessions` in place of step 1. They send a random UUIDv4 as `session_id` and an RFC 3339 `captured_at`. The same active assignment and event must cover both capture and upload. The server reserves the unique share token `k-<session_id>`. Upload both positions with that same capture time. After the cutoff, the server can acknowledge stored photos but refuses new ones. Legacy clients continue to use all three steps below.
+
 1. `POST /api/v1/photo-sessions` with JSON `{"session_id": "<uuid>", "event_id": 42}` starts an `in_progress` session for the kiosk's active event.
 2. `POST /api/v1/photos` with multipart `photo`, `captured_at`, `photo_session_id` and `position` (`1` or `2`) uploads one photo. The kiosk and event come from the session, and `client_photo_id` is not sent. `(photo_session_id, position)` is the retry key: a repeat returns the stored photo and keeps its image, even after the assignment ends.
 3. `POST /api/v1/photo-sessions/{session_id}/complete` closes the session once both positions hold a photo. It does not check the assignment. The optional JSON field `roast` (up to 500 characters) stores the caption the guest saw on the booth screen, with lines joined by `\n`. The optional object `damage` stores the rest of the damage report the receipt printed: `item_a`, `item_b`, `condition`, `repair`, `warranty` and `bright_side`, each required and up to 200 characters. The first completion decides both; a retry cannot change them, and only fills in a `damage` the first one left out.
@@ -107,7 +122,7 @@ A booth visit groups two photos into one session. The kiosk generates the sessio
 | Upload | New photo or retry | | Another kiosk's session, or a new photo without an active assignment for the session's event | Unknown session | Session already completed | Invalid file, `captured_at` or `position` |
 | Complete | Completed now or earlier | | Another kiosk's session | Unknown session | A position is still empty | `roast` longer than 500 characters, or a `damage` part missing or longer than 200 |
 
-The completion response is the signal that the QR code can be shown and printed. A retry returns the same body:
+Offline kiosks can print the reserved URL before connecting. Legacy kiosks wait for the completion response. A retry returns the same body:
 
 ```json
 {
@@ -131,7 +146,7 @@ Each page contains up to 20 photos, newest capture first. Higher IDs come first 
 
 `GET /gallery/{slug}` with `Accept: application/json` returns the same gallery by the event's slug; a browser gets the public gallery page instead (see "Public gallery"). Each event gets a unique ASCII slug from its name when it is created (`company-party`, then `company-party-2`; a name without Latin, Greek or Cyrillic letters becomes `event`). Renaming the event keeps the slug.
 
-`GET /s/{share_token}` returns one completed photo session: `session_id`, `report_number`, `event_name`, `event_gallery_url`, `roast` (the booth caption, or `null`), `damage` (the rest of the damage report, or `null` for a visit from before kiosks sent it), `photos` in position order and `people` (each recognized guest's `guest_id` and face `thumbnail`, empty while the event's face search is off). Each photo contains `id`, `position`, `captured_at` and a temporary `url` valid for 15 minutes, or until the link expires if that comes first. The link works for 30 days after completion. Unknown, unfinished and expired links return 404.
+`GET /s/{share_token}` returns one completed photo session: `session_id`, `report_number`, `event_name`, `event_gallery_url`, `roast` (the booth caption, or `null`), `damage` (the rest of the damage report, or `null` for a visit from before kiosks sent it), `photos` in position order and `people` (each recognized guest's `guest_id` and face `thumbnail`, empty while the event's face search is off). Each photo contains `id`, `position`, `captured_at` and a temporary `url` valid for 15 minutes, or until the link expires if that comes first. The link works for 30 days after completion. Unknown and unfinished QR links show “Images are being uploaded” and refresh every 30 seconds. JSON clients receive 404 with the same message. Expired and deleted visits remain unavailable.
 
 ## About Laravel
 

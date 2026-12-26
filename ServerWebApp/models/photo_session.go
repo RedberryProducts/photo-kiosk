@@ -5,6 +5,7 @@ import (
 	"uuid"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 )
 
 // PhotoSessionSize is how many photos one booth visit takes. The photos_session_slot_check
@@ -28,6 +29,8 @@ type Damage struct {
 }
 
 type PhotoSession struct {
+	model.Model
+
 	ID               uuid.UUID        `json:"session_id"` // kiosk-generated, never assigned by the server
 	KioskID          int64            `json:"-"`
 	EventID          int64            `json:"-"`
@@ -41,4 +44,6 @@ type PhotoSession struct {
 	CompletedAt      *time.Time       `json:"-"`
 	CreatedAt        time.Time        `json:"-"`
 	UpdatedAt        time.Time        `json:"-"`
+
+	Event *Event `json:"event,omitzero" model:"belongs_to"`
 }

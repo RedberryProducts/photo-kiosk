@@ -11,7 +11,6 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
-	"app/handlers/kiosk"
 	"app/models"
 )
 
@@ -60,7 +59,7 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if session.KioskID != kiosk.Current(r).ID {
+	if session.KioskID != r.User[models.Kiosk]().ID {
 		return web.Abortf(http.StatusForbidden, "This photo session belongs to another kiosk.")
 	}
 

@@ -3,10 +3,13 @@ package actions
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
+	"go.laravel.com/broadcast"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/web"
 
@@ -16,18 +19,27 @@ import (
 const assignmentDuration = 72 * time.Hour
 
 func ActiveEventID(ctx context.Context, kioskID int64) (*int64, error) {
-	now := date.Now(ctx).UTC()
-	rows, err := db.Select[struct{ EventID int64 }](ctx, `
-		select a.event_id
-		from kiosk_assignments a
-		join events e on e.id = a.event_id
-		where a.kiosk_id = ? and a.detached_at is null and a.expires_at > ?
-		and e.deleted_at is null and e.starts_at <= ? and e.ends_at > ?
-	`, kioskID, now, now, now)
-	if err != nil || len(rows) == 0 {
+	return ActiveEventForCapture(ctx, kioskID, date.Now(ctx).UTC())
+}
+
+// ActiveEventForCapture requires the same assignment to cover capture and
+// upload. A queued visit must never follow a kiosk to its next event.
+func ActiveEventForCapture(ctx context.Context, kioskID int64, capturedAt time.Time) (*int64, error) {
+	first, last := capturedAt, date.Now(ctx).UTC()
+	if first.After(last) {
+		first, last = last, first
+	}
+	eventIDs, err := models.CurrentKioskAssignments(last).
+		WhereEq("kiosk_id", kioskID).
+		WhereLe("assigned_at", first).
+		HasWhere("event", func(q *model.Builder[models.Event]) *model.Builder[models.Event] {
+			return q.WhereNull("deleted_at").WhereLe("starts_at", first).WhereGt("ends_at", last)
+		}).
+		Pluck[int64](ctx, "event_id")
+	if err != nil || len(eventIDs) != 1 {
 		return nil, err
 	}
-	return &rows[0].EventID, nil
+	return &eventIDs[0], nil
 }
 
 // AssignKiosks runs inside the caller's transaction with the event locked (or newly created).
@@ -61,10 +73,8 @@ func AssignKiosks(ctx context.Context, event models.Event, kioskIDs []int64) err
 
 	for _, kiosk := range kiosks {
 		// Expired rows already count as history. Close them before inserting a new reservation.
-		if _, err := db.Exec(ctx, `
-			update kiosk_assignments set detached_at = expires_at
-			where kiosk_id = ? and detached_at is null and expires_at <= ?
-		`, kiosk.ID, now); err != nil {
+		if _, err := models.OpenKioskAssignments().WhereEq("kiosk_id", kiosk.ID).WhereLe("expires_at", now).
+			Update(ctx, db.Values{"detached_at": db.Raw("expires_at")}); err != nil {
 			return err
 		}
 
@@ -85,11 +95,35 @@ func AssignKiosks(ctx context.Context, event models.Event, kioskIDs []int64) err
 		}
 	}
 
-	return nil
+	return NotifyAssignmentChange(ctx, kioskIDs...)
+}
+
+// Notifications only prompt a fresh check. A missed broadcast must not undo an assignment.
+func NotifyAssignmentChange(ctx context.Context, ids ...int64) error {
+	return db.AfterCommit(ctx, func(ctx context.Context) error {
+		for _, id := range ids {
+			if err := broadcast.Send(ctx, broadcast.Private(models.KioskChannel(id)), "kiosk.assignment.changed", map[string]any{}); err != nil {
+				slog.WarnContext(ctx, "Could not notify kiosk of assignment change", "kiosk_id", id, "error", err)
+			}
+		}
+		return nil
+	})
+}
+
+// Notify before changing the dates or detaching rows so newly inactive kiosks also hear about it.
+func NotifyAssignedKiosks(ctx context.Context, eventID int64) error {
+	ids, err := models.CurrentKioskAssignments(date.Now(ctx).UTC()).WhereEq("event_id", eventID).Pluck[int64](ctx, "kiosk_id")
+	if err != nil {
+		return err
+	}
+	return NotifyAssignmentChange(ctx, ids...)
 }
 
 // RescheduleKioskAssignments runs inside the caller's transaction with the event locked.
 func RescheduleKioskAssignments(ctx context.Context, event models.Event, startsAt, endsAt time.Time) error {
+	if startsAt.Equal(event.StartsAt) && endsAt.Equal(event.EndsAt) {
+		return nil
+	}
 	now := date.Now(ctx).UTC()
 	if !startsAt.Equal(event.StartsAt) {
 		expiresBeforeStart, err := models.CurrentKioskAssignments(now).WhereEq("event_id", event.ID).
@@ -102,25 +136,23 @@ func RescheduleKioskAssignments(ctx context.Context, event models.Event, startsA
 		}
 	}
 
+	if err := NotifyAssignedKiosks(ctx, event.ID); err != nil {
+		return err
+	}
 	// Only current assignments follow a changed end date. History must not reopen.
-	_, err := db.Exec(ctx, `
-		update kiosk_assignments
-		set expires_at = least(assigned_at + make_interval(secs => ?), greatest(?::timestamp, ?::timestamp))
-		where event_id = ? and detached_at is null and expires_at > ?
-	`, assignmentDuration.Seconds(), endsAt, now, event.ID, now)
+	_, err := models.CurrentKioskAssignments(now).WhereEq("event_id", event.ID).
+		Update(ctx, db.Values{"expires_at": db.Raw(
+			"least(assigned_at + make_interval(secs => ?), greatest(?::timestamp, ?::timestamp))",
+			assignmentDuration.Seconds(), endsAt, now,
+		)})
 	return err
 }
 
 func AvailableKiosks(ctx context.Context, now time.Time) ([]models.Kiosk, error) {
-	return db.Select[models.Kiosk](ctx, `
-		select kiosks.id, kiosks.name, kiosks.created_at, kiosks.updated_at
-		from kiosks
-		where kiosks.deleted_at is null and not exists (
-			select 1 from kiosk_assignments
-			where kiosk_id = kiosks.id and detached_at is null and expires_at > ?
-		)
-		order by kiosks.name, kiosks.id
-	`, now)
+	reserved := models.CurrentKioskAssignments(now).Select("kiosk_id")
+	return models.Kiosks().WhereNotIn("id", reserved).
+		OrderBy("name").OrderBy("id").
+		Select("id", "name", "created_at", "updated_at").Get[models.Kiosk](ctx)
 }
 
 func assignmentError(field, message string) error {

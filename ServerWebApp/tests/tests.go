@@ -13,6 +13,8 @@ import (
 )
 
 var env = laraveltest.Env(map[string]string{
+	"GEMINI_API_KEY":       "",
+	"OPENAI_API_KEY":       "",
 	"AI_API_KEY":           "",
 	"APP_ENV":              "testing",
 	"APP_DEBUG":            "true",

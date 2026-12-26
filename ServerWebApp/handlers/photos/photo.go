@@ -10,7 +10,6 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
-	"app/handlers/kiosk"
 	"app/jobs"
 	"app/models"
 )
@@ -26,7 +25,7 @@ func Store(r *web.Request) *web.Response {
 		return storeSessionPhoto(r)
 	}
 
-	kioskID := kiosk.Current(r).ID
+	kioskID := r.User[models.Kiosk]().ID
 	eventID, err := actions.ActiveEventID(r, kioskID)
 	if err != nil {
 		return web.Fail(err)
@@ -76,7 +75,7 @@ func storeSessionPhoto(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	kioskID := kiosk.Current(r).ID
+	kioskID := r.User[models.Kiosk]().ID
 	session, err := model.Find[models.PhotoSession](r, form.PhotoSessionID)
 	if err != nil {
 		return web.Fail(err)
@@ -98,7 +97,12 @@ func storeSessionPhoto(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	eventID, err := actions.ActiveEventID(r, kioskID)
+	var eventID *int64
+	if actions.OfflineVisit(session) {
+		eventID, err = actions.ActiveEventForCapture(r, kioskID, form.CapturedAt)
+	} else {
+		eventID, err = actions.ActiveEventID(r, kioskID)
+	}
 	if err != nil {
 		return web.Fail(err)
 	}

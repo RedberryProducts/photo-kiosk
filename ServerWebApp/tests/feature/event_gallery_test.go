@@ -34,8 +34,8 @@ func TestEventGalleryShowsOnlyEventPhotos(t *testing.T) {
 	event := client.Create(factories.Event)
 	otherEvent := client.Create(factories.Event)
 
-	photo := client.Create(factories.Photo.For("event", event))
-	client.Create(factories.Photo.For("event", otherEvent))
+	photo := client.Create(factories.Photo.For(event))
+	client.Create(factories.Photo.For(otherEvent))
 
 	link := fmt.Sprintf("/events/%d", event.ID)
 
@@ -54,11 +54,11 @@ func TestEventGalleryOrdersPhotosByCaptureTime(t *testing.T) {
 	event := client.Create(factories.Event)
 	now := time.Now().Truncate(time.Second)
 
-	newerPhoto := client.Create(factories.Photo.For("event", event), func(p *models.Photo) {
+	newerPhoto := client.Create(factories.Photo.For(event), func(p *models.Photo) {
 		p.CapturedAt = now
 	})
 
-	olderPhoto := client.Create(factories.Photo.For("event", event), func(p *models.Photo) {
+	olderPhoto := client.Create(factories.Photo.For(event), func(p *models.Photo) {
 		p.CapturedAt = now.Add(-time.Hour)
 	})
 
@@ -73,7 +73,7 @@ func TestEventGalleryLimitsPhotosToTwenty(t *testing.T) {
 	client := tests.New(t)
 	event := client.Create(factories.Event)
 
-	client.CreateMany(21, factories.Photo.For("event", event))
+	client.CreateMany(21, factories.Photo.For(event))
 
 	link := fmt.Sprintf("/events/%d", event.ID)
 
@@ -85,7 +85,7 @@ func TestEventGalleryLimitsPhotoURLLifetime(t *testing.T) {
 	client.FreezeSecond()
 
 	event := client.Create(factories.Event)
-	client.Create(factories.Photo.For("event", event))
+	client.Create(factories.Photo.For(event))
 
 	link := fmt.Sprintf("/events/%d", event.ID)
 
@@ -112,10 +112,10 @@ func TestEventGalleryPaginatesPhotos(t *testing.T) {
 	client := tests.New(t)
 	event := client.Create(factories.Event)
 	now := client.Now().UTC().Truncate(time.Second)
-	oldest := client.Create(factories.Photo.For("event", event), func(p *models.Photo) {
+	oldest := client.Create(factories.Photo.For(event), func(p *models.Photo) {
 		p.CapturedAt = now.Add(-time.Hour)
 	})
-	client.CreateMany(20, factories.Photo.For("event", event), func(p *models.Photo) {
+	client.CreateMany(20, factories.Photo.For(event), func(p *models.Photo) {
 		p.CapturedAt = now
 	})
 
@@ -141,7 +141,7 @@ func TestEventGalleryPaginatesPhotos(t *testing.T) {
 func TestEventGalleryHasNoNextPageForExactlyTwentyPhotos(t *testing.T) {
 	client := tests.New(t)
 	event := client.Create(factories.Event)
-	client.CreateMany(20, factories.Photo.For("event", event))
+	client.CreateMany(20, factories.Photo.For(event))
 
 	client.Get(fmt.Sprintf("/events/%d", event.ID)).AssertOK().
 		AssertJSONCount("photos", 20).
@@ -153,7 +153,7 @@ func TestEventGalleryKeepsEqualCaptureTimesInOrderAcrossNewUploads(t *testing.T)
 	event := client.Create(factories.Event)
 	capturedAt := client.Now().UTC().Truncate(time.Second)
 	sameTime := func(p *models.Photo) { p.CapturedAt = capturedAt }
-	photos := client.CreateMany(23, factories.Photo.For("event", event), sameTime)
+	photos := client.CreateMany(23, factories.Photo.For(event), sameTime)
 
 	first := client.Get(fmt.Sprintf("/events/%d", event.ID))
 	first.AssertOK().AssertJSONCount("photos", 20)
@@ -167,7 +167,7 @@ func TestEventGalleryKeepsEqualCaptureTimesInOrderAcrossNewUploads(t *testing.T)
 		t.Fatal("expected next page URL")
 	}
 
-	client.Create(factories.Photo.For("event", event), sameTime)
+	client.Create(factories.Photo.For(event), sameTime)
 	second := client.Get(page.NextPageURL)
 	second.AssertOK().AssertJSONCount("photos", 3).
 		AssertJSONPath("photos.0.id", photos[2].ID).

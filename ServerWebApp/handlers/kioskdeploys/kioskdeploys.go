@@ -8,7 +8,6 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
-	"app/handlers/kiosk"
 	"app/models"
 )
 
@@ -23,7 +22,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	// Sent without the queue: a retried job could deploy in the middle of an event, long after the admin asked.
-	channel := broadcast.Private(kiosk.Channel(target.ID))
+	channel := broadcast.Private(models.KioskChannel(target.ID))
 	if err := broadcast.SendNow(r, channel, Event, map[string]any{}); err != nil {
 		r.Report(fmt.Errorf("sending a deploy to kiosk %d: %w", target.ID, err))
 		return web.Invalid("deploy", "The deploy could not be sent. Try again.")

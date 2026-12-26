@@ -250,6 +250,20 @@ func TestStandalonePhotoStillRequiresClientPhotoID(t *testing.T) {
 		AssertUnprocessable().AssertInvalid("client_photo_id")
 }
 
+func TestSessionPhotoReplayedInsertKeepsCommittedFile(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	id := newSession(t, client, assignment.EventID)
+	original := webtest.FakeImage("photo", "original.png", 64, 48)
+	uploadSessionPhoto(client, id, 1, original).AssertOK()
+	stored := onlyPhoto(t, client)
+	replayed, err := actions.SaveSessionPhoto(client.Context(), stored)
+	if err != nil || replayed.ID != stored.ID {
+		t.Fatalf("replayed insert returned photo %d: %v", replayed.ID, err)
+	}
+	client.AssertDatabaseCount("photos", 1)
+	assertOnlyPhotoFile(t, client, stored.StoragePath, original.Content)
+}
+
 func TestSessionPhotoLosingInsertRaceDeletesItsFile(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
 	sessionID := newSession(t, client, assignment.EventID)
@@ -435,4 +449,65 @@ func TestCompletingUnknownSessionIsNotFound(t *testing.T) {
 	client, _ := newPhotoUploader(t)
 
 	completeSession(client, uuid.NewV4()).AssertNotFound()
+}
+
+func TestOfflinePhotoSessionRetriesDuringActiveEvent(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	id := uuid.NewV4()
+	captured := client.Now().UTC().Add(-time.Minute)
+	client.Travel(10 * time.Minute)
+	start := func(at time.Time) *webtest.Response {
+		return client.PostJSON("/api/v1/offline-photo-sessions", map[string]any{"session_id": id, "captured_at": at})
+	}
+	start(assignment.AssignedAt.Add(-time.Minute)).AssertForbidden()
+	start(captured).AssertCreated()
+	start(captured).AssertOK()
+	path := "/s/k-" + id.String()
+	client.Get(path).AssertOK().AssertInertia("GalleryUploading")
+	for _, pos := range []int{1, 1, 2} {
+		fields := sessionPhotoFields(client, id, pos)
+		fields.Set("captured_at", captured.Format(time.RFC3339Nano))
+		client.Upload(photoUploadPath, fields, webtest.FakeImage("photo", "photo.png", 32, 32)).AssertOK()
+	}
+	completeSession(client, id).AssertOK()
+	client.WithHeader("Accept", "application/json").Get(path).AssertOK().AssertJSONPath("session_id", id.String())
+	client.AssertDatabaseCount("photos", 2)
+	client.AssertDatabaseHas("photo_sessions", db.Values{"id": id, "event_id": assignment.EventID, "share_token": "k-" + id.String(), "status": "completed"})
+}
+
+func TestOfflinePhotoSessionRequiresActiveAssignmentForNewUploads(t *testing.T) {
+	for _, reason := range []string{"event ended", "detached", "assignment expired"} {
+		t.Run(reason, func(t *testing.T) {
+			client, assignment := newPhotoUploader(t)
+			captured := client.Now().Add(-time.Minute)
+			start := func(id uuid.UUID) *webtest.Response {
+				return client.PostJSON("/api/v1/offline-photo-sessions", map[string]any{"session_id": id, "captured_at": captured})
+			}
+			id := uuid.NewV4()
+			start(id).AssertCreated()
+			upload := func(slot int) *webtest.Response {
+				fields := sessionPhotoFields(client, id, slot)
+				fields.Set("captured_at", captured.Format(time.RFC3339Nano))
+				return client.Upload(photoUploadPath, fields, webtest.FakeImage("photo", "photo.png", 32, 32))
+			}
+			upload(1).AssertOK()
+			var err error
+			switch reason {
+			case "event ended":
+				_, err = db.Exec(client.Context(), "update events set ends_at = ? where id = ?", client.Now(), assignment.EventID)
+			case "detached":
+				_, err = db.Exec(client.Context(), "update kiosk_assignments set detached_at = ? where kiosk_id = ?", client.Now(), assignment.KioskID)
+			case "assignment expired":
+				_, err = db.Exec(client.Context(), "update kiosk_assignments set expires_at = ? where kiosk_id = ?", client.Now(), assignment.KioskID)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			start(uuid.NewV4()).AssertForbidden()
+			upload(2).AssertForbidden()
+			upload(1).AssertOK()
+			client.AssertDatabaseCount("photos", 1)
+			client.AssertDatabaseCount("photo_sessions", 1)
+		})
+	}
 }

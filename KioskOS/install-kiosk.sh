@@ -3,6 +3,28 @@ set -eu
 cd "$(dirname "$0")"
 dest=/home/kiosk/kiosk-web
 source_env=/home/kiosk/.env
+usage() {
+    echo "Usage: $0 [--build]"
+    echo "Download the latest release or use --build to compile this checkout."
+    echo "Both install the app, save with LBU and reboot."
+}
+if [ "$#" -gt 1 ]; then usage >&2; exit 1; fi
+case "${1:-}" in
+    "") build=no ;;
+    --build) build=yes ;;
+    --help|-h) usage; exit 0 ;;
+    *) usage >&2; exit 1 ;;
+esac
+
+if [ "$build" = yes ]; then
+    for file in build-kiosk.sh ../KioskWebApp/go.mod ../KioskWebApp/package-lock.json; do
+        if [ ! -r "$file" ]; then
+            echo "Missing $file. Use a complete checkout of the branch you want to build." >&2
+            exit 1
+        fi
+    done
+fi
+
 # Paths are relative to KioskOS in the checkout and absolute on the Pi.
 set -- /etc/init.d/kiosk-web /etc/init.d/kiosk /etc/init.d/bootsplash \
     /etc/init.d/kiosk-sensor /usr/local/bin/kiosk_sensor.py \
@@ -47,35 +69,67 @@ done
 apk cache sync
 
 work=$(mktemp -d /home/.kiosk-install.XXXXXX)
-trap 'rm -rf "$work"' EXIT
+tools=
+scratch=
+cleanup() {
+    if [ -n "$tools" ]; then apk del "$tools" || echo "Remove $tools manually." >&2; fi
+    if [ -n "$scratch" ]; then rm -rf "$scratch"; fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
 api=https://api.github.com/repos/RedberryProducts/photo-kiosk/releases/latest
 download() {
     curl --fail --silent --show-error --location --proto '=https' \
         --connect-timeout 15 --max-time 300 --retry 3 -o "$2" "$1"
 }
 
-download "$api" "$work/release.json" || {
-    echo "Cannot retrieve the latest GitHub release. Check connectivity and release availability." >&2
-    exit 1
-}
-jq -e --arg arch "$arch" '
-    [.assets[] | select(.name | test("^kiosk-webapp-[0-9]+[.][0-9]+[.][0-9]+-linux-" + $arch + "[.]tar[.]gz$"))]
-    | if length == 1 then .[0] else error("Expected one kiosk-webapp release asset for linux-" + $arch) end
-' "$work/release.json" > "$work/asset.json"
-echo "Downloading $(jq -r .name "$work/asset.json")"
-url=$(jq -er .browser_download_url "$work/asset.json")
-download "$url" "$work/release.tar.gz"
-digest=$(jq -r '.digest // empty' "$work/asset.json")
-if [ -n "$digest" ]; then
-    echo "${digest#sha256:}  $work/release.tar.gz" | sha256sum -c -
+if [ "$build" = yes ]; then
+    revision=$(git rev-parse --verify HEAD 2>/dev/null || echo unknown)
+    echo "Building checkout $revision for linux-$arch..."
+    # On diskless Alpine /tmp and /home share the RAM-backed root filesystem.
+    cache_root=/tmp
+    if mountpoint -q /media/mmcblk0p2; then cache_root=/media/mmcblk0p2; fi
+    scratch=$(mktemp -d "$cache_root/.kiosk-build.XXXXXX")
+    echo "Build directory: $scratch"
+    apk add --no-cache --virtual ".kiosk-build-$$" go nodejs npm
+    tools=.kiosk-build-$$
+    TMPDIR="$scratch" GOPATH="$scratch/go" GOCACHE="$scratch/go-build" \
+        npm_config_cache="$scratch/npm" GOTOOLCHAIN=auto GOARCH="$arch" \
+        sh ./build-kiosk.sh --stage "$scratch/release"
+    apk del "$tools"
+    tools=
+    # Free the toolchain's RAM before staging the finished app under /home.
+    mv "$scratch/release" "$work/release"
+    rm -rf "$scratch"
+    scratch=
+else
+    echo "Installing the latest GitHub release. Use --build to compile the current checkout."
+    download "$api" "$work/release.json" || {
+        echo "Cannot retrieve the latest GitHub release. Check connectivity and release availability." >&2
+        exit 1
+    }
+    jq -e --arg arch "$arch" '
+        [.assets[] | select(.name | test("^kiosk-webapp-[0-9]+[.][0-9]+[.][0-9]+-linux-" + $arch + "[.]tar[.]gz$"))]
+        | if length == 1 then .[0] else error("Expected one kiosk-webapp release asset for linux-" + $arch) end
+    ' "$work/release.json" > "$work/asset.json"
+    echo "Downloading $(jq -r .name "$work/asset.json")"
+    url=$(jq -er .browser_download_url "$work/asset.json")
+    download "$url" "$work/release.tar.gz"
+    digest=$(jq -r '.digest // empty' "$work/asset.json")
+    if [ -n "$digest" ]; then
+        echo "${digest#sha256:}  $work/release.tar.gz" | sha256sum -c -
+    fi
+    mkdir "$work/release"
+    tar -xzf "$work/release.tar.gz" -C "$work/release"
 fi
-mkdir "$work/release"
-tar -xzf "$work/release.tar.gz" -C "$work/release"
 release=$work/release
 if [ ! -f "$release/kiosk" ] || [ ! -f "$release/public/build/manifest.json" ]; then
     echo "Release must contain kiosk and public/build/manifest.json" >&2
     exit 1
 fi
+
+chmod 755 "$release/kiosk"
+chmod -R a+rX "$release/public"
 
 if ! grep -q '^kiosk-sensor:' /etc/group; then
     addgroup -S kiosk-sensor
@@ -106,8 +160,19 @@ mkdir -p "$dest"
 chown root:kiosk-web "$dest"
 chmod 750 "$dest"
 install -m 640 -g kiosk-web "$source_env" "$work/.env"
-chmod 755 "$release/kiosk"
-chmod -R a+rX "$release/public"
+# Keep queued images on the data partition, outside the app and LBU overlay.
+# Operators who choose another location provision that directory themselves.
+if ! grep -Eq '^[[:space:]]*PHOTO_QUEUE_DIR[[:space:]]*=' "$source_env"; then
+    queue=/media/mmcblk0p2/photo-queue
+    if ! mountpoint -q /media/mmcblk0p2 || [ -L "$queue" ]; then
+        echo "Mount the data partition or configure PHOTO_QUEUE_DIR in $source_env." >&2
+        exit 1
+    fi
+    mkdir -p "$queue"
+    chown kiosk-web:kiosk-web "$queue"
+    chmod 700 "$queue"
+    printf '\nPHOTO_QUEUE_DIR=%s\n' "$queue" >> "$work/.env"
+fi
 mv "$release/kiosk" "$dest/app"
 if [ -d "$dest/public" ]; then
     mv "$dest/public" "$work/old-public"

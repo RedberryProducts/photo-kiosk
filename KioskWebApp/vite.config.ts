@@ -2,7 +2,10 @@ import inertia from '@inertiajs/vite';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import laravel from 'laravel-vite-plugin';
+import { loadEnv } from 'vite';
 import { defineConfig, lazyPlugins } from 'vite-plus';
+
+const { APP_URL, SERVER_HOST } = loadEnv('development', process.cwd(), ['APP_URL', 'SERVER_HOST']);
 
 export default defineConfig({
     lint: {
@@ -26,7 +29,10 @@ export default defineConfig({
         tailwindcss(),
     ]),
     server: {
-        host: 'localhost',
+        host: SERVER_HOST || 'localhost',
+        hmr: { host: new URL(APP_URL || 'http://localhost').hostname },
+        port: 5175,
+        strictPort: true,
         watch: { ignored: ['**/storage/**'] },
     },
 });

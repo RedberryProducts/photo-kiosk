@@ -1,12 +1,15 @@
 package routes
 
 import (
+	"runtime/debug"
+
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/assignment"
 	"app/handlers/camerapreview"
 	"app/handlers/camerashots"
 	"app/handlers/photosessions"
@@ -16,6 +19,7 @@ import (
 
 func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
+	route.Get("/assignment", assignment.Show)
 	route.Post("/roasts", roasts.Store).
 		Middleware(middleware.ThrottlePerMinute(10).WithBucket("roasts").Globally())
 	route.Get("/camera-preview", camerapreview.Show)
@@ -30,5 +34,13 @@ func API(route *routing.Router, cfg *config.Config) {
 }
 
 func version(*web.Request) *web.Response {
-	return web.JSON(map[string]string{"laravel": laravel.Version})
+	revision := "unknown"
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, setting := range info.Settings {
+			if setting.Key == "vcs.revision" {
+				revision = setting.Value
+			}
+		}
+	}
+	return web.JSON(map[string]string{"laravel": laravel.Version, "revision": revision})
 }

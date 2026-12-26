@@ -27,8 +27,8 @@ export interface Assignment {
     assigned_at: string;
     expires_at: string;
     detached_at: string | null;
-    kiosk?: Kiosk;
-    event?: EventRecord;
+    kiosk?: Kiosk | null;
+    event?: EventRecord | null;
 }
 
 export function eventStatus(event: EventRecord, now: string) {

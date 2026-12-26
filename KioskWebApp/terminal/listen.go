@@ -149,6 +149,7 @@ func Listen(ctx context.Context, ready func(kioskID int64), reboot, deploy func(
 			go keepAlive(ctx, silence, func() error { return send(frame{Event: "pusher:ping"}) })
 
 		case "pusher_internal:subscription_succeeded":
+			services.From(ctx).Cloud.AssignmentChanged()
 			ready(me.KioskID)
 
 		case "pusher:ping":
@@ -159,6 +160,10 @@ func Listen(ctx context.Context, ready func(kioskID int64), reboot, deploy func(
 		case "pusher:error", "pusher:subscription_error":
 			return fmt.Errorf("reverb refused the connection: %s", in.Data)
 
+		case "kiosk.assignment.changed":
+			if in.Channel == channel {
+				services.From(ctx).Cloud.AssignmentChanged()
+			}
 		case rebootEvent:
 			// The payload is ignored on purpose: nothing in the message may change what the reboot does.
 			if in.Channel == channel {

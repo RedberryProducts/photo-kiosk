@@ -1,14 +1,12 @@
 package photosessions
 
 import (
-	"context"
 	"log/slog"
 	"net/http"
 	"strings"
 	"uuid"
 
 	"go.laravel.com/date"
-	"go.laravel.com/task"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -55,36 +53,21 @@ func Store(r *web.Request) *web.Response {
 }
 
 func deliver(r *web.Request, form StoreSession) (cloud.Completed, error) {
-	ctx, cancel := context.WithTimeout(r, cloud.DeliveryTimeout)
-	defer cancel()
-
-	server := services.From(r).Cloud
-	kiosk, err := server.Kiosk(ctx)
+	a, err := form.PhotoA.Open()
 	if err != nil {
 		return cloud.Completed{}, err
 	}
-	if kiosk.EventID == nil {
-		return cloud.Completed{}, cloud.ErrNoActiveEvent
-	}
-	if err := server.StartSession(ctx, form.SessionID, *kiosk.EventID); err != nil {
-		return cloud.Completed{}, err
-	}
-
-	capturedAt := date.Now(r)
-	err = task.Run(ctx,
-		func(ctx context.Context) error {
-			return server.UploadPhoto(ctx, form.SessionID, 1, form.PhotoA.Attachment(), capturedAt)
-		},
-		func(ctx context.Context) error {
-			return server.UploadPhoto(ctx, form.SessionID, 2, form.PhotoB.Attachment(), capturedAt)
-		},
-	)
+	defer a.Close()
+	b, err := form.PhotoB.Open()
 	if err != nil {
 		return cloud.Completed{}, err
 	}
-
-	// Browsers send multipart text with CRLF line breaks; the stored roast keeps the booth's plain ones.
-	done, err := server.CompleteSession(ctx, form.SessionID, strings.ReplaceAll(form.Roast, "\r\n", "\n"), form.Damage)
-	done.PrintingDisabled = kiosk.PrintingDisabled
-	return done, err
+	defer b.Close()
+	return services.From(r).Photos.Submit(r, cloud.Visit{
+		ID:         form.SessionID,
+		CapturedAt: date.Now(r).UTC(),
+		Types:      [2]string{form.PhotoA.ContentType(), form.PhotoB.ContentType()},
+		Roast:      strings.ReplaceAll(form.Roast, "\r\n", "\n"),
+		Damage:     form.Damage,
+	}, a, b)
 }
