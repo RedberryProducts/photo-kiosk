@@ -76,6 +76,32 @@ func TestTheGalleryShowsEveryVisitNewestFirst(t *testing.T) {
 		AssertProp("search", nil)
 }
 
+func TestDelayedUploadKeepsItsCaptureTimeAndGalleryPosition(t *testing.T) {
+	client, _ := newPhotoUploader(t)
+	_, gallery := galleryOf(t, client)
+	upload := func(at time.Time) {
+		t.Helper()
+		id := uuid.NewV4()
+		client.PostJSON("/api/v1/offline-photo-sessions", map[string]any{"session_id": id, "captured_at": at}).AssertCreated()
+		for _, slot := range []int{1, 2} {
+			fields := sessionPhotoFields(client, id, slot)
+			fields.Set("captured_at", at.Format(time.RFC3339Nano))
+			client.Upload(photoUploadPath, fields, webtest.FakeImage("photo", "photo.png", 32, 32)).AssertOK()
+		}
+		completeSession(client, id).AssertOK()
+	}
+
+	earlier := tbilisi(t, client, 20, 15)
+	upload(earlier.Add(time.Hour))
+	client.Travel(10 * time.Minute)
+	upload(earlier)
+
+	client.Get(gallery).AssertOK().
+		AssertProp("visits.0.number", "0001").AssertProp("visits.0.time", "21:15").
+		AssertProp("visits.1.number", "0002").AssertProp("visits.1.time", "20:15")
+	client.Get(gallery+"?hour=20").AssertOK().AssertProp("total", 1).AssertProp("visits.0.number", "0002")
+}
+
 func TestTheGalleryFiltersByLocalHour(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
 	tests.FakeFaces(client)

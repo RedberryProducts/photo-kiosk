@@ -19,21 +19,12 @@ import (
 const assignmentDuration = 72 * time.Hour
 
 func ActiveEventID(ctx context.Context, kioskID int64) (*int64, error) {
-	return ActiveEventForCapture(ctx, kioskID, date.Now(ctx).UTC())
-}
-
-// ActiveEventForCapture requires the same assignment to cover capture and
-// upload. A queued visit must never follow a kiosk to its next event.
-func ActiveEventForCapture(ctx context.Context, kioskID int64, capturedAt time.Time) (*int64, error) {
-	first, last := capturedAt, date.Now(ctx).UTC()
-	if first.After(last) {
-		first, last = last, first
-	}
-	eventIDs, err := models.CurrentKioskAssignments(last).
+	now := date.Now(ctx).UTC()
+	eventIDs, err := models.CurrentKioskAssignments(now).
 		WhereEq("kiosk_id", kioskID).
-		WhereLe("assigned_at", first).
+		WhereLe("assigned_at", now).
 		HasWhere("event", func(q *model.Builder[models.Event]) *model.Builder[models.Event] {
-			return q.WhereNull("deleted_at").WhereLe("starts_at", first).WhereGt("ends_at", last)
+			return q.WhereNull("deleted_at").WhereLe("starts_at", now).WhereGt("ends_at", now)
 		}).
 		Pluck[int64](ctx, "event_id")
 	if err != nil || len(eventIDs) != 1 {

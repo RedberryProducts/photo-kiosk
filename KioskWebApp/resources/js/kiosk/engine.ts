@@ -3,7 +3,7 @@ import type { Camera, Moment, Photo } from './camera';
 import { capture, drawCover } from './camera';
 import type { RoastPacket } from './content';
 import { BUDGET, COPY, DOUBLE_VISION, LAYOUT, TIMING } from './content';
-import type { Devices, Simulation } from './devices';
+import type { Delivered, Devices, Simulation } from './devices';
 import { failureText } from './failure';
 import type { Head } from './heads';
 import { pickRandom } from './heads';
@@ -31,6 +31,15 @@ import {
     underFace,
     YELLOW,
 } from './draw';
+
+function sessionUUID(): string {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 export type { Screen } from './flow';
 
@@ -317,28 +326,29 @@ export class Kiosk {
         const { a, b } = s.photos;
         if (!packet || !a || !b) return;
         s.released = true;
-        const timeout = new Promise<null>((resolve) =>
-            setTimeout(() => {
-                this.lastFailure = `Photo delivery took longer than ${BUDGET.galleryMs / 1000} s`;
-                resolve(null);
-            }, BUDGET.galleryMs),
-        );
-        const delivered = await Promise.race([
-            this.devices
-                .deliver(
-                    { a: a.blob, b: b.blob, packet, capturedAt: s.capturedAt, sessionId: crypto.randomUUID() },
-                    s.abort.signal,
-                )
-                .catch((error: unknown) => {
-                    this.lastFailure = failureText(error);
-                    return null;
-                }),
-            timeout,
-        ]);
-        if (!delivered) {
+        let delivered: Delivered;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            const delivery = this.devices.deliver(
+                { a: a.blob, b: b.blob, packet, capturedAt: s.capturedAt, sessionId: sessionUUID() },
+                s.abort.signal,
+            );
+            const timeout = new Promise<never>((_, reject) => {
+                timer = setTimeout(
+                    () => reject(new Error(`Photo delivery took longer than ${BUDGET.galleryMs / 1000} s`)),
+                    BUDGET.galleryMs,
+                );
+            });
+            delivered = await Promise.race([delivery, timeout]);
+        } catch (error) {
+            if (this.session !== s) return;
+            this.lastFailure = failureText(error);
             this.dispatch({ type: 'galleryFailed', session: s.id });
             return;
+        } finally {
+            clearTimeout(timer);
         }
+        if (this.session !== s) return;
         const { url, number } = delivered;
         s.url = url;
         if (delivered.printingDisabled) {

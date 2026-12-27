@@ -128,6 +128,32 @@ describe('the hold screen', () => {
         vi.useRealTimers();
     });
 
+    it('delivers a random UUIDv4 without secure-context randomUUID', async () => {
+        vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+        const kiosk = booth();
+        await untilPortrait(kiosk);
+        kiosk.shot(1).finish();
+        await kiosk.run(3);
+        expect(kiosk.deliver.mock.calls[0][0].sessionId).toMatch(
+            /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,
+        );
+    });
+
+    it('leaves the release screen when randomness fails', async () => {
+        vi.stubGlobal('crypto', {
+            getRandomValues() {
+                throw new Error('Randomness unavailable');
+            },
+        });
+        const kiosk = booth();
+        await untilPortrait(kiosk);
+        kiosk.shot(1).finish();
+        await kiosk.run(3);
+        expect(kiosk.deliver).not.toHaveBeenCalled();
+        expect(kiosk.engine.screen).toBe('queued');
+        expect(kiosk.engine.failure).toContain('Randomness unavailable');
+    });
+
     it('sends the first capture time even when delivery starts much later', async () => {
         const kiosk = booth();
         const start = Date.now();

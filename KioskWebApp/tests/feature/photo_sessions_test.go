@@ -71,7 +71,7 @@ func sentPhoto(position string) func(*httpclienttest.Request) bool {
 			req.HasHeader("Authorization", "Bearer kiosk-secret") &&
 			req.Data()["photo_session_id"] == sessionID &&
 			req.Data()["position"] == position &&
-			req.Data()["captured_at"] != "" &&
+			req.Data()["captured_at"] == "2025-01-01T00:00:00Z" &&
 			len(req.Files) == 1 && req.Files[0].Field == "photo"
 	}
 }
@@ -115,6 +115,34 @@ func TestTheBoothTruncatesAnOverlongRoast(t *testing.T) {
 	server.AssertSent(func(req *httpclienttest.Request) bool {
 		return strings.HasSuffix(req.URL, "/complete") && req.Data()["roast"] == strings.Repeat("ő", 500)
 	})
+}
+
+func TestRejectedVisitsKeepFilesWithoutIssuingALink(t *testing.T) {
+	for _, test := range []struct {
+		path   string
+		status int
+	}{
+		{"kiosk/me", http.StatusUnauthorized},
+		{"offline-photo-sessions", http.StatusForbidden},
+		{"photos", http.StatusUnprocessableEntity},
+		{"photo-sessions/*/complete", http.StatusConflict},
+	} {
+		t.Run(http.StatusText(test.status), func(t *testing.T) {
+			root := t.TempDir()
+			client := tests.New(t, laraveltest.Env(map[string]string{
+				"PHOTO_QUEUE_DIR": root, "SERVER_URL": "https://server.test", "KIOSK_TOKEN": "kiosk-secret",
+			}))
+			httpclienttest.New(client).
+				Respond("server.test/api/v1/"+test.path, httpclienttest.Status(test.status)).
+				Respond("server.test/*", httpclienttest.JSON(assigned))
+			client.Upload("/api/photo-sessions", deliverPhotos("roast"), photos()...).AssertStatus(http.StatusServiceUnavailable)
+			for _, name := range []string{"data.json", "photo-1.png", "photo-2.png"} {
+				if _, err := os.Stat(filepath.Join(root, sessionID, name)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
 }
 
 func TestTheBoothKeepsItsLinkWhenTheServerFails(t *testing.T) {
@@ -322,6 +350,21 @@ func TestLocalSaveFailureDoesNotIssueADeadLink(t *testing.T) {
 	server := httpclienttest.New(client)
 	client.Upload("/api/photo-sessions", deliverPhotos("roast"), photos()...).AssertStatus(http.StatusServiceUnavailable)
 	server.AssertNothingSent()
+}
+
+func TestPendingVisitCanRecoverCompletionAfterTheEventEnds(t *testing.T) {
+	root := t.TempDir()
+	booth := func() *laraveltest.Client {
+		return tests.New(t, laraveltest.Env(map[string]string{
+			"PHOTO_QUEUE_DIR": root, "SERVER_URL": "https://server.test", "KIOSK_TOKEN": "kiosk-secret",
+		}))
+	}
+	first := booth()
+	httpclienttest.New(first).Respond("server.test/*", httpclienttest.FailedConnection())
+	first.Upload("/api/photo-sessions", deliverPhotos("test"), photos()...).AssertOK()
+	second := booth()
+	photoServer(second, map[string]any{"event_id": nil})
+	second.Upload("/api/photo-sessions", deliverPhotos("test"), photos()...).AssertOK().AssertJSONPath("number", 257)
 }
 
 func TestNoActiveEventDoesNotIssueLink(t *testing.T) {

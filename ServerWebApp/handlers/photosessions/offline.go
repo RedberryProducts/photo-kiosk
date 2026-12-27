@@ -49,12 +49,12 @@ func StoreOffline(r *web.Request) *web.Response {
 	if !db.IsNotFound(err) {
 		return web.Fail(err)
 	}
-	eventID, err := actions.ActiveEventForCapture(r, kioskID, form.CapturedAt)
+	eventID, err := actions.ActiveEventID(r, kioskID)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if eventID == nil {
-		return web.Abortf(http.StatusForbidden, "No active assignment covers this capture.")
+		return web.Abortf(http.StatusForbidden, "This kiosk has no active event assignment.")
 	}
 	// The prefix keeps these URLs separate from legacy random base32 tokens.
 	token := "k-" + form.SessionID.String()

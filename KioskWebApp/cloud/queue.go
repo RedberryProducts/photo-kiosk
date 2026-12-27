@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -63,7 +64,10 @@ func (q *Queue) Submit(ctx context.Context, v Visit, a, b io.Reader) (Completed,
 	}
 	defer q.busy.Delete(v.ID)
 	dir := filepath.Join(q.root, v.ID.String())
-	if _, err := os.Stat(dir); err == nil {
+	_, statErr := os.Stat(dir)
+	resuming := statErr == nil
+	if resuming {
+		var err error
 		v, err = loadVisit(dir, v.ID)
 		if err != nil {
 			return Completed{}, err
@@ -71,8 +75,8 @@ func (q *Queue) Submit(ctx context.Context, v Visit, a, b io.Reader) (Completed,
 		if err := syncDir(q.root); err != nil {
 			return Completed{}, err
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return Completed{}, err
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return Completed{}, statErr
 	} else if err := q.save(dir, v, a, b); err != nil {
 		return Completed{}, err
 	}
@@ -82,17 +86,35 @@ func (q *Queue) Submit(ctx context.Context, v Visit, a, b io.Reader) (Completed,
 	settings, err := q.client.Kiosk(ctx)
 	var done Completed
 	if err == nil {
-		if settings.EventID == nil {
+		// A lost completion response can be recovered after the event ends.
+		if settings.EventID == nil && !resuming {
 			return Completed{}, errors.New("cloud: no active event")
 		}
 		done, err = q.send(ctx, dir, v)
 	}
 	if err != nil {
+		if !transientDeliveryError(err) {
+			return Completed{}, err
+		}
 		slog.WarnContext(ctx, "Photos saved for retry", "error", err)
 		done = Completed{SessionGalleryURL: q.client.galleryURL + "/s/k-" + v.ID.String()}
 	}
 	done.PrintingDisabled = settings.PrintingDisabled
 	return done, nil
+}
+
+func transientDeliveryError(err error) bool {
+	if status, ok := errors.AsType[*httpclient.StatusError](err); ok {
+		code := status.Response.Status
+		return code == http.StatusRequestTimeout || code == http.StatusTooEarly || code == http.StatusTooManyRequests || code >= 500
+	}
+	return connectionFailure(err)
+}
+
+func connectionFailure(err error) bool {
+	var connection *httpclient.ConnectionError
+	var networkError *net.OpError
+	return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &connection) || errors.As(err, &networkError)
 }
 
 func (q *Queue) save(dir string, v Visit, a, b io.Reader) error {
@@ -206,9 +228,7 @@ func (q *Queue) Retry(ctx context.Context) error {
 			slog.WarnContext(ctx, "Photo upload still pending", "error", err)
 			// A disconnected booth may have hundreds of visits. Avoid a
 			// separate network timeout for every folder during the outage.
-			var connection *httpclient.ConnectionError
-			var networkError *net.OpError
-			if errors.As(err, &connection) || errors.As(err, &networkError) || errors.Is(err, context.DeadlineExceeded) {
+			if connectionFailure(err) {
 				return nil
 			}
 		}

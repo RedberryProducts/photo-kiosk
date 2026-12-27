@@ -371,6 +371,24 @@ func TestAGuestWithNoListedVisitShowsNoFace(t *testing.T) {
 	client.GetJSON(fmt.Sprintf("%s/guests/%d/visits", gallery, seen)).AssertNotFound()
 }
 
+func TestResumedOfflineVisitPollsForRequeuedPhotos(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	enableFaceSearch(t, client, assignment.EventID)
+	id := uuid.NewV4()
+	client.PostJSON("/api/v1/offline-photo-sessions", map[string]any{"session_id": id, "captured_at": client.Now().UTC()}).AssertCreated()
+	uploadSessionPhotos(t, client, id, 1, 2)
+	client.Travel(25 * time.Hour)
+	completeSession(client, id).AssertOK()
+	if _, err := model.Query[models.Photo]().WhereEq("photo_session_id", id).Update(client.Context(), db.Values{"recognized_at": nil}); err != nil {
+		t.Fatal(err)
+	}
+	path := "/s/k-" + id.String()
+	client.Get(path).AssertOK().AssertProp("faces.recognizing", faces.Available)
+	client.Travel(6 * time.Minute)
+	completeSession(client, id).AssertOK()
+	client.Get(path).AssertOK().AssertProp("faces.recognizing", false)
+}
+
 func TestResumedOfflineVisitRestoresExpiredFaces(t *testing.T) {
 	client, assignment := newPhotoUploader(t)
 	enableFaceSearch(t, client, assignment.EventID)
