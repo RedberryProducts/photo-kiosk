@@ -159,7 +159,7 @@ func throttleCredentialChange(r *web.Request, actorKey string) *web.Response {
 		key   string
 		limit rate.Limit
 	}{
-		{"admin-credentials:ip:" + r.IP(), rate.PerMinute(30)},
+		{"admin-credentials:ip:" + r.IPNetwork(), rate.PerMinute(30)},
 		{actorKey, rate.PerMinute(5)},
 	} {
 		if _, err := rate.Attempt(r, attempt.key, attempt.limit); err != nil {

@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/models"
 )
 
@@ -91,11 +92,12 @@ func Destroy(r *web.Request) *web.Response {
 			return err
 		}
 		name = kiosk.Name
+		if err := actions.NotifyAssignmentChange(ctx, kiosk.ID); err != nil {
+			return err
+		}
 
-		_, err = db.Exec(ctx, `
-			update kiosk_assignments set detached_at = least(expires_at, ?::timestamp)
-			where kiosk_id = ? and detached_at is null
-		`, now, kiosk.ID)
+		_, err = models.OpenKioskAssignments().WhereEq("kiosk_id", kiosk.ID).
+			Update(ctx, db.Values{"detached_at": db.Raw("least(expires_at, ?::timestamp)", now)})
 		return err
 	})
 	if err != nil {

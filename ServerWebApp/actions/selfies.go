@@ -10,7 +10,7 @@ import (
 
 	"go.laravel.com/cache"
 	"go.laravel.com/date"
-	"go.laravel.com/db"
+
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
 
@@ -139,10 +139,7 @@ func FindSelfie(ctx context.Context, id uuid.UUID) (err error) {
 
 // listedGuests are the event's guests with a visit the gallery lists, so a selfie never leads to an empty list.
 func listedGuests(ctx context.Context, eventID int64) ([]models.Guest, error) {
-	return db.Select[models.Guest](ctx, `
-		select g.id, g.event_id, g.embeddings, g.created_at, g.updated_at
-		from guests g where g.event_id = ? and `+hasListedVisit+`
-		order by g.id`, eventID, models.PhotoSessionCompleted, date.Now(ctx).UTC())
+	return guestFingerprints(ctx, guestsWithVisits(ctx, eventID))
 }
 
 func area(box image.Rectangle) int {

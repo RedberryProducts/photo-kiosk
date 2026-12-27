@@ -7,6 +7,8 @@ import { printReceipt } from './receiptPrinter';
 import { requestRoast, roastText } from './roast';
 
 export interface Delivery {
+    sessionId: string;
+    capturedAt: string;
     a: Blob;
     b: Blob;
     packet: RoastPacket;
@@ -71,9 +73,13 @@ function demoNumber(): number {
     return number;
 }
 
-export async function deliverSession({ a, b, packet }: Delivery, signal: AbortSignal): Promise<Delivered> {
+export async function deliverSession(
+    { a, b, packet, sessionId, capturedAt }: Delivery,
+    signal: AbortSignal,
+): Promise<Delivered> {
     const form = new FormData();
-    form.append('session_id', crypto.randomUUID());
+    form.append('session_id', sessionId);
+    form.append('captured_at', capturedAt);
     form.append('photo_a', a, 'a.jpg');
     form.append('photo_b', b, 'b.jpg');
     form.append('roast', roastText(packet));

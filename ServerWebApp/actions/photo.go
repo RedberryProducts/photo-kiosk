@@ -1,7 +1,6 @@
 package actions
 
 import (
-	"app/models"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -13,6 +12,8 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
+
+	"app/models"
 )
 
 type StorePhotoInput struct {
@@ -24,11 +25,10 @@ type StorePhotoInput struct {
 }
 
 func StorePhoto(ctx context.Context, input StorePhotoInput) (*models.Photo, error) {
-	// check if photo already exists (case then kiosk cut power and re-sends same image)
-	existing, err := model.Query[models.Photo]().
+	slot := model.Query[models.Photo]().
 		WhereEq("kiosk_id", input.KioskID).
-		WhereEq("client_photo_id", input.ClientPhotoID).First(ctx)
-
+		WhereEq("client_photo_id", input.ClientPhotoID)
+	existing, err := slot.First(ctx)
 	if err == nil {
 		return &existing, nil
 	}
@@ -37,9 +37,7 @@ func StorePhoto(ctx context.Context, input StorePhotoInput) (*models.Photo, erro
 		return nil, err
 	}
 
-	// save photo to storage
 	photoPath, err := input.Photo.Store(ctx, storage.From(ctx), "photos")
-
 	if err != nil {
 		return nil, err
 	}
@@ -55,13 +53,11 @@ func StorePhoto(ctx context.Context, input StorePhotoInput) (*models.Photo, erro
 		SizeBytes:     input.Photo.Size,
 	}
 
-	if err := model.Create(ctx, &photo); err != nil {
-		// if we failed to save the photo record, delete the uploaded file to avoid orphaned files
-		// return joined error with both the original error and the deletion error
-		return nil, errors.Join(err, deleteStoredPhoto(ctx, photoPath))
+	stored, err := savePhoto(ctx, photo, slot)
+	if err != nil {
+		return nil, err
 	}
-
-	return &photo, nil
+	return &stored, nil
 }
 
 type StoreSessionPhotoInput struct {
@@ -97,13 +93,22 @@ func StoreSessionPhoto(ctx context.Context, input StoreSessionPhotoInput) (*mode
 // SaveSessionPhoto inserts an already stored photo into its session slot. When a concurrent upload
 // took the slot first, it deletes this photo's file and returns the slot's photo instead.
 func SaveSessionPhoto(ctx context.Context, photo models.Photo) (models.Photo, error) {
+	return savePhoto(ctx, photo, model.Query[models.Photo]().
+		WhereEq("photo_session_id", *photo.PhotoSessionID).
+		WhereEq("position", *photo.Position))
+}
+
+// A reconnect can replay a committed insert. Check which file the unique
+// slot references before removing a competing upload.
+func savePhoto(ctx context.Context, photo models.Photo, slot *model.Builder[models.Photo]) (models.Photo, error) {
 	now := date.Now(ctx).UTC()
 	// on conflict do nothing: a failed insert would abort the surrounding transaction.
-	inserted, err := db.Table("photos").InsertOrIgnore(ctx, db.Values{
+	_, err := db.Table("photos").InsertOrIgnore(ctx, db.Values{
 		"event_id":         photo.EventID,
 		"kiosk_id":         photo.KioskID,
-		"photo_session_id": *photo.PhotoSessionID,
-		"position":         *photo.Position,
+		"client_photo_id":  photo.ClientPhotoID,
+		"photo_session_id": photo.PhotoSessionID,
+		"position":         photo.Position,
 		"storage_path":     photo.StoragePath,
 		"share_token":      photo.ShareToken,
 		"mime_type":        photo.MimeType,
@@ -112,18 +117,24 @@ func SaveSessionPhoto(ctx context.Context, photo models.Photo) (models.Photo, er
 		"created_at":       now,
 		"updated_at":       now,
 	})
+	// The database may already have committed when a connection drops.
+	// Leave the file intact unless we can establish that no row owns it.
 	if err != nil {
+		if db.FailureOf(err) == db.LostConnection || db.FailureOf(err) == db.ConnectionFailure || ctx.Err() != nil {
+			return models.Photo{}, err
+		}
 		return models.Photo{}, errors.Join(err, deleteStoredPhoto(ctx, photo.StoragePath))
 	}
-	if inserted == 0 {
+	stored, err := slot.First(db.ReadFromWriter(ctx))
+	if err != nil {
+		return models.Photo{}, err
+	}
+	if stored.StoragePath != photo.StoragePath {
 		if err := deleteStoredPhoto(ctx, photo.StoragePath); err != nil {
 			return models.Photo{}, err
 		}
 	}
-
-	return model.Query[models.Photo]().
-		WhereEq("photo_session_id", *photo.PhotoSessionID).
-		WhereEq("position", *photo.Position).First(ctx)
+	return stored, nil
 }
 
 // deleteStoredPhoto removes a file whose row was never saved, even if the request was canceled.

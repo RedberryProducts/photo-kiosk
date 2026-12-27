@@ -149,7 +149,7 @@ apk add doas git ca-certificates
 git clone https://github.com/RedberryProducts/photo-kiosk.git /tmp/photo-kiosk
 ```
 
-Every deployment runs `apk add` for `doas`, the download tools, browser and graphics stack, input devices, camera and Python sensor service. It then runs `apk cache sync` so the packages are available after a diskless reboot. If either step fails, deployment stops before downloading the release or rebooting.
+Every deployment runs `apk add` for `doas`, the download tools, browser and graphics stack, input devices, camera and Python sensor service. It then runs `apk cache sync` so the packages are available after a diskless reboot. If either step fails, deployment stops before downloading or building the app.
 
 The installer checks for `udev`, `udev-trigger` and `udev-settle` in `sysinit` and `udev-postmount` in `default`. If any registration is missing, it runs Alpine's `setup-devd udev` before syncing packages. This selects udev as the device manager and replaces mdev or mdevd if configured.
 
@@ -159,9 +159,11 @@ The installer adds `kiosk-web` to the `camera` group and installs the Canon USB 
 
 Before deploying, prepare `/home/kiosk/.env` as root with mode 600. For an existing kiosk, reuse its current configuration and `APP_KEY`. For a fresh setup, use `KioskOS/.env.example` as a template and set a unique `APP_KEY`. Configure `SERVER_URL`, `KIOSK_TOKEN` and `REVERB_*` for cloud features.
 
+The installer uses `/media/mmcblk0p2/photo-queue` for pending visits by default. It creates a private directory for `kiosk-web` on the mounted data partition and adds the path to the deployed environment. To use another disk, set `PHOTO_QUEUE_DIR` in `/home/kiosk/.env` and make the directory writable by `kiosk-web`. Keep it outside the web root and the boot overlay. Use the public gallery origin for `SERVER_URL`, and keep the kiosk clock accurate for offline event assignment.
+
 Every deployment copies `/home/kiosk/.env` over `/home/kiosk/kiosk-web/.env`. Edit the source and rerun the installer to apply changes. A service restart alone reads the deployed copy. The installer stops before downloading if the source is missing, empty or a symlink.
 
-Run as root between sessions. Clone again if a reboot cleared the temporary checkout. Each invocation downloads the matching Linux asset from the [latest GitHub release](https://github.com/RedberryProducts/photo-kiosk/releases/latest), checks GitHub’s SHA-256 digest when supplied, installs the application, runs `lbu commit` and `sync`, then **automatically reboots the Pi**. OpenRC starts the sensor, web app and browser at boot. If saving fails, the script exits without rebooting. No version argument is needed. The installer detects ARM64 on the Pi or AMD64 on an x86_64 VM.
+Run as root between sessions. The installer detects ARM64 on the Pi or AMD64 on an x86_64 VM. Both commands install the app and services, run `lbu commit` and `sync`, then **automatically reboot the Pi**. If saving fails, the installer exits without rebooting.
 
 ```sh
 cd /tmp/photo-kiosk
@@ -170,11 +172,20 @@ lbu status
 
 Review pending changes since LBU saves all of them, including the contents of `/home/kiosk`. Keep the archive private because it includes credentials.
 
-```sh
-git pull --ff-only && sh KioskOS/install-kiosk.sh
-```
+Choose one command from the repository root.
 
-Reconnect after reboot and verify the deployment.
+| Command | App source |
+| --- | --- |
+| `sh KioskOS/install-kiosk.sh` | [Latest GitHub release](https://github.com/RedberryProducts/photo-kiosk/releases/latest), verified against GitHub’s SHA-256 digest when supplied |
+| `sh KioskOS/install-kiosk.sh --build` | Current checkout, compiled on the Pi |
+
+To install a branch, switch to it first with `git switch <branch>` and confirm the commit with `git log -1 --oneline`. Use a trusted checkout because the build runs as root.
+
+The build needs internet access, recent Node.js/npm and Go 1.27 or a working Go toolchain download. The installer builds the frontend in a separate directory and compiles Go from the checkout. It puts `node_modules`, the Go and npm caches and the build output on `/media/mmcblk0p2` when mounted, otherwise in `/tmp`. It removes build dependencies before staging the finished app under `/home`.
+
+On diskless Alpine, `/tmp` and `/home` share the RAM-backed root filesystem. Before building, check `df -h / /media/mmcblk0p2` and confirm the installer prints a build directory on the data partition. Root still needs space for the APK packages and installed app. A failed older build may leave a large `KioskWebApp/node_modules` in the checkout.
+
+Reconnect after reboot and verify the deployment. On builds with revision reporting, compare `curl -fsS http://127.0.0.1:8080/api/version` with the expected Git commit.
 
 ```sh
 rc-status

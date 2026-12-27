@@ -276,8 +276,8 @@ func FillSearchedRoasts(ctx context.Context) error {
 		}
 		for _, session := range sessions {
 			searched := SearchedRoast(*session.Roast)
-			if _, err := db.Table("photo_sessions").WhereEq("id", session.ID).WhereNull("searched_roast").
-				Update(ctx, db.Values{"searched_roast": searched}); err != nil {
+			if _, err := model.Query[models.PhotoSession]().WhereEq("id", session.ID).WhereNull("searched_roast").
+				Update(ctx, db.Values{"searched_roast": searched, "updated_at": db.Raw("updated_at")}); err != nil {
 				return err
 			}
 		}

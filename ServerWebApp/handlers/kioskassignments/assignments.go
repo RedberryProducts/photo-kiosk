@@ -55,9 +55,15 @@ func Destroy(r *web.Request) *web.Response {
 		}
 
 		now := date.Now(ctx).UTC()
-		_, err = models.CurrentKioskAssignments(now).WhereEq("event_id", event.ID).
-			WhereEq("id", assignmentID).Update(ctx, db.Values{"detached_at": now})
-		return err
+		assignment := models.CurrentKioskAssignments(now).WhereEq("event_id", event.ID).WhereEq("id", assignmentID)
+		ids, err := assignment.Pluck[int64](ctx, "kiosk_id")
+		if err != nil {
+			return err
+		}
+		if _, err := assignment.Update(ctx, db.Values{"detached_at": now}); err != nil {
+			return err
+		}
+		return actions.NotifyAssignmentChange(ctx, ids...)
 	})
 	if err != nil {
 		return web.Fail(err)

@@ -4,14 +4,12 @@ import (
 	"context"
 	"errors"
 	"testing"
-
-	"github.com/zendev-sh/goai"
 )
 
 func TestAModelWithoutAnAPIKeyFailsWhenUsed(t *testing.T) {
 	model := NewWriter(Config{Provider: Google})
 
-	_, err := goai.GenerateText(context.Background(), model.language, goai.WithPrompt("hi"), goai.WithMaxRetries(0))
+	_, err := model.Write(context.Background(), Seed{})
 	if !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("got %v, want ErrNotConfigured", err)
 	}
@@ -37,14 +35,17 @@ func TestAConfiguredModelOverridesTheDefault(t *testing.T) {
 }
 
 func TestGeminiKeepsThinkingMinimalAndSafetyStrict(t *testing.T) {
-	options := NewWriter(Config{Provider: Google, APIKey: "key"}).options["google"].(map[string]any)
-
-	if level := options["thinkingConfig"].(map[string]any)["thinkingLevel"]; level != "minimal" {
-		t.Errorf("thinkingLevel = %v, want minimal", level)
+	writer := NewWriter(Config{Provider: Google, APIKey: "key"})
+	if writer.config.Reasoning != "minimal" {
+		t.Fatal("expected minimal thinking")
 	}
-	for _, setting := range options["safetySettings"].([]map[string]any) {
-		if setting["threshold"] != "BLOCK_LOW_AND_ABOVE" {
-			t.Errorf("%v threshold = %v", setting["category"], setting["threshold"])
+	settings := geminiSafety()
+	if len(settings) != 4 {
+		t.Fatalf("got %d safety settings", len(settings))
+	}
+	for _, setting := range settings {
+		if setting["threshold"] != "block_low_and_above" {
+			t.Errorf("unexpected safety setting %v", setting)
 		}
 	}
 }
@@ -59,13 +60,10 @@ func TestUnknownProvidersAreRejected(t *testing.T) {
 }
 
 func TestAConfiguredReasoningOverridesTheDefault(t *testing.T) {
-	openAI := NewWriter(Config{Provider: OpenAI, APIKey: "key", Reasoning: "none"}).options
-	if openAI["reasoning_effort"] != "none" {
-		t.Errorf("reasoning_effort = %v, want none", openAI["reasoning_effort"])
-	}
-
-	gemini := NewWriter(Config{Provider: Google, APIKey: "key", Reasoning: "low"}).options["google"].(map[string]any)
-	if level := gemini["thinkingConfig"].(map[string]any)["thinkingLevel"]; level != "low" {
-		t.Errorf("thinkingLevel = %v, want low", level)
+	for provider, want := range map[Provider]string{OpenAI: "none", Google: "low"} {
+		writer := NewWriter(Config{Provider: provider, Reasoning: want})
+		if writer.config.Reasoning != want {
+			t.Errorf("%s reasoning = %s, want %s", provider, writer.config.Reasoning, want)
+		}
 	}
 }

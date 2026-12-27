@@ -7,6 +7,8 @@ import (
 )
 
 type KioskAssignment struct {
+	model.Model
+
 	ID         int64      `json:"id"`
 	EventID    int64      `json:"event_id"`
 	KioskID    int64      `json:"kiosk_id"`

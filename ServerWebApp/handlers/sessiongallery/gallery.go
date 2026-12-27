@@ -39,7 +39,7 @@ type gallery struct {
 	People          []actions.Person `json:"people"`
 }
 
-// Show answers unknown, unfinished and expired links alike, so a token's existence never leaks.
+// Show keeps unknown and unfinished links indistinguishable.
 func Show(r *web.Request) *web.Response {
 	token := r.PathValue("share_token")
 	session, err := actions.SharedPhotoSession(r, token)
@@ -72,6 +72,7 @@ func Render(r *web.Request, session models.PhotoSession, list gallerylist.List) 
 		}
 	}
 
+	jsonResponse := r.ExpectsJSON()
 	lifetime := actions.SharedLinkLifetime(r, session)
 	response := gallery{
 		SessionID:       session.ID,
@@ -84,16 +85,20 @@ func Render(r *web.Request, session models.PhotoSession, list gallerylist.List) 
 		People:          people,
 	}
 	for _, photo := range photos {
-		link, err := storage.TemporaryURL(r, photo.StoragePath, lifetime)
-		if err != nil {
-			return web.Fail(err)
+		// The Inertia page uses same-origin photo routes. Only the JSON API needs signed storage URLs.
+		var link string
+		if jsonResponse {
+			link, err = storage.TemporaryURL(r, photo.StoragePath, lifetime)
+			if err != nil {
+				return web.Fail(err)
+			}
 		}
 		response.Photos = append(response.Photos, galleryPhoto{
 			ID: photo.ID, Position: *photo.Position, URL: link, CapturedAt: photo.CapturedAt,
 		})
 	}
 
-	if r.ExpectsJSON() {
+	if jsonResponse {
 		return web.JSON(response)
 	}
 
@@ -112,26 +117,24 @@ func Render(r *web.Request, session models.PhotoSession, list gallerylist.List) 
 		base := "/gallery/" + event.Slug
 		props["faces"] = map[string]any{
 			"guestsUrl": base + "/guests", "selfieUrl": base + "/selfie-searches", "findUrl": base + "/find",
-			"exclude": exclude, "recognizing": recognizing(r, photos),
+			"exclude": exclude, "recognizing": recognizing(r, session, photos),
 		}
 	}
 
 	return inertia.Render("Gallery", props)
 }
 
-// recognizingFor is how long after its upload a photo's faces are worth waiting for: recognition takes seconds, so a
-// photo still unrecognized after that failed, and waits for the recognize-missed-photos schedule instead.
+// Poll for five minutes after upload or after completion requeues expired faces.
 const recognizingFor = 5 * time.Minute
 
-// recognizing tells whether the visit's faces may still appear: a photo uploaded moments ago is still waiting for
-// recognition, so the page checks again.
-func recognizing(r *web.Request, photos []models.Photo) bool {
+func recognizing(r *web.Request, session models.PhotoSession, photos []models.Photo) bool {
 	if !faces.Available {
 		return false
 	}
 	since := date.Now(r).UTC().Add(-recognizingFor)
+	resumed := session.CompletedAt != nil && session.CompletedAt.After(since) && actions.OfflineFacesExpired(session, *session.CompletedAt)
 	for _, photo := range photos {
-		if photo.RecognizedAt == nil && photo.CreatedAt.After(since) {
+		if photo.RecognizedAt == nil && (resumed || photo.CreatedAt.After(since)) {
 			return true
 		}
 	}

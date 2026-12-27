@@ -18,7 +18,6 @@ type Notice = { kind: 'message'; text: string } | { kind: 'storyMissing' } | nul
 
 export function useGallery({ photos, roast, report, damage }: GalleryProps) {
     const baseName = report.number ? `WB-${report.number}` : 'wrecking-ball';
-    const framed = useFramedImages(photos, baseName);
     const receipt = useReceipt({ report, roast, damage }, `${baseName}-damage-report.jpg`);
     const toast = useToast();
     // Remembered in the history entry, so Back to this visit shows the shot the guest was on.
@@ -29,10 +28,11 @@ export function useGallery({ photos, roast, report, damage }: GalleryProps) {
     const [downloadsOpen, setDownloadsOpen] = useState(false);
     const [reportOpen, setReportOpen] = useState(false);
 
+    const framed = useFramedImages(photos, baseName, view, downloadsOpen);
     const images = framed.state.status === 'ready' ? framed.state.images : null;
     const closeDialog = useCallback(() => setDialog(null), []);
     const shownDialog = useLatest(dialog);
-    const storyUrl = useObjectUrl(shownDialog === 'story' ? (images?.story[view] ?? null) : null);
+    const storyUrl = useObjectUrl(shownDialog === 'story' ? (images?.story ?? null) : null);
     const receiptUrl = useObjectUrl(shownDialog === 'report' ? receipt.ready : null);
 
     const openDialog = (next: GalleryDialog) => {
@@ -51,7 +51,7 @@ export function useGallery({ photos, roast, report, damage }: GalleryProps) {
             return;
         }
         setDialog(null);
-        const outcome = await shareFile(images.story[view]);
+        const outcome = await shareFile(images.story);
         if (outcome === 'cancelled') {
             setNotice({ kind: 'storyMissing' });
         }
@@ -64,7 +64,7 @@ export function useGallery({ photos, roast, report, damage }: GalleryProps) {
         if (!images) {
             return;
         }
-        const outcome = await shareFile(images.photo[view]);
+        const outcome = await shareFile(images.photo);
         if (outcome === 'unsupported') {
             openDialog('share');
         }
@@ -74,7 +74,7 @@ export function useGallery({ photos, roast, report, damage }: GalleryProps) {
         if (!images) {
             return;
         }
-        const text = (await copyImage(images.photo[view])) ? GALLERY_COPY.photoCopied : GALLERY_COPY.copyBlocked;
+        const text = (await copyImage(images.photo)) ? GALLERY_COPY.photoCopied : GALLERY_COPY.copyBlocked;
         if (fromDialog) {
             setDialogFeedback(text);
         } else {
@@ -116,7 +116,7 @@ export function useGallery({ photos, roast, report, damage }: GalleryProps) {
         framed: framed.state,
         retry: () => router.reload({ only: ['photos'], onFinish: framed.retry }),
         ready: images !== null,
-        previewUrl: framed.state.status === 'ready' ? framed.state.previews[view] : null,
+        previewUrl: framed.state.status === 'ready' ? framed.state.preview : null,
         storyUrl,
         receiptUrl,
         receiptReady: receipt.ready !== null,
@@ -145,9 +145,13 @@ export function useGallery({ photos, roast, report, damage }: GalleryProps) {
         copyPhoto,
         copyRoast,
         shareReport,
-        save: () => images && saveFile(images.photo[view]),
-        saveSingle: (single: 'before' | 'after') => images && saveFile(images.photo[single]),
-        saveStory: () => images && saveFile(images.story[view]),
+        save: () => images && saveFile(images.photo),
+        singles: framed.singles,
+        saveSingle: (single: 'before' | 'after') => {
+            const file = framed.singles[single];
+            if (file) saveFile(file);
+        },
+        saveStory: () => images && saveFile(images.story),
         saveReport: () => receipt.ready && saveFile(receipt.ready),
     };
 }

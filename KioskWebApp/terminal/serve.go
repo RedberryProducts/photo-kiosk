@@ -31,8 +31,8 @@ var Tick = laravel.Tick{
 // StayConnected listens for the web terminal, reboot and deploy requests, reconnecting until ctx ends or the process stops.
 func StayConnected(ctx context.Context) error {
 	server := services.From(ctx).Server
-	if server.URL == "" || server.Token == "" {
-		slog.InfoContext(ctx, "The web terminal is off: set SERVER_URL and KIOSK_TOKEN in .env.")
+	if server.URL == "" || server.Token == "" || server.Socket == "" {
+		slog.InfoContext(ctx, "The web terminal is off: set SERVER_URL, KIOSK_TOKEN and REVERB_APP_KEY in .env.")
 
 		return nil
 	}

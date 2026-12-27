@@ -13,6 +13,8 @@ import (
 )
 
 var env = laraveltest.Env(map[string]string{
+	"GEMINI_API_KEY":       "",
+	"OPENAI_API_KEY":       "",
 	"AI_API_KEY":           "",
 	"APP_ENV":              "testing",
 	"APP_DEBUG":            "true",
@@ -20,6 +22,7 @@ var env = laraveltest.Env(map[string]string{
 	"BROADCAST_CONNECTION": "discard",
 	"CACHE_STORE":          "memory",
 	"FEATURE_STORE":        "memory",
+	"FILESYSTEM_DISK":      "local",
 	"INERTIA_SSR":          "false",
 	"MAIL_MAILER":          "log",
 	"OTEL_SDK_DISABLED":    "true",

@@ -21,7 +21,7 @@ func TestEventGalleryOpensBySlug(t *testing.T) {
 	client := tests.New(t)
 	client.FreezeSecond()
 	event := client.Create(factories.Event)
-	client.Create(factories.Photo.For("event", event))
+	client.Create(factories.Photo.For(event))
 
 	bySlug := client.GetJSON("/gallery/"+event.Slug).AssertOK().
 		AssertJSONPath("id", event.ID).
@@ -43,10 +43,10 @@ func TestEventGalleryBySlugPaginates(t *testing.T) {
 	client := tests.New(t)
 	event := client.Create(factories.Event)
 	now := client.Now().UTC().Truncate(time.Second)
-	oldest := client.Create(factories.Photo.For("event", event), func(p *models.Photo) {
+	oldest := client.Create(factories.Photo.For(event), func(p *models.Photo) {
 		p.CapturedAt = now.Add(-time.Hour)
 	})
-	client.CreateMany(20, factories.Photo.For("event", event), func(p *models.Photo) {
+	client.CreateMany(20, factories.Photo.For(event), func(p *models.Photo) {
 		p.CapturedAt = now
 	})
 
@@ -147,29 +147,13 @@ func TestInProgressSessionIsNotExposed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	event, _ := galleryOf(t, client)
-	client.Get("/s/early-token").AssertNotFound().
-		AssertInertia("GalleryExpired").
-		AssertProp("galleryUrl", "/gallery/"+event.Slug)
+	client.Get("/s/early-token").AssertOK().AssertInertia("GalleryUploading")
 }
 
-func TestUnknownShareTokenIsNotFound(t *testing.T) {
-	client := tests.New(t)
-
-	client.Get("/s/no-such-token").AssertNotFound().
-		AssertInertia("GalleryExpired").
-		AssertProp("galleryUrl", nil)
-	client.WithHeader("Accept", "application/json").Get("/s/no-such-token").AssertNotFound()
-}
-
-func TestAnUnknownShareTokenNamesNoEvent(t *testing.T) {
+func TestUnknownSessionGalleryWaitsForUpload(t *testing.T) {
 	client, _ := newPhotoUploader(t)
-	galleryOf(t, client)
-
-	client.Get("/s/no-such-token").AssertNotFound().
-		AssertInertia("GalleryExpired").
-		AssertProp("galleryUrl", nil).
-		AssertProp("venue", nil)
+	client.Get("/s/no-such-token").AssertOK().AssertInertia("GalleryUploading")
+	client.WithHeader("Accept", "application/json").Get("/s/no-such-token").AssertNotFound().AssertJSONPath("message", "Images are being uploaded")
 }
 
 func TestExpiredSessionGalleryIsNotFound(t *testing.T) {

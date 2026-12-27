@@ -1,21 +1,17 @@
 package bootstrap
 
 import (
+	"context"
+	"time"
+
 	laravel "go.laravel.com"
-	"go.laravel.com/auth"
 	"go.laravel.com/config"
-	"go.laravel.com/db"
-	"go.laravel.com/db/postgres"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
 	"app/commands"
-	"app/database/migrations"
-	"app/database/schema"
-	"app/database/seeders"
 	"app/jobs"
 	"app/listeners"
-	"app/models"
 	"app/resources"
 	"app/routes"
 	"app/services"
@@ -25,14 +21,11 @@ import (
 func Options() laravel.Options {
 	return laravel.Options{
 		Routes: laravel.Routes{
-			Web:      routes.Web,
-			API:      routes.API,
-			Channels: routes.Channels,
-			Health:   "/up",
+			Web:    routes.Web,
+			API:    routes.API,
+			Health: "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
-			m.Web.Append(auth.Session[models.User]{})
-
 			m.Web.Append(inertia.Middleware{
 				Share:     share,
 				ErrorPage: "Error",
@@ -40,16 +33,20 @@ func Options() laravel.Options {
 		},
 		Views: resources.Views,
 
-		Drivers:    []db.Driver{postgres.Driver},
-		Migrations: migrations.All,
-		Schema:     schema.Dumps,
-		Seeders:    seeders.All,
-
 		Commands:  commands.All,
 		Schedule:  commands.Schedule,
 		Listeners: listeners.All,
 		Jobs:      jobs.All,
-		Ticks:     []laravel.Tick{terminal.Tick},
+		Ticks: []laravel.Tick{
+			terminal.Tick,
+			{
+				Name:        "photo-uploads",
+				Every:       time.Minute,
+				Immediately: true,
+				When:        func(host laravel.Host) bool { return host.IsServer() },
+				Run:         func(ctx context.Context) error { return services.From(ctx).Photos.Retry(ctx) },
+			},
+		},
 
 		Services: laravel.BuildServices(services.New),
 	}

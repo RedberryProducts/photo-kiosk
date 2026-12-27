@@ -2,11 +2,13 @@ package actions
 
 import (
 	"context"
+	"encoding/base64"
 	"time"
 	"uuid"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 
 	"app/faces"
 	"app/models"
@@ -46,35 +48,37 @@ func SessionPeople(ctx context.Context, sessionID uuid.UUID) ([]Person, error) {
 // GuestPortrait is a guest's face as a data: URL, or "" unless they are a guest of the event with a visit the
 // gallery lists.
 func GuestPortrait(ctx context.Context, eventID, guestID int64) (string, error) {
-	portraits, err := db.Select[string](ctx, `
-		select 'data:image/jpeg;base64,' || translate(encode(g.thumbnail, 'base64'), E'\n', '')
-		from guests g where g.id = ? and g.event_id = ? and `+hasListedVisit,
-		guestID, eventID, models.PhotoSessionCompleted, date.Now(ctx).UTC())
-	if err != nil || len(portraits) == 0 {
+	thumbnail, err := guestsWithVisits(ctx, eventID).WhereEq("id", guestID).Value[[]byte](ctx, "thumbnail")
+	if db.IsNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
 		return "", err
 	}
-
-	return portraits[0], nil
+	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(thumbnail), nil
 }
 
-// hasListedVisit holds for a guest g seen on a completed, numbered visit whose gallery hasn't expired; its
-// arguments are the completed status and now.
-const hasListedVisit = `exists (
-	select 1 from photo_faces f
-	join photos p on p.id = f.photo_id
-	join photo_sessions s on s.id = p.photo_session_id
-	where f.guest_id = g.id and s.status = ? and s.report_number is not null and s.gallery_expires_at > ?)`
+// Only guests seen in a listed visit can appear in a portrait or selfie search.
+func guestsWithVisits(ctx context.Context, eventID int64) *model.Builder[models.Guest] {
+	seen := model.Query[models.PhotoFace]().
+		Join("photos", "photos.id", "=", "photo_id").
+		Join("photo_sessions", "photo_sessions.id", "=", "photos.photo_session_id").
+		WhereEq("photo_sessions.status", models.PhotoSessionCompleted).
+		WhereNotNull("photo_sessions.report_number").
+		WhereGt("photo_sessions.gallery_expires_at", date.Now(ctx).UTC()).
+		WhereEq("event_id", eventID).Select("guest_id")
+	return model.Query[models.Guest]().WhereEq("event_id", eventID).WhereIn("id", seen)
+}
 
 // MergedGuest is the guest of the event that a merged guest became, if it was merged.
 func MergedGuest(ctx context.Context, eventID, guestID int64) (int64, bool, error) {
-	ids, err := db.Select[int64](ctx, `
-		select m.merged_into from guest_merges m join guests g on g.id = m.merged_into
-		where m.guest_id = ? and g.event_id = ?`, guestID, eventID)
-	if err != nil || len(ids) == 0 {
-		return 0, false, err
+	id, err := model.Query[models.GuestMerge]().
+		Join("guests", "guests.id", "=", "merged_into").
+		WhereEq("guest_id", guestID).WhereEq("guests.event_id", eventID).Value[int64](ctx, "merged_into")
+	if db.IsNotFound(err) {
+		return 0, false, nil
 	}
-
-	return ids[0], true, nil
+	return id, err == nil, err
 }
 
 // unrecognizedFor is how long a photo may wait for recognition before it is queued again: well past a job's
@@ -89,12 +93,12 @@ const maxRequeues = 3
 // seconds, or never.
 const unfinishedFor = 24 * time.Hour
 
-// photoKept is SQL that holds while the face data of photo p (left joined to its session s) may be kept: until its
+// photoKept holds while face data for a photo (left joined to session s) may be kept: until its
 // visit's gallery expires, a day for a visit never finished, and a visit's lifetime for a photo outside any visit.
 // Its arguments go with it.
 func photoKept(now time.Time) (string, []any) {
 	return `(case
-		when s.id is null then p.created_at > ?
+		when s.id is null then photos.created_at > ?
 		when s.status = '` + models.PhotoSessionCompleted + `' then s.gallery_expires_at > ?
 		else s.created_at > ?
 	end)`, []any{now.Add(-sessionGalleryLifetime), now, now.Add(-unfinishedFor)}
@@ -116,11 +120,11 @@ func TakeUnrecognizedPhotos(ctx context.Context, limit int) ([]int64, error) {
 	return db.Select[int64](ctx, `
 		update photos set recognition_requeues = recognition_requeues + 1
 		where id in (
-			select p.id from photos p
-			join events e on e.id = p.event_id and e.face_search and e.deleted_at is null
-			left join photo_sessions s on s.id = p.photo_session_id
-			where p.recognized_at is null and p.created_at < ? and p.recognition_requeues < ? and `+kept+`
-			order by p.id limit ?
+			select photos.id from photos
+			join events e on e.id = photos.event_id and e.face_search and e.deleted_at is null
+			left join photo_sessions s on s.id = photos.photo_session_id
+			where photos.recognized_at is null and photos.created_at < ? and photos.recognition_requeues < ? and `+kept+`
+			order by photos.id limit ?
 		)
 		returning id`,
 		append(args, limit)...)
@@ -132,19 +136,21 @@ func GiveBackRequeues(ctx context.Context, ids []int64) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	_, err := db.Table("photos").WhereIn("id", ids).WhereGt("recognition_requeues", 0).Decrement(ctx, "recognition_requeues", 1)
+	_, err := model.Query[models.Photo]().WhereIn("id", ids).WhereGt("recognition_requeues", 0).
+		Update(ctx, db.Values{"recognition_requeues": db.Raw("recognition_requeues - 1"), "updated_at": db.Raw("updated_at")})
 	return err
 }
 
 // PhotosToRecognize lists the event's photos waiting for recognition whose visit's gallery hasn't expired: the photos
 // to queue when the event's face search is turned on.
 func PhotosToRecognize(ctx context.Context, eventID int64) ([]int64, error) {
-	kept, keptArgs := photoKept(date.Now(ctx).UTC())
-	return db.Select[int64](ctx, `
-		select p.id from photos p
-		left join photo_sessions s on s.id = p.photo_session_id
-		where p.event_id = ? and p.recognized_at is null and `+kept+`
-		order by p.id`, append([]any{eventID}, keptArgs...)...)
+	return photosKeepingFaces(ctx).WhereEq("event_id", eventID).WhereNull("recognized_at").
+		OrderBy("id").Pluck[int64](ctx, "id")
+}
+
+func photosKeepingFaces(ctx context.Context) *model.Builder[models.Photo] {
+	kept, args := photoKept(date.Now(ctx).UTC())
+	return model.Query[models.Photo]().LeftJoin("photo_sessions as s", "s.id", "=", "photo_session_id").WhereRaw(kept, args...)
 }
 
 // ForgetFaces deletes everything recognition learned about an event's guests, for when its face search is turned
@@ -156,14 +162,15 @@ func ForgetFaces(ctx context.Context, eventID int64) error {
 		if _, err := db.Exec(ctx, "select pg_advisory_xact_lock(?)", eventID); err != nil {
 			return err
 		}
-		if _, err := db.Exec(ctx, "delete from photo_faces where event_id = ?", eventID); err != nil {
+		if _, err := model.Query[models.PhotoFace]().WhereEq("event_id", eventID).Delete(ctx); err != nil {
 			return err
 		}
 		// Their merges go with them.
-		if _, err := db.Exec(ctx, "delete from guests where event_id = ?", eventID); err != nil {
+		if _, err := model.Query[models.Guest]().WhereEq("event_id", eventID).Delete(ctx); err != nil {
 			return err
 		}
-		_, err := db.Exec(ctx, "update photos set recognized_at = null, recognition_requeues = 0 where event_id = ?", eventID)
+		_, err := model.Query[models.Photo]().WhereEq("event_id", eventID).
+			Update(ctx, db.Values{"recognized_at": nil, "recognition_requeues": 0, "updated_at": db.Raw("updated_at")})
 		return err
 	})
 }
@@ -174,12 +181,11 @@ func ForgetFaces(ctx context.Context, eventID int64) error {
 func ForgetExpiredFaces(ctx context.Context) error {
 	now := date.Now(ctx).UTC()
 	kept, keptArgs := photoKept(now)
-	events, err := db.Select[int64](ctx, `
-		select distinct f.event_id from photo_faces f
-		join photos p on p.id = f.photo_id
-		left join photo_sessions s on s.id = p.photo_session_id
-		where not `+kept+`
-		order by f.event_id`, keptArgs...)
+	expired := model.Query[models.PhotoFace]().
+		Join("photos", "photos.id", "=", "photo_id").
+		LeftJoin("photo_sessions as s", "s.id", "=", "photos.photo_session_id").
+		WhereRaw("not "+kept, keptArgs...)
+	events, err := expired.Distinct().OrderBy("event_id").Pluck[int64](ctx, "event_id")
 	if err != nil {
 		return err
 	}
@@ -189,18 +195,11 @@ func ForgetExpiredFaces(ctx context.Context) error {
 			if _, err := db.Exec(ctx, "select pg_advisory_xact_lock(?)", eventID); err != nil {
 				return err
 			}
-			if _, err := db.Exec(ctx, `
-				delete from photo_faces where id in (
-					select f.id from photo_faces f
-					join photos p on p.id = f.photo_id
-					left join photo_sessions s on s.id = p.photo_session_id
-					where f.event_id = ? and not `+kept+`
-				)`, append([]any{eventID}, keptArgs...)...); err != nil {
+			ids := expired.WhereEq("event_id", eventID).Select("id")
+			if _, err := model.Query[models.PhotoFace]().WhereIn("id", ids).Delete(ctx); err != nil {
 				return err
 			}
-			_, err := db.Exec(ctx, `
-				delete from guests g where g.event_id = ?
-					and not exists (select 1 from photo_faces f where f.guest_id = g.id)`, eventID)
+			_, err := model.Query[models.Guest]().WhereEq("event_id", eventID).DoesntHave("faces").Delete(ctx)
 			return err
 		}); err != nil {
 			return err

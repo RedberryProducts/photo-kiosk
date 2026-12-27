@@ -30,7 +30,7 @@ func Store(r *web.Request) *web.Response {
 		key   string
 		limit rate.Limit
 	}{
-		{"admin-login:ip:" + r.IP(), rate.PerMinute(30)},
+		{"admin-login:ip:" + r.IPNetwork(), rate.PerMinute(30)},
 		{emailRateKey, rate.PerMinute(5)},
 	} {
 		if _, err := rate.Attempt(r, attempt.key, attempt.limit); err != nil {

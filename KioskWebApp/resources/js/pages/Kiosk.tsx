@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useAutoReplay } from '@/hooks/useAutoReplay';
 import { useBreathSensor } from '@/hooks/useBreathSensor';
@@ -16,13 +16,38 @@ import { useKioskMoment } from '@/hooks/useKioskMoment';
 import { useSimulation } from '@/hooks/useSimulation';
 import { useStageTap } from '@/hooks/useStageTap';
 import { useToggleKey } from '@/hooks/useToggleKey';
-import { readKioskQuery, SENSOR_BANDS } from '@/kiosk/simulation';
+import { type KioskQuery, readKioskQuery, SENSOR_BANDS } from '@/kiosk/simulation';
 import { showsFailure } from '@/kiosk/failure';
 
 const PANEL_KEY = 'd';
 
 export default function Kiosk() {
     const [query] = useState(() => readKioskQuery(typeof location === 'undefined' ? '' : location.search));
+    const [assigned, setAssigned] = useState<boolean | null>(null);
+
+    useEffect(() => {
+        if (!query.liveGallery) return;
+        const stream = new EventSource('/api/assignment');
+        stream.addEventListener('assignment', (event) => setAssigned(event.data === 'true'));
+        return () => stream.close();
+    }, [query.liveGallery]);
+
+    if (query.liveGallery && !assigned) {
+        return (
+            <main
+                role="status"
+                className="fixed inset-0 grid cursor-none place-items-center bg-black font-[Sora] text-4xl font-bold text-[#F8E655]"
+            >
+                <Head title="Wrecking Ball" />
+                {assigned === null ? 'Checking event…' : 'No event assigned'}
+            </main>
+        );
+    }
+
+    return <Booth query={query} />;
+}
+
+function Booth({ query }: { query: KioskQuery }) {
     const controls = useSimulation(query.simulation);
     const { canvasRef, containerRef, engine, assets, status } = useKioskEngine({
         simulation: controls.simulation,

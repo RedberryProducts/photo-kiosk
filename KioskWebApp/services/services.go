@@ -16,6 +16,7 @@ import (
 type Services struct {
 	Server  Server
 	Cloud   *cloud.Client
+	Photos  *cloud.Queue
 	Printer *printer.Printer
 	Camera  *camera.Camera
 }
@@ -33,22 +34,26 @@ func New(env *config.Env, app *laravel.App) Services {
 	}
 
 	server := Server{
-		URL:   strings.TrimRight(env.String("SERVER_URL", ""), "/"),
-		Token: env.String("KIOSK_TOKEN", ""),
-		Socket: fmt.Sprintf("%s://%s:%d/app/%s?protocol=7&client=memogram-kiosk&version=1.0",
+		URL:   strings.TrimRight(env.String("SERVER_URL"), "/"),
+		Token: env.String("KIOSK_TOKEN"),
+	}
+	if key := env.String("REVERB_APP_KEY"); key != "" {
+		server.Socket = fmt.Sprintf("%s://%s:%d/app/%s?protocol=7&client=memogram-kiosk&version=1.0",
 			scheme,
 			env.String("REVERB_HOST", "localhost"),
 			env.Int("REVERB_PORT", 8080),
-			env.String("REVERB_APP_KEY", ""),
-		),
+			key,
+		)
 	}
 
-	receipts := printer.New(env.String("PRINTER_DEVICE", "/dev/usb/lp0"), env.String("PRINTER_QUEUE", ""))
-	receipts.JobFile = env.String("PRINTER_JOB_FILE", "")
+	receipts := printer.New(env.String("PRINTER_DEVICE", "/dev/usb/lp0"), env.String("PRINTER_QUEUE"))
+	receipts.JobFile = env.String("PRINTER_JOB_FILE")
 
+	client := cloud.NewClient(server.URL, server.Token, env.String("GALLERY_URL"))
 	return Services{
 		Server:  server,
-		Cloud:   cloud.NewClient(server.URL, server.Token),
+		Cloud:   client,
+		Photos:  cloud.NewQueue(env.String("PHOTO_QUEUE_DIR", "storage/photo-queue"), client),
 		Printer: receipts,
 		Camera:  camera.New(env.String("CAMERA_COMMAND", "gphoto2")),
 	}

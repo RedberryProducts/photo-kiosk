@@ -3,6 +3,7 @@ package feature_test
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -73,6 +74,32 @@ func TestTheGalleryShowsEveryVisitNewestFirst(t *testing.T) {
 		AssertProp("visits.1.number", "0001").
 		AssertProp("hours", []int{23}).
 		AssertProp("search", nil)
+}
+
+func TestDelayedUploadKeepsItsCaptureTimeAndGalleryPosition(t *testing.T) {
+	client, _ := newPhotoUploader(t)
+	_, gallery := galleryOf(t, client)
+	upload := func(at time.Time) {
+		t.Helper()
+		id := uuid.NewV4()
+		client.PostJSON("/api/v1/offline-photo-sessions", map[string]any{"session_id": id, "captured_at": at}).AssertCreated()
+		for _, slot := range []int{1, 2} {
+			fields := sessionPhotoFields(client, id, slot)
+			fields.Set("captured_at", at.Format(time.RFC3339Nano))
+			client.Upload(photoUploadPath, fields, webtest.FakeImage("photo", "photo.png", 32, 32)).AssertOK()
+		}
+		completeSession(client, id).AssertOK()
+	}
+
+	earlier := tbilisi(t, client, 20, 15)
+	upload(earlier.Add(time.Hour))
+	client.Travel(10 * time.Minute)
+	upload(earlier)
+
+	client.Get(gallery).AssertOK().
+		AssertProp("visits.0.number", "0001").AssertProp("visits.0.time", "21:15").
+		AssertProp("visits.1.number", "0002").AssertProp("visits.1.time", "20:15")
+	client.Get(gallery+"?hour=20").AssertOK().AssertProp("total", 1).AssertProp("visits.0.number", "0002")
 }
 
 func TestTheGalleryFiltersByLocalHour(t *testing.T) {
@@ -309,6 +336,31 @@ func TestFindingWordsRanksTheClosestVisitsFirst(t *testing.T) {
 		AssertProp("total", 2).
 		AssertProp("visits.0.number", "0001").
 		AssertProp("visits.1.number", "0002")
+}
+
+func TestPreviousAndNextStayInInertia(t *testing.T) {
+	client, assignment := newPhotoUploader(t)
+	for i := range 2 {
+		visitAt(t, client, assignment.EventID, tbilisi(t, client, 21, i), "visit")
+	}
+	_, gallery := galleryOf(t, client)
+	first := client.Get(gallery + "/2").AssertOK().AssertInertia("Gallery")
+	version := regexp.MustCompile(`"version"\s*:\s*"([^"]*)"`).FindStringSubmatch(first.Body)
+	if len(version) != 2 {
+		t.Fatal("missing Inertia version")
+	}
+	browser := client.WithHeader("X-Inertia", "true").WithHeader("X-Inertia-Version", version[1]).WithHeader("Accept", "text/html, application/xhtml+xml")
+	url := first.Prop[string]("nextUrl")
+	for i := range 20 {
+		page := browser.Get(url).AssertOK().AssertHeader("X-Inertia", "true").AssertInertia("Gallery")
+		if i%2 == 0 {
+			page.AssertProp("report.number", "0001")
+			url = page.Prop[string]("previousUrl")
+		} else {
+			page.AssertProp("report.number", "0002")
+			url = page.Prop[string]("nextUrl")
+		}
+	}
 }
 
 func TestAVisitFollowsItsListAcrossPages(t *testing.T) {

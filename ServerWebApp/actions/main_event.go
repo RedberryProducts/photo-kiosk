@@ -4,6 +4,9 @@ import (
 	"context"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"app/models"
 )
 
 // ReplaceMainEvent unmarks the main event inside the caller's transaction, so the caller can mark another. Call it
@@ -13,6 +16,6 @@ func ReplaceMainEvent(ctx context.Context) error {
 		return err
 	}
 
-	_, err := db.Exec(ctx, "update events set is_main = false where is_main")
+	_, err := model.Query[models.Event]().WhereEq("is_main", true).Update(ctx, db.Values{"is_main": false, "updated_at": db.Raw("updated_at")})
 	return err
 }

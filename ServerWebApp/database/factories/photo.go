@@ -18,4 +18,4 @@ var Photo = factory.New(func(fake *factory.Faker) models.Photo {
 		SizeBytes:     2048000,
 		CapturedAt:    fake.Now(),
 	}
-}).For("event", Event)
+}).For(Event)

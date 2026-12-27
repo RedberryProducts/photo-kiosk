@@ -48,15 +48,15 @@ const RUN_LABELS: [until: number, label: (time: number) => string][] = [
     [TIMING.hit, () => 'Miney…'],
     [TIMING.youUntil, () => 'YOU! · impact'],
     [TIMING.candid, () => 'Roast typing'],
-    [TIMING.clear, () => `Candid captured at ${TIMING.candid} s`],
-    [TIMING.counts[0], () => 'Anyway. Crack a smile.'],
+    [TIMING.clear, () => 'Taking candid'],
+    [TIMING.counts[0], () => 'Photo 1 taken. Crack a smile.'],
     [TIMING.portrait, (time) => `Countdown ${TIMING.portrait - Math.floor(time)}`],
 ];
 
 export function describeMoment({ screen, time }: Moment) {
     if (screen !== 'run' || time === null) return SCREEN_NAMES[screen] ?? screen;
     const match = RUN_LABELS.find(([until]) => time < until);
-    return match ? match[1](time) : 'Portrait captured · photo pair';
+    return match ? match[1](time) : 'Taking portrait';
 }
 
 export function sessionTimeOf({ screen, time }: Moment) {

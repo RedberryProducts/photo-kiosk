@@ -170,10 +170,7 @@ func RecognizeFaces(ctx context.Context, photoID int64) error {
 
 // photoFacesKept says whether the photo's face data may still be kept (photoKept).
 func photoFacesKept(ctx context.Context, photoID int64) (bool, error) {
-	kept, args := photoKept(date.Now(ctx).UTC())
-	return db.SelectOne[bool](ctx, `
-		select `+kept+` from photos p left join photo_sessions s on s.id = p.photo_session_id where p.id = ?`,
-		append(args, photoID)...)
+	return photosKeepingFaces(ctx).WhereEq("id", photoID).Exists(ctx)
 }
 
 // faceSearchOn says whether the event is listed with its face search on.
@@ -208,9 +205,11 @@ func skipPhoto(ctx context.Context, photo *models.Photo, message string, attrs .
 // eventGuests returns an event's guests with their fingerprints, but not
 // their thumbnails, which recognition never needs.
 func eventGuests(ctx context.Context, eventID int64) ([]models.Guest, error) {
-	return db.Select[models.Guest](ctx, `
-		select id, event_id, embeddings, created_at, updated_at
-		from guests where event_id = ? order by id`, eventID)
+	return guestFingerprints(ctx, model.Query[models.Guest]().WhereEq("event_id", eventID))
+}
+
+func guestFingerprints(ctx context.Context, guests *model.Builder[models.Guest]) ([]models.Guest, error) {
+	return guests.OrderBy("id").Select("id", "event_id", "embeddings", "created_at", "updated_at").Get[models.Guest](ctx)
 }
 
 func gallery(guests []models.Guest) []faces.Guest {
@@ -442,11 +441,9 @@ func mergeGuests(ctx context.Context, roster *roster, touched []int64) error {
 			if other.ID == id || faces.ClosestPair(guests[i].Embeddings.V, other.Embeddings.V) < faces.SameAfterAll {
 				continue
 			}
-			together, err := db.SelectOne[bool](ctx, `
-				select exists (
-					select 1 from photo_faces a join photo_faces b on a.photo_id = b.photo_id
-					where a.guest_id = ? and b.guest_id = ?
-				)`, id, other.ID)
+			together, err := model.Query[models.PhotoFace]().
+				Join("photo_faces as other", "other.photo_id", "=", "photo_id").
+				WhereEq("guest_id", id).WhereEq("other.guest_id", other.ID).Exists(ctx)
 			if err != nil {
 				return err
 			}
@@ -470,10 +467,10 @@ func mergeGuests(ctx context.Context, roster *roster, touched []int64) error {
 				return err
 			}
 			// Links to the dropped guest lead to the one who stays.
-			if _, err := db.Exec(ctx, `update guest_merges set merged_into = ? where merged_into = ?`, keep.ID, drop.ID); err != nil {
+			if _, err := model.Query[models.GuestMerge]().WhereEq("merged_into", drop.ID).Update(ctx, db.Values{"merged_into": keep.ID}); err != nil {
 				return err
 			}
-			if _, err := db.Exec(ctx, `insert into guest_merges (guest_id, merged_into) values (?, ?)`, drop.ID, keep.ID); err != nil {
+			if err := model.Create(ctx, &models.GuestMerge{ID: drop.ID, MergedInto: keep.ID}); err != nil {
 				return err
 			}
 			if err := model.Delete(ctx, &drop); err != nil {

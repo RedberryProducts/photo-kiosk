@@ -9,7 +9,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
-	"app/handlers/kiosk"
+	"app/models"
 )
 
 type form struct {
@@ -32,7 +32,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	channel := kiosk.Channel(kiosk.Current(r).ID)
+	channel := models.KioskChannel(r.User[models.Kiosk]().ID)
 	if input.ChannelName != "private-"+channel {
 		return web.Abort(http.StatusForbidden)
 	}

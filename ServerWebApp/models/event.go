@@ -6,12 +6,13 @@ import (
 	"strings"
 	"time"
 
-	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/str"
 )
 
 type Event struct {
+	model.Model
+
 	ID       int64     `json:"id"`
 	Name     string    `json:"name"`
 	Slug     string    `json:"slug"`
@@ -42,14 +43,13 @@ func UniqueEventSlug(ctx context.Context, name string) (string, error) {
 		base = "event"
 	}
 
-	rows, err := db.Select[struct{ Slug string }](ctx,
-		"select slug from events where slug = ? or slug like ?", base, base+"-%")
+	slugs, err := model.Query[Event]().WhereEq("slug", base).OrWhereLike("slug", base+"-%", true).Pluck[string](ctx, "slug")
 	if err != nil {
 		return "", err
 	}
-	taken := make(map[string]bool, len(rows))
-	for _, row := range rows {
-		taken[row.Slug] = true
+	taken := make(map[string]bool, len(slugs))
+	for _, slug := range slugs {
+		taken[slug] = true
 	}
 
 	slug := base

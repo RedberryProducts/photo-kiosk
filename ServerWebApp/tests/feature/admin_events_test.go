@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/broadcast"
+	"go.laravel.com/broadcasttest"
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
@@ -122,6 +124,7 @@ func TestEventAssignmentsGateUploadsAndRetainHistory(t *testing.T) {
 
 func TestEditingDetachingAndDeletingAnEventUpdatesKioskAccess(t *testing.T) {
 	client := tests.New(t)
+	broadcasts := broadcasttest.New(client)
 	now := time.Date(2026, time.December, 18, 10, 0, 0, 0, time.UTC)
 	client.TravelTo(now)
 	admin := client.Create(factories.User, func(user *models.User) { user.IsAdmin = true })
@@ -154,6 +157,15 @@ func TestEditingDetachingAndDeletingAnEventUpdatesKioskAccess(t *testing.T) {
 	panel.PostJSON(eventURL+"/assignments", input).AssertRedirect(eventURL)
 	panel.Delete(eventURL).AssertRedirect("/admin/events")
 	panel.Get(eventURL).AssertStatus(http.StatusNotFound)
+	sent := broadcasts.Broadcasts()
+	if len(sent) != 5 {
+		t.Fatalf("expected notifications for assignment, rescheduling, detachment, reassignment and deletion, got %d", len(sent))
+	}
+	for _, msg := range sent {
+		if msg.Name != "kiosk.assignment.changed" || len(msg.Channels) != 1 || msg.Channels[0] != broadcast.Private(models.KioskChannel(kiosk.ID)) {
+			t.Errorf("unexpected assignment notification: %v", msg)
+		}
+	}
 	client.AssertDatabaseHas("kiosk_assignments", db.Values{"id": assignmentID, "event_id": event.ID, "detached_at": now})
 	uploader.PostJSON(photoUploadPath, nil).AssertStatus(http.StatusForbidden)
 }
